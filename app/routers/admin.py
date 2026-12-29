@@ -469,6 +469,14 @@ def _safe_script_name(name: str) -> str:
     return name
 
 
+def _script_write_error(exc: OSError) -> HTTPException:
+    log.error("Could not change %s: %s", SCRIPTS_DIR, exc)
+    if isinstance(exc, PermissionError):
+        return HTTPException(500, "HiveRunr can't write to app/workflows. Set APP_UID in .env to the ID of the "
+                                  "user who owns that folder, then run: docker compose up -d --build")
+    return HTTPException(500, f"Could not change the script: {exc}")
+
+
 @router.get("/api/scripts")
 def api_list_scripts(request: Request):
     _check_admin(request)
@@ -508,7 +516,10 @@ async def api_create_script(request: Request):
     p = SCRIPTS_DIR / f"{name}.py"
     if p.exists():
         raise HTTPException(409, "Script already exists")
-    p.write_text(content)
+    try:
+        p.write_text(content)
+    except OSError as exc:
+        raise _script_write_error(exc)
     return {"name": name, "created": True}
 
 
@@ -530,7 +541,10 @@ async def api_update_script(name: str, request: Request):
     p = SCRIPTS_DIR / f"{name}.py"
     if not p.exists():
         raise HTTPException(404, "Script not found")
-    p.write_text(content)
+    try:
+        p.write_text(content)
+    except OSError as exc:
+        raise _script_write_error(exc)
     return {"name": name, "saved": True}
 
 
@@ -543,9 +557,8 @@ def api_delete_script(name: str, request: Request):
         raise HTTPException(404, "Script not found")
     try:
         p.unlink()
-    except (OSError, PermissionError, FileNotFoundError) as exc:
-        log.error("Could not delete script %s: %s", name, exc)
-        raise HTTPException(500, f"Could not delete script: {exc}")
+    except OSError as exc:
+        raise _script_write_error(exc)
     return {"name": name, "deleted": True}
 
 

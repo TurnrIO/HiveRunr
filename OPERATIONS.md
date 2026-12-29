@@ -226,6 +226,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 | `alembic: Will assume transactional DDL` | Normal Alembic output — means it connected and is already at head | Not a problem, ignore |
 | Scheduler shows warning on System page | Scheduler container not running, or just restarted (lock TTL 45 s) | Wait 45 s then refresh; or `docker compose restart scheduler` |
 | Emails not delivered | Wrong `inbox_id` format or endpoint | `inbox_id` = full `AGENTMAIL_FROM` address; endpoint is `/messages/send` |
+| "HiveRunr can't write to app/workflows" when saving a script | The containers run as a different user than the folder's owner | Set `APP_UID` in `.env` to the owner's ID (`id -u`), then `docker compose up -d --build` |
 | Canvas goes black after editing | JSX Fragment `<>` not closed | Find unclosed `<>` near the edit; every `<>` needs `</>` |
 
 ---
@@ -257,6 +258,7 @@ See `.env.example` for the full annotated list. Critical ones:
 | `AGENTMAIL_API_KEY` | Optional | Email alerts and password reset |
 | `AGENTMAIL_FROM` | Optional | Sender address (full inbox address) |
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |
+| `APP_UID` | Optional | User ID the containers run as; must own `app/workflows` (default 1001; needs a rebuild) |
 | `APP_TIMEZONE` | Optional | Display timezone for scheduler UI (default UTC) |
 | `ALLOW_SIGNUP` | Optional | Enable self-serve signup (default false) |
 | `DB_POOL_MIN` | Optional | Min DB connections in pool (default 2) |
