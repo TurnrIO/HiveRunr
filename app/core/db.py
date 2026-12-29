@@ -438,6 +438,21 @@ def update_run(task_id, status, result=None, traces=None, retry_count: int | Non
                 (status, json.dumps(result or {}), json.dumps(traces or []), task_id),
             )
 
+def close_open_run(task_id: str, status: str, result: dict) -> bool:
+    """Set a final status only if the run is still queued or running.
+
+    Unlike update_run(), this cannot overwrite an outcome that the worker stored
+    in the meantime. Returns True if the run was changed.
+    """
+    with get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE runs SET status=%s, result=%s, updated_at=NOW() "
+            "WHERE task_id=%s AND status IN ('queued','running')",
+            (status, json.dumps(result, default=str), task_id),
+        )
+        return cur.rowcount > 0
+
 def set_run_note(run_id: int, note: str | None):
     with get_conn() as conn:
         conn.cursor().execute(
