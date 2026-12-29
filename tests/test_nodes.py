@@ -4,6 +4,7 @@ the five most-used nodes with mocked I/O.
 No network calls, no DB, no Celery required.
 """
 import json
+import logging
 import pytest
 import unittest.mock as mock
 
@@ -349,3 +350,21 @@ def test_send_email_missing_smtp_host_raises():
     log, _ = make_logger()
     with pytest.raises(ValueError, match="SMTP|no smtp"):
         run({"to": "test@example.com", "subject": "hi", "body": "hello"}, {}, {}, log)
+
+
+# ── action.openai_assistant: API key resolution ───────────────────────────────
+
+@pytest.mark.parametrize("config,creds,expected", [
+    ({"credential": "oa"}, {"oa": '{"api_key": "k-json"}'}, "k-json"),
+    ({"credential": "oa"}, {"oa": {"token": "k-dict"}}, "k-dict"),
+    ({"credential": "oa"}, {"oa": "k-plain"}, "k-plain"),
+    ({"api_key": "{{creds.oa}}"}, {"oa": "k-templated"}, "k-templated"),
+])
+def test_openai_assistant_resolves_api_key(monkeypatch, config, creds, expected):
+    from app.nodes import action_openai_assistant as node
+
+    sent = []
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(node, "_req", lambda method, path, key, body=None: sent.append(key) or {"id": "t1"})
+    node.run({"operation": "create_thread", **config}, {}, {}, logging.getLogger("test"), creds=creds)
+    assert sent == [expected]
