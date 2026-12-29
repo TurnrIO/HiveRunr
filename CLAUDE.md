@@ -325,6 +325,7 @@ OWNER_EMAIL=
 | V2 | Release v0.3.1 — CHANGELOG covering S1-S4 stability, workspace_id fixes, template 500, CSS mismatch, analytics scoping; `app/_version.py` + `pyproject.toml` bumped; `v0.3.1` tag |
 | UX3 | Scripts page run status — inline status badge per script (⟳/✓/✗) polling `/api/runs/by-task/{id}` every 2 s; last-run summary loaded on page open; Run button disables + spins while running |
 | T1 | Test coverage — `test_workspace_scoping.py` (5 tests: list_runs SQL filter, analytics params, script run INSERT); `test_nodes.py` (12 tests: transform, condition, http_request, webhook passthrough, llm_call output shape) |
+| Script editor | The Scripts page uses CodeMirror, bundled with the app (`components/CodeEditor.jsx`), instead of Monaco from a CDN that the Content-Security-Policy blocked |
 | Page tests | `tests/integration/test_e2e_playwright.py` opens every admin page and runs flows in the canvas; the integration job now also runs on pull requests; admin pages no longer load twice on opening |
 | Page fixes | Flows, Schedules, search and canvas run history work with the paginated API; canvas shows step status again; a page crash no longer sticks when switching pages |
 | Lock file | `requirements.lock` pins every Python package with checksums; the Docker image installs from it |

@@ -237,9 +237,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .script-item.active{background:var(--bg-hover);border-left:2px solid var(--accent)}
 .script-item-name{font-size:13px;color:var(--text);font-weight:500}
 .script-item-meta{font-size:10px;color:var(--text-muted-3);margin-top:2px}
-.editor-wrap{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.scripts-split{display:flex;flex:1;overflow:hidden;margin:-8px -32px -32px}
+.editor-wrap{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;height:calc(100vh - 160px)}
 .editor-toolbar{padding:8px 14px;background:var(--bg-elev);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
-.editor-container{flex:1}
+.editor-container{flex:1;min-height:0}
 /* ── Hamburger / mobile sidebar toggle ─────────────────────────────────── */
 .hamburger{display:none;position:fixed;top:14px;left:14px;z-index:200;background:var(--bg-elev);border:1px solid var(--border);border-radius:7px;padding:6px 9px;cursor:pointer;color:var(--accent-2);font-size:18px;line-height:1;transition:background .15s}
 .hamburger:hover{background:var(--bg-hover)}
@@ -257,6 +258,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
   .stat-cards{grid-template-columns:repeat(2,1fr)}
   .form-row{grid-template-columns:1fr}
   .modal{min-width:0;width:92vw;max-height:88vh}
+  .scripts-split{flex-direction:column;margin:-8px -16px -16px}
+  .editor-wrap{flex:none}
   .script-list{width:100%;height:auto;max-height:160px;flex-direction:row;flex-wrap:wrap;border-right:none;border-bottom:1px solid #2a2d3e}
 }
 @media(max-width:768px){
