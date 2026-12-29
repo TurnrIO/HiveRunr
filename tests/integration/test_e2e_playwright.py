@@ -42,11 +42,6 @@ PAGES = {
 }
 
 
-# The script editor loads from cdnjs, which the Content-Security-Policy in the Caddyfile blocks.
-# Remove this once the editor is bundled with the app.
-KNOWN_PROBLEM = "cdnjs.cloudflare.com/ajax/libs/monaco-editor"
-
-
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def crash_screen(page):
@@ -98,7 +93,7 @@ def page(browser, session):
     page.on("console", lambda m: page.problems.append(f"console: {m.text}") if m.type == "error" else None)
     page.on("response", lambda r: page.problems.append(f"HTTP {r.status}: {r.url}") if r.status >= 400 else None)
     yield page
-    problems = [p for p in page.problems if KNOWN_PROBLEM not in p]
+    problems = page.problems
     context.close()
     assert problems == []
 
@@ -213,6 +208,37 @@ def test_search_opens_the_matching_page(page):
     page.wait_for_timeout(500)  # results are debounced
     search.press("Enter")
     expect(heading(page, "/metrics")).to_be_visible()
+
+
+# ── scripts ───────────────────────────────────────────────────────────────────
+
+def test_script_can_be_edited_and_saved(page):
+    page.goto("/scripts")
+    editor = page.get_by_role("textbox", name="Script editor")
+    item = page.locator(".script-item", has_text="e2e_script")
+    page.get_by_placeholder("New script name").fill("e2e_script")
+    page.get_by_role("button", name="+ Create").click()
+    try:
+        expect(editor).to_contain_text("# e2e_script.py")
+        editor.press("Control+End")
+        editor.press_sequentially("x = 41 + 1")
+
+        # Switching the theme keeps unsaved text
+        page.get_by_role("button", name=re.compile("^Switch to")).click()
+        expect(editor).to_contain_text("x = 41 + 1")
+
+        page.get_by_role("button", name="Save").click()
+        expect(page.get_by_text("✓ Saved")).to_be_visible()
+        assert page.request.get("/api/scripts/e2e_script").json()["content"] == "# e2e_script.py\nx = 41 + 1"
+
+        # Clicking the open script again keeps it on screen, and it survives a reload
+        item.click()
+        expect(editor).to_contain_text("x = 41 + 1")
+        page.reload()
+        item.click()
+        expect(editor).to_contain_text("x = 41 + 1")
+    finally:
+        page.request.delete("/api/scripts/e2e_script")
 
 
 # ── canvas ────────────────────────────────────────────────────────────────────

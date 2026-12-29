@@ -1,23 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 
-/* ── Monaco loader ─────────────────────────────────────────────────────── */
-function loadMonaco(cb) {
-  if (window.monaco) { cb(); return; }
-  const script = document.createElement("script");
-  script.src = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js";
-  script.onload = () => {
-    window.require.config({
-      paths: { vs: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs" },
-    });
-    window.require(["vs/editor/editor.main"], cb);
-  };
-  document.head.appendChild(script);
-}
+const CodeEditor = lazy(() => import("../../components/CodeEditor.jsx"));
 
 const RUN_STATUS_COLOR = {
   succeeded: "var(--success)", failed: "var(--danger)", dead: "var(--danger)",
@@ -40,8 +28,7 @@ export function Scripts({ showToast }) {
   // last run info per script name: { status, created_at }
   const [lastRuns, setLastRuns]               = useState({});
   const selectedNameRef     = useRef(null);
-  const monacoRef          = useRef(null);
-  const editorContainerRef = useRef(null);
+  const draftRef           = useRef("");   // the editor's current text
   const pollRef            = useRef({});
 
   const selectScript = useCallback(async (name) => {
@@ -49,6 +36,7 @@ export function Scripts({ showToast }) {
     try {
       const full = await api("GET", `/api/scripts/${name}`);
       selectedNameRef.current = full?.name || name;
+      draftRef.current = full?.content || "";
       setSelectedScript(full);
     } catch (e) {
       showToast(e.message, "error");
@@ -115,27 +103,6 @@ export function Scripts({ showToast }) {
     return () => { Object.values(pollRef.current).forEach(clearInterval); };
   }, [load]);
 
-  /* ── Monaco editor lifecycle ─────────────────────────────────────────── */
-  useEffect(() => {
-    if (!selectedScript || !editorContainerRef.current) return;
-    if (monacoRef.current) { monacoRef.current.dispose(); monacoRef.current = null; }
-
-    function initEditor() {
-      monacoRef.current = window.monaco.editor.create(editorContainerRef.current, {
-        value: selectedScript.content || "",
-        language: "python",
-        theme: theme === "dark" ? "vs-dark" : "vs",
-        fontSize: 13,
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        automaticLayout: true,
-      });
-    }
-
-    loadMonaco(initEditor);
-    return () => { if (monacoRef.current) { monacoRef.current.dispose(); monacoRef.current = null; } };
-  }, [selectedScript?.name, theme]); // eslint-disable-line react-hooks/exhaustive-deps
-
   /* ── actions ─────────────────────────────────────────────────────────── */
   async function createScript(e) {
     e.preventDefault();
@@ -156,9 +123,9 @@ export function Scripts({ showToast }) {
   }
 
   async function saveScript() {
-    if (!selectedScript || !monacoRef.current) return;
+    if (!selectedScript) return;
     try {
-      const content = monacoRef.current.getValue();
+      const content = draftRef.current;
       await api("PUT", `/api/scripts/${selectedScript.name}`, { content });
       setSelectedScript(s => ({ ...s, content }));
       await load({ preserveSelection: true, silent: true });
@@ -220,10 +187,7 @@ export function Scripts({ showToast }) {
       <h1 className="page-title">Scripts</h1>
       {ro && <ViewerBanner />}
 
-      <div style={{
-        display: "flex", flex: 1, overflow: "hidden",
-        marginTop: -8, marginLeft: -32, marginRight: -32, marginBottom: -32,
-      }}>
+      <div className="scripts-split">
         {/* ── Sidebar list ── */}
         <div className="script-list">
           {!ro && (
@@ -321,7 +285,17 @@ export function Scripts({ showToast }) {
                 )}
                 {!ro && <button className="btn btn-danger btn-sm" onClick={deleteScript}>✕ Delete</button>}
               </div>
-              <div className="editor-container" ref={editorContainerRef} />
+              <div className="editor-container">
+                <Suspense fallback={<div className="empty-state">Loading editor…</div>}>
+                  <CodeEditor
+                    key={selectedScript.name}
+                    value={selectedScript.content || ""}
+                    onChange={text => { draftRef.current = text; }}
+                    dark={theme === "dark"}
+                    readOnly={ro}
+                  />
+                </Suspense>
+              </div>
             </>
           ) : (
             <div className="empty-state" style={{ alignSelf: "center", marginTop: "40%" }}>
