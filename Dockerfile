@@ -23,8 +23,9 @@ RUN groupadd --gid 1001 hiverunr \
  && useradd --uid 1001 --gid hiverunr --shell /bin/bash --create-home hiverunr
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Exact versions and checksums. Edit requirements.txt, then run `make lock`.
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 COPY app/ ./app/
 COPY migrations/ ./migrations/
