@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { api } from "../../api/client.js";
+import { api, listGraphs } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { GraphRow } from "./GraphRow.jsx";
@@ -32,7 +32,7 @@ export function Flows({ showToast }) {
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      setGraphs(await api("GET", "/api/graphs"));
+      setGraphs(await listGraphs());
     } catch (e) {
       setGraphs([]);
       if (!silent) showToast(e.message, "error");

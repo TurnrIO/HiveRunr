@@ -6,7 +6,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 
-import { api } from "../../api/client.js";
+import { api, listGraphs } from "../../api/client.js";
 import { Toast }            from "../../components/Toast.jsx";
 import { ConfirmModal }     from "../../components/ConfirmModal.jsx";
 import { ReplayEditModal }  from "../../components/ReplayEditModal.jsx";
@@ -656,7 +656,7 @@ function CanvasApp() {
 
   /* ── Graph list ──────────────────────────────────────────────────────── */
   async function loadGraphList() {
-    try { setGraphs(await api("GET", "/api/graphs")); } catch (e) { /* silent */ }
+    try { setGraphs(await listGraphs()); } catch (e) { /* silent */ }
   }
 
   async function performCanvasWorkspaceSwitch(workspaceId) {
@@ -664,7 +664,7 @@ function CanvasApp() {
       const res = await api("POST", `/api/workspaces/${workspaceId}/switch`);
       resetCanvasForWorkspaceSwitch(res.workspace);
       const [nextGraphs, nextCreds] = await Promise.all([
-        api("GET", "/api/graphs"),
+        listGraphs(),
         api("GET", "/api/credentials"),
       ]);
       setGraphs(nextGraphs || []);
@@ -990,7 +990,11 @@ function CanvasApp() {
           evtSource.close();
           // Fetch the full run record so the overlay bar has id + status
           api("GET", `/api/runs/by-task/${taskId}`)
-            .then(run => applyRunDone(event.status, event.error, run))
+            .then(run => {
+              // Steps that finished before the stream connected sent no event we could see
+              (run.traces || []).forEach(t => { if (t.node_id) liveTraceMap[t.node_id] = t; });
+              applyRunDone(event.status, event.error, run);
+            })
             .catch(() => applyRunDone(event.status, event.error));
         }
       };
@@ -1091,14 +1095,15 @@ function CanvasApp() {
     } catch (e) { showToast(e.message, "error"); }
   }
 
+  /** The flow's 20 most recent runs, newest first. */
+  async function fetchRecentRuns(graphId) {
+    return (await api("GET", `/api/runs?flow_id=${graphId}&page_size=20`)).runs;
+  }
+
   async function refreshInspectorRuns() {
     if (!currentGraph) { setInspectorRuns([]); return; }
     try {
-      const allRuns = await api("GET", "/api/runs");
-      const graphRuns = allRuns
-        .filter(r => r.workflow === currentGraph.name || String(r.graph_id) === String(currentGraph.id))
-        .slice(0, 20);
-      setInspectorRuns(graphRuns);
+      setInspectorRuns(await fetchRecentRuns(currentGraph.id));
     } catch {
       setInspectorRuns([]);
     }
@@ -1114,8 +1119,8 @@ function CanvasApp() {
       return;
     }
     try {
-      const allRuns = await api("GET", "/api/runs");
-      const run = allRuns.find(r => String(r.id) === String(runId) || r.task_id === runId);
+      const runs = await fetchRecentRuns(currentGraph.id);
+      const run = runs.find(r => String(r.id) === String(runId) || r.task_id === runId);
       if (!run) { showToast("Run not found", "error"); return; }
       const traceMap = {};
       (run.traces || []).forEach(t => { if (t.node_id) traceMap[t.node_id] = t; });
@@ -1151,11 +1156,10 @@ function CanvasApp() {
       showToast(`Loaded: ${full.name}`);
       // Auto-load latest run traces
       try {
-        const allRuns = await api("GET", "/api/runs");
-        const graphRuns = allRuns.filter(r => r.workflow === full.name || String(r.graph_id) === String(full.id));
+        const graphRuns = await fetchRecentRuns(full.id);
         if (graphRuns.length > 0) {
           const latest = graphRuns[0];
-          setInspectorRuns(graphRuns.slice(0, 20));
+          setInspectorRuns(graphRuns);
           setInspectorRunId(String(latest.id || latest.task_id));
           setInspectorRun(latest);
           const traceMap = {};

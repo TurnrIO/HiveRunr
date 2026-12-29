@@ -203,6 +203,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Starting a flow run** — always call `dispatch_graph()` in `app/core/dispatch.py`; never call `enqueue_graph.apply_async()` directly. It records the run first, then queues it, or runs it in-process when Redis is down (task IDs start with `inline-`). Webhooks and logins still fail closed without Redis, because their rate limits need it.
 - **Python packages are locked** — the Docker image installs `requirements.lock`. After editing `requirements.txt`, run `make lock` and commit both files; `make lock-upgrade` updates everything.
 - **Celery `PENDING` does not mean lost** — it is also the state of waiting and running tasks. `app/core/reconcile.py` asks the queue and workers before failing a run, and never re-queues one.
+- **Paginated lists** — `GET /api/graphs` returns `{graphs, pagination}` and `GET /api/runs` returns `{runs, total, page, pages}`, never a plain array. In the frontend, use `listGraphs()` from `api/client.js` for flows.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -323,6 +324,7 @@ OWNER_EMAIL=
 | V2 | Release v0.3.1 — CHANGELOG covering S1-S4 stability, workspace_id fixes, template 500, CSS mismatch, analytics scoping; `app/_version.py` + `pyproject.toml` bumped; `v0.3.1` tag |
 | UX3 | Scripts page run status — inline status badge per script (⟳/✓/✗) polling `/api/runs/by-task/{id}` every 2 s; last-run summary loaded on page open; Run button disables + spins while running |
 | T1 | Test coverage — `test_workspace_scoping.py` (5 tests: list_runs SQL filter, analytics params, script run INSERT); `test_nodes.py` (12 tests: transform, condition, http_request, webhook passthrough, llm_call output shape) |
+| Page fixes | Flows, Schedules, search and canvas run history work with the paginated API; canvas shows step status again; a page crash no longer sticks when switching pages |
 | Lock file | `requirements.lock` pins every Python package with checksums; the Docker image installs from it |
 | Long runs | Opening the Runs page no longer re-runs scripts after 5 s or fails flows after 2 min — new `app/core/reconcile.py` |
 | Redis fallback | Flows run in-process when Redis is down — new `app/core/dispatch.py` replaces five separate fallbacks; run rows are recorded before queueing; exhausted worker retries now end as `dead` instead of staying `retrying` |

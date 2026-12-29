@@ -390,6 +390,11 @@ def _expand_loop(nid, loop_result, nodes_map, edges, context, creds, logger, suc
 
 
 # ── main graph runner ─────────────────────────────────────────────────────
+def _done_event(trace: dict) -> dict:
+    """Build a node_done event. The trace's own 'type' is the node type, so it moves to 'node_type'."""
+    return {**trace, 'type': 'node_done', 'node_type': trace['type']}
+
+
 def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _depth: int = 0,
               node_callback=None, workspace_id: int = None,
               start_node_id: str = None, prior_context: dict = None) -> dict:
@@ -585,7 +590,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
             traces.append(trace)
             if node_callback:
                 try:
-                    node_callback({'type': 'node_done', **trace})
+                    node_callback(_done_event(trace))
                 except (AttributeError, TypeError) as exc:
                     log.warning("node_callback(node_done) failed for %s: %s", nid, exc)
             raise RuntimeError(
@@ -597,7 +602,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
         traces.append(trace)
         if node_callback:
             try:
-                node_callback({'type': 'node_done', **trace})
+                node_callback(_done_event(trace))
             except (AttributeError, TypeError) as exc:
                 log.warning("node_callback(node_done) failed for %s: %s", nid, exc)
 
@@ -738,7 +743,7 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
         traces.append(trace)
         if node_callback:
             try:
-                node_callback({'type': 'node_done', **trace})
+                node_callback(_done_event(trace))
             except (AttributeError, TypeError) as exc:
                 log.warning("node_callback(node_done) failed for %s: %s", nid, exc)
         raise RuntimeError(
@@ -750,7 +755,7 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
     traces.append(trace)
     if node_callback:
         try:
-            node_callback({'type': 'node_done', **trace})
+            node_callback(_done_event(trace))
         except (AttributeError, TypeError) as exc:
             log.warning("node_callback(node_done) failed for %s: %s", nid, exc)
 

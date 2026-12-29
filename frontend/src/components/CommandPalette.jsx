@@ -10,7 +10,7 @@
  * The parent is responsible for toggling open via Ctrl+K / Cmd+K.
  */
 import { useState, useEffect, useRef, useCallback } from "react";
-import { api } from "../api/client.js";
+import { api, listGraphs } from "../api/client.js";
 import { useFocusTrap } from "./useFocusTrap.js";
 
 const STATIC_PAGES = [
@@ -89,7 +89,7 @@ export function CommandPalette({ open, onClose, navigate }) {
     if (!open) return;
     let cancelled = false;
     Promise.all([
-      api("GET", "/api/graphs").catch(() => []),
+      listGraphs().catch(() => []),
       api("GET", "/api/credentials").catch(() => []),
     ]).then(([graphs, credentials]) => {
       if (cancelled) return;

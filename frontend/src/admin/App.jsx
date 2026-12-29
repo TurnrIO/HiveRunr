@@ -8,9 +8,9 @@ import { useState, useCallback } from "react";
 import { useWorkspace } from "../contexts/WorkspaceContext.jsx";
 import { ThemeProvider } from "../contexts/ThemeContext.jsx";
 
-/** Wrap a page element in a per-route ErrorBoundary. */
+/** Wrap a page element in a per-route ErrorBoundary. The key resets it when the page changes. */
 function page(label, element) {
-  return <ErrorBoundary label={label}>{element}</ErrorBoundary>;
+  return <ErrorBoundary key={label} label={label}>{element}</ErrorBoundary>;
 }
 
 // ── Page stubs (replaced per F-sprint) ───────────────────────────────────

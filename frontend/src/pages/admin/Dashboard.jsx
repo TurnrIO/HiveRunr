@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
-import { api } from "../../api/client.js";
+import { api, listGraphs } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
@@ -21,7 +21,7 @@ export function Dashboard({ showToast }) {
       api("GET", "/api/metrics"),
       api("GET", "/api/runs?page_size=20"),
       api("GET", "/api/workflows"),
-      api("GET", "/api/graphs"),
+      listGraphs(),
     ]);
     return {
       metrics: m,

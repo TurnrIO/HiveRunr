@@ -279,7 +279,7 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .node-status-badge.ok{color:var(--success);background:var(--success-soft)}
 .node-status-badge.err{color:var(--danger);background:var(--danger-soft)}
 .node-status-badge.skip{color:var(--text-muted-2);background:color-mix(in srgb, var(--text-muted-2) 12%, transparent)}
-.node-status-badge.pending{color:var(--accent-2);background:var(--accent-soft)}
+.node-status-badge.running,.node-status-badge.pending{color:var(--accent-2);background:var(--accent-soft)}
 .node-status-badge.unreached{color:var(--text-muted-3);background:transparent;opacity:0.65}
 .node-validation-badge{display:flex;align-items:center;gap:2px;font-size:9px;font-weight:700;border-radius:4px;padding:1px 5px;color:var(--warn);background:color-mix(in srgb, var(--warn) 12%, transparent);cursor:help;letter-spacing:.02em}
 .node-off-chip{background:var(--bg-soft);color:var(--text-muted);font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;letter-spacing:.04em;border:1px solid var(--border)}
