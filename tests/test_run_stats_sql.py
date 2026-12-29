@@ -48,3 +48,16 @@ def test_dashboard_metrics_names_script_runs(db):
 def test_flow_analytics_names_script_runs(db):
     names = [r["flow_name"] for r in db.get_flow_analytics(days=30)]
     assert "legacy: Scripts Cleanup Old Runs" in names
+
+
+def test_close_open_run_keeps_a_stored_outcome(db):
+    with db.get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("INSERT INTO runs (task_id, status) VALUES ('close-open', 'running')")
+    try:
+        assert db.close_open_run("close-open", "succeeded", {"a": 1}) is True
+        assert db.close_open_run("close-open", "failed", {"error": "late"}) is False
+        assert db.get_run_by_task("close-open")["status"] == "succeeded"
+    finally:
+        with db.get_conn() as conn:
+            conn.cursor().execute("DELETE FROM runs WHERE task_id = 'close-open'")

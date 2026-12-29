@@ -20,62 +20,11 @@ from app.core.db import (
     decode_json_value,
     log_audit,
 )
-from app.core.dispatch import BROKER_ERRORS, broker_available, dispatch_graph, is_inline
+from app.core.dispatch import BROKER_ERRORS, dispatch_graph, is_inline
+from app.core.reconcile import reconcile_runs
 
 log = logging.getLogger(__name__)
 router = APIRouter()
-
-
-def _sync_stuck_runs():
-    """Reconcile queued/running runs against the Celery result backend.
-
-    Inline runs are skipped: Celery does not know them and would report them lost.
-    """
-    try:
-        from app.core.db import get_conn
-        import psycopg2.extras
-        from celery.result import AsyncResult
-        from app.worker import app as _celery_app
-        with get_conn() as conn:
-            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-            cur.execute("""
-                SELECT task_id, workflow, status,
-                       EXTRACT(EPOCH FROM (NOW() - created_at)) AS age_seconds
-                FROM runs
-                WHERE status IN ('queued','running')
-                  AND created_at < NOW() - INTERVAL '5 seconds'
-                  AND task_id NOT LIKE 'inline-%'
-            """)
-            stuck = cur.fetchall()
-        if stuck and not broker_available():
-            return
-        for row in stuck:
-            try:
-                res   = AsyncResult(row['task_id'], app=_celery_app)
-                state = res.state
-                age   = float(row['age_seconds'] or 0)
-                if state == 'SUCCESS':
-                    update_run(row['task_id'], 'succeeded',
-                               result=res.result if isinstance(res.result, dict) else {'output': str(res.result)})
-                elif state == 'FAILURE':
-                    err = str(res.result) if res.result else 'Task failed (check worker logs)'
-                    update_run(row['task_id'], 'failed', result={'error': err})
-                elif state == 'REVOKED':
-                    update_run(row['task_id'], 'cancelled', result={'cancelled_by': 'celery_revoke'})
-                elif state == 'PENDING':
-                    if age > 120:
-                        log.info("[_sync_stuck_runs] Task %s auto-killed after 120s in PENDING state (workflow=%s, age=%.0fs)",
-                                 row['task_id'], row.get('workflow'), age)
-                        update_run(row['task_id'], 'failed',
-                                   result={'error': 'Task was lost — worker may have been restarting. Please re-run.'})
-                    elif row['workflow']:
-                        from app.worker import enqueue_script as _enqueue_script
-                        _enqueue_script.apply_async(args=[row['workflow'], {}], task_id=row['task_id'])
-                        log.info(f"Re-dispatched lost task {row['task_id']} for {row['workflow']}")
-            except (AttributeError, TypeError, RuntimeError, KeyError, OSError, Exception):
-                log.exception("[_sync_stuck_runs] Celery state lookup failed for task %s", row['task_id'])
-    except (AttributeError, TypeError, KeyError, RuntimeError, OSError, Exception):
-        log.exception("[_sync_stuck_runs] Stuck-run reconciliation failed")
 
 
 @router.get("/api/runs")
@@ -89,7 +38,7 @@ def api_runs(
 ):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
-    _sync_stuck_runs()
+    reconcile_runs()
     return list_runs(page=page, page_size=page_size, status=status, flow_id=flow_id, q=q, workspace_id=workspace_id)
 
 
