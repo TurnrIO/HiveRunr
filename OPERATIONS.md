@@ -27,13 +27,25 @@ docker compose restart api                    # restart just the API (picks up .
 docker compose restart worker                 # restart just the Celery worker
 docker compose restart scheduler              # restart just the APScheduler
 
-# Rebuild after a code change that isn't hot-reloaded (e.g. requirements.txt):
+# Rebuild after a code change that isn't hot-reloaded (e.g. requirements.lock):
 docker compose build && docker compose up -d
 ```
 
 > **Note:** The `./app` directory is bind-mounted, so Python file edits are picked up
 > immediately by `uvicorn --reload` in the API container — no restart needed.
-> Changes to `requirements.txt`, `Dockerfile`, or `docker-compose.yml` require a rebuild.
+> Changes to `requirements.lock`, `Dockerfile`, or `docker-compose.yml` require a rebuild.
+
+### Python packages
+
+`requirements.txt` lists the packages and version ranges the app accepts. `requirements.lock` holds the
+exact versions and checksums that Docker installs. Never edit the lock file by hand.
+
+```bash
+make lock           # after editing requirements.txt; other packages keep their version
+make lock-upgrade   # move everything to the newest allowed versions, including security fixes
+```
+
+Commit both files, then rebuild. Nothing updates on its own, so run `make lock-upgrade` regularly.
 
 ---
 
