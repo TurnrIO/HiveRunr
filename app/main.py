@@ -18,6 +18,7 @@ from app.core.secrets import load_secrets
 load_secrets()  # populate os.environ from provider BEFORE any other imports use env vars
 
 from app.core.db import init_db, list_workflows, upsert_workflow
+from app.core.dispatch import INLINE_API, fail_interrupted_inline_runs
 from app.worker import enqueue_workflow
 from app.deps import _auth_redirect
 from app.seeds import seed_example_graphs
@@ -120,6 +121,7 @@ def _startup():
         log.error("startup: FATAL — %s", exc)
         import sys; sys.exit(1)
     init_db()
+    fail_interrupted_inline_runs(INLINE_API)
     seed_example_graphs()
     for name in WORKFLOWS:
         try:

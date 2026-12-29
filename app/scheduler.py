@@ -29,7 +29,6 @@ import os
 import time
 import logging
 import psycopg2
-import json
 import secrets as _secrets
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -43,7 +42,7 @@ from app.telemetry import setup_tracing
 setup_tracing()
 
 from app.core.db import init_db, list_schedules, delete_schedule, purge_expired_sessions, update_run
-from app.core.executor import run_graph
+from app.core.dispatch import INLINE_SCHEDULER, fail_interrupted_inline_runs
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -105,7 +104,7 @@ def _make_job(sched, scheduler_ref=None):
     is_one_shot = bool(sched.get("run_at"))
 
     def job():
-        from app.worker import enqueue_workflow, enqueue_graph, enqueue_script
+        from app.worker import enqueue_workflow, enqueue_script
         import json as _json
         payload = (
             _json.loads(sched["payload"])
@@ -121,66 +120,14 @@ def _make_job(sched, scheduler_ref=None):
             except (OSError, RuntimeError):
                 _priority = 5
 
-            task_id = None
-            try:
-                task = enqueue_graph.apply_async(args=[sched["graph_id"], payload], priority=_priority)
-                task_id = task.id
-            except (OSError, RuntimeError) as exc:
-                log.warning("Celery unavailable (%s) — running scheduled graph inline", exc)
-                import uuid
-                task_id = str(uuid.uuid4())
-                # Pre-create a run record so the DB has a 'queued' entry before
-                # the inline executor transitions it to 'running'.
-                try:
-                    from app.core.db import get_conn
-                    ws_id = sched.get("workspace_id")
-                    with get_conn() as conn:
-                        conn.cursor().execute(
-                            "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id)"
-                            " VALUES(%s,%s,'queued',%s,%s)"
-                            " ON CONFLICT (task_id) DO NOTHING",
-                            (task_id, sched["graph_id"], _json.dumps(payload), ws_id),
-                        )
-                except (ConnectionError, OSError, RuntimeError) as exc:
-                    log.warning("Could not pre-create run record for inline schedule %s: %s", sid, exc)
-                # Set running state before execution; catch infrastructure errors only
-                try:
-                    update_run(task_id, "running")
-                except (ConnectionError, OSError, RuntimeError, psycopg2.Error):
-                    log.warning("Could not update run %s to 'running' — skipping inline execution", task_id)
-                    return
-                try:
-                    _g_data = json.loads(_g.get('graph_json') or '{}') if _g else {}
-                    result = run_graph(_g_data, payload, workspace_id=sched.get("workspace_id"))
-                    update_run(task_id, "succeeded", result=result,
-                               traces=result.get('traces', []))
-                    log.info("Inline scheduled graph %s completed successfully", task_id)
-                except (ValueError, TypeError, AttributeError) as flow_err:
-                    log.warning("Inline scheduled graph %s hit a flow error — %s: %s",
-                                task_id, type(flow_err).__name__, flow_err)
-                    raise  # propagate to crash the job so APScheduler sees it
-                except (OSError, RuntimeError, psycopg2.Error) as inline_err:
-                    # Only catch infrastructure errors; flow logic errors (ValueError,
-                    # TypeError, AttributeError from nodes) should propagate uncaught so
-                    # the error is surfaced as a traceback rather than silently swallowed.
-                    log.exception("Inline scheduled graph run failed")
-                    update_run(task_id, "dead", result={"error": str(inline_err)})
-                    return  # graph failed inline
-
-            # Pre-create a run record scoped to the schedule's workspace
-            if task_id:
-                try:
-                    from app.core.db import get_conn
-                    workspace_id = sched.get("workspace_id")
-                    with get_conn() as conn:
-                        conn.cursor().execute(
-                            "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id)"
-                            " VALUES(%s,%s,'queued',%s,%s)"
-                            " ON CONFLICT (task_id) DO NOTHING",
-                            (task_id, sched["graph_id"], _json.dumps(payload), workspace_id),
-                        )
-                except (ConnectionError, OSError, RuntimeError) as exc:
-                    log.warning("Could not pre-create run record for schedule %s: %s", sid, exc)
+            from app.core.dispatch import dispatch_graph
+            dispatch_graph(
+                sched["graph_id"],
+                payload,
+                workspace_id=sched.get("workspace_id"),
+                priority=_priority,
+                background=False,
+            )
         elif sched.get("workflow", "").startswith("script:"):
             script_name = sched["workflow"][len("script:"):]
             enqueue_script.delay(script_name, payload)
@@ -340,6 +287,7 @@ def _run_standalone():
 # ── entry point ───────────────────────────────────────────────────────────────
 def main():
     init_db()
+    fail_interrupted_inline_runs(INLINE_SCHEDULER)
     log.info(
         "Scheduler [%s] starting (lock_ttl=%dms refresh=%ds standby_poll=%ds)",
         _INSTANCE_ID, _LOCK_TTL_MS, _REFRESH_S, _STANDBY_POLL_S,

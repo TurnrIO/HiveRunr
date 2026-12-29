@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from typing import Optional
 
 from app.deps import _check_admin, _require_owner
+from app.core.dispatch import BROKER_ERRORS
 from app.core.db import log_audit, get_audit_log
 from app._version import __version__
 
@@ -111,7 +112,7 @@ def api_system_status(request: Request):
             "message": f"Reachable at {display_url}",
             "latency_ms": latency_ms,
         }
-    except (OSError, RuntimeError, AttributeError) as exc:
+    except (AttributeError, *BROKER_ERRORS) as exc:
         results["redis"] = {
             "status": "error",
             "message": str(exc),
@@ -139,7 +140,7 @@ def api_system_status(request: Request):
                 "workers": count,
                 "worker_names": worker_names,
             }
-    except (OSError, RuntimeError, AttributeError) as exc:
+    except (AttributeError, *BROKER_ERRORS) as exc:
         results["worker"] = {
             "status": "error",
             "message": str(exc),
@@ -165,7 +166,7 @@ def api_system_status(request: Request):
                 "fix": "Check that the scheduler container/process is running: `docker compose ps scheduler`.",
                 "lock_held": False,
             }
-    except (OSError, RuntimeError, AttributeError) as exc:
+    except (AttributeError, *BROKER_ERRORS) as exc:
         results["scheduler"] = {
             "status": "warning",
             "message": f"Could not check scheduler lock: {exc}",

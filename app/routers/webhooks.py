@@ -17,8 +17,7 @@ from app.routers._rate_limit import limiter
 from fastapi.responses import JSONResponse
 
 from app.core.db import get_graph_by_token, get_ratelimit_policy
-from app.worker import enqueue_graph
-from app.core.executor import run_graph
+from app.core.dispatch import dispatch_graph
 
 router = APIRouter()
 
@@ -137,48 +136,12 @@ async def webhook_trigger(token: str, request: Request):
 
     workspace_id = g.get("workspace_id")
 
-    task_id = None
-    try:
-        task = enqueue_graph.apply_async(
-            args=[g["id"], payload],
-            priority=g.get("priority", 5),
-        )
-        task_id = task.id
-    except (OSError, RuntimeError, AttributeError) as exc:
-        log.warning("Celery unavailable (%s) — running webhook graph inline", exc)
-        import uuid
-        task_id = str(uuid.uuid4())
-        try:
-            from app.core.db import init_db as _init_db, update_run
-            _init_db()
-            update_run(task_id, "running")
-            try:
-                graph_data = json.loads(g.get('graph_json') or '{}')
-            except JSONDecodeError:
-                graph_data = {}
-            result = run_graph(
-                graph_data,
-                payload,
-                workspace_id=workspace_id,
-            )
-            update_run(task_id, "succeeded", result=result,
-                       traces=result.get('traces', []))
-        except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as infra_err:
-            log.exception("Inline webhook graph run failed")
-            update_run(task_id, "failed", result={"error": str(infra_err)})
-            raise HTTPException(500, f"Graph run failed: {infra_err}")
-
-    try:
-        from app.core.db import get_conn
-        with get_conn() as conn:
-            conn.cursor().execute(
-                "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id) VALUES(%s,%s,'queued',%s,%s)",
-                (task_id, g["id"], json.dumps(payload), workspace_id)
-            )
-    except psycopg2.Error as exc:
-        log.warning("Could not record webhook run: %s", exc)
-    except (AttributeError, RuntimeError, OSError) as exc:
-        log.warning("Unexpected error recording webhook run: %s", exc)
+    task_id = dispatch_graph(
+        g["id"],
+        payload,
+        workspace_id=workspace_id,
+        priority=g.get("priority", 5),
+    )
 
     # ── CORS response headers ──────────────────────────────────────────────
     headers = {}
