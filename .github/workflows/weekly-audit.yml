@@ -1,8 +1,8 @@
 name: Weekly package audit
 
-# requirements.lock never changes on its own, so new vulnerabilities in the
-# locked packages would otherwise go unnoticed until the next push.
-# A failed run means: run `make lock-upgrade`, test, and open a pull request.
+# Locked packages never change on their own, so new vulnerabilities in them
+# would otherwise go unnoticed until the next push.
+# OPERATIONS.md ("Python packages", "Frontend packages") says how to fix a failed run.
 
 on:
   schedule:
@@ -26,3 +26,12 @@ jobs:
           python-version: "3.11"
       - run: pip install pip-audit
       - run: pip-audit -r requirements.lock --require-hashes --disable-pip --progress-spinner off
+
+  frontend:
+    name: Locked frontend packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - run: npm audit --package-lock-only --audit-level=moderate
+        working-directory: frontend

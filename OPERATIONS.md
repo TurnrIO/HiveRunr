@@ -50,6 +50,11 @@ Commit both files, then rebuild. Nothing updates on its own, so run `make lock-u
 The **Weekly package audit** workflow checks the locked versions for known vulnerabilities every Monday.
 If it fails, run `make lock-upgrade`. If the fix is outside the range in `requirements.txt`, widen the range first.
 
+### Frontend packages
+
+`frontend/package-lock.json` locks the frontend packages, and the weekly audit checks them too.
+If it fails, run `npm audit fix` in `frontend/`, commit the changed files and rebuild.
+
 ---
 
 ## Viewing logs
