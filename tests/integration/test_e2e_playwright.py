@@ -1,248 +1,242 @@
-"""End-to-end browser tests using Playwright.
+"""Browser tests against a running stack: every page opens, and the main actions work.
 
-Skipped automatically unless HIVERUNR_BASE_URL is set (same gate as the
-httpx smoke tests).  Requires playwright + chromium:
+Skipped unless HIVERUNR_BASE_URL is set and Playwright is installed:
 
-    pip install playwright
-    playwright install chromium
-
-Run locally:
+    pip install playwright && playwright install chromium
     HIVERUNR_BASE_URL=http://localhost pytest tests/integration/test_e2e_playwright.py -v
 
-Environment variables (shared with test_smoke.py):
-    HIVERUNR_BASE_URL   — base URL of the running stack (no trailing slash)
-    HIVERUNR_USER       — username (default: admin)
-    HIVERUNR_PASS       — password (default: adminadmin)
+HIVERUNR_USER and HIVERUNR_PASS default to admin / adminadmin. The tests create
+flows and delete them again, so use a test stack rather than a live install.
+
+A new admin page needs an entry in PAGES; test_every_menu_page_is_covered fails without one.
 """
 import os
-import time
+import re
+
 import pytest
+
+pytest.importorskip("playwright", reason="run: pip install playwright && playwright install chromium")
+from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 BASE_URL = os.environ.get("HIVERUNR_BASE_URL", "").rstrip("/")
 USERNAME = os.environ.get("HIVERUNR_USER", "admin")
 PASSWORD = os.environ.get("HIVERUNR_PASS", "adminadmin")
 
-pytestmark = pytest.mark.skipif(
-    not BASE_URL,
-    reason="HIVERUNR_BASE_URL not set — skipping Playwright E2E tests",
-)
+pytestmark = pytest.mark.skipif(not BASE_URL, reason="HIVERUNR_BASE_URL not set")
 
-# Skip gracefully if playwright is not installed
-playwright_available = True
-try:
-    from playwright.sync_api import sync_playwright, expect, Page, Browser
-except ImportError:
-    playwright_available = False
+# Menu path -> page heading
+PAGES = {
+    "/": "Dashboard",
+    "/graphs": "Canvas Flows",
+    "/templates": "Workflow Templates",
+    "/metrics": "Metrics",
+    "/scripts": "Scripts",
+    "/credentials": "Credentials",
+    "/schedules": "Schedules",
+    "/logs": "Run Logs",
+    "/users": "Users & Permissions",
+    "/audit": "Audit Log",
+    "/settings": "Settings",
+    "/workspaces": "Workspaces",
+    "/system": "System Diagnostics",
+}
 
-pytestmark = [
-    pytest.mark.skipif(not BASE_URL, reason="HIVERUNR_BASE_URL not set"),
-    pytest.mark.skipif(not playwright_available, reason="playwright not installed — run: pip install playwright && playwright install chromium"),
-]
 
-_TIMEOUT = 10_000  # ms for most assertions
+# The script editor loads from cdnjs, which the Content-Security-Policy in the Caddyfile blocks.
+# Remove this once the editor is bundled with the app.
+KNOWN_PROBLEM = "cdnjs.cloudflare.com/ajax/libs/monaco-editor"
 
 
-# ── fixtures ───────────────────────────────────────────────────────────────
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def crash_screen(page):
+    """The ErrorBoundary fallback, which reads "<page> crashed"."""
+    return page.get_by_text(re.compile(r" crashed$"))
+
+
+def heading(page, path):
+    return page.locator("h1", has_text=PAGES[path])
+
+
+def sign_in(page, password=PASSWORD):
+    page.goto("/login")
+    page.fill("input[name=username]", USERNAME)
+    page.fill("input[name=password]", password)
+    page.click("button[type=submit]")
+
+
+# ── fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
 def browser():
-    if not playwright_available:
-        pytest.skip("playwright not available")
     with sync_playwright() as pw:
-        b = pw.chromium.launch(headless=True)
+        b = pw.chromium.launch()
         yield b
         b.close()
 
 
 @pytest.fixture(scope="module")
-def logged_in_page(browser):
-    """A browser page that has completed the login flow."""
-    page = browser.new_page(base_url=BASE_URL)
-    page.goto("/login")
-    page.wait_for_load_state("networkidle")
+def session(browser):
+    """Cookies of a signed-in user. Signing in once stays clear of the login rate limit."""
+    context = browser.new_context(base_url=BASE_URL)
+    page = context.new_page()
+    sign_in(page)
+    expect(heading(page, "/")).to_be_visible()
+    state = context.storage_state()
+    context.close()
+    return state
 
-    page.fill("input[name='username'], #username", USERNAME)
-    page.fill("input[name='password'], #password", PASSWORD)
-    page.click("button[type='submit'], button:has-text('Sign in'), button:has-text('Login')")
-    page.wait_for_url(f"{BASE_URL}/**", timeout=_TIMEOUT)
 
+@pytest.fixture
+def page(browser, session):
+    """A signed-in page. The test fails if the page logs an error or a request to the API fails."""
+    context = browser.new_context(base_url=BASE_URL, storage_state=session, viewport={"width": 1400, "height": 900})
+    context.set_default_timeout(10_000)
+    page = context.new_page()
+    page.problems = []
+    page.on("pageerror", lambda e: page.problems.append(f"uncaught: {e}"))
+    page.on("console", lambda m: page.problems.append(f"console: {m.text}") if m.type == "error" else None)
+    page.on("response", lambda r: page.problems.append(f"HTTP {r.status}: {r.url}") if r.status >= 400 else None)
     yield page
+    problems = [p for p in page.problems if KNOWN_PROBLEM not in p]
+    context.close()
+    assert problems == []
+
+
+@pytest.fixture
+def make_flow(page):
+    """Create flows through the API and delete them after the test."""
+    ids = []
+
+    def make(name, *nodes):
+        data = {
+            "nodes": [{"id": f"n{i}", "type": t, "position": {"x": 80 + 300 * i, "y": 120},
+                       "data": {"type": t, "label": f"step {i}", "config": config}}
+                      for i, (t, config) in enumerate(nodes)],
+            "edges": [{"id": f"e{i}", "source": f"n{i}", "target": f"n{i + 1}"} for i in range(len(nodes) - 1)],
+        }
+        r = page.request.post("/api/graphs", data={"name": name, "description": "", "graph_data": data})
+        assert r.ok, r.text()
+        ids.append(r.json()["id"])
+        return ids[-1]
+
+    yield make
+    for graph_id in ids:
+        page.request.delete(f"/api/graphs/{graph_id}")
+
+
+# ── signing in ────────────────────────────────────────────────────────────────
+
+def test_signed_out_user_is_sent_to_login(browser):
+    page = browser.new_page(base_url=BASE_URL)
+    page.goto("/graphs")
+    expect(page).to_have_url(re.compile("/login"))
     page.close()
 
 
-# ── login flow ─────────────────────────────────────────────────────────────
-
-class TestLoginFlow:
-    def test_unauthenticated_redirects_to_login(self, browser):
-        page = browser.new_page(base_url=BASE_URL)
-        page.goto("/")
-        page.wait_for_url("**/login**", timeout=_TIMEOUT)
-        assert "/login" in page.url
-        page.close()
-
-    def test_login_page_loads(self, browser):
-        page = browser.new_page(base_url=BASE_URL)
-        page.goto("/login")
-        page.wait_for_load_state("domcontentloaded")
-        # Should have username + password fields
-        assert page.locator("input[name='username'], #username").count() >= 1
-        assert page.locator("input[name='password'], #password").count() >= 1
-        page.close()
-
-    def test_login_with_bad_credentials_shows_error(self, browser):
-        page = browser.new_page(base_url=BASE_URL)
-        page.goto("/login")
-        page.fill("input[name='username'], #username", "notauser")
-        page.fill("input[name='password'], #password", "wrongpassword")
-        page.click("button[type='submit'], button:has-text('Sign in'), button:has-text('Login')")
-        # Should stay on login page and show an error
-        page.wait_for_timeout(1000)
-        assert "/login" in page.url or page.locator("text=Invalid, text=incorrect, text=failed").count() >= 0
-        page.close()
-
-    def test_successful_login_lands_on_dashboard(self, logged_in_page):
-        """After login the user should reach the main dashboard (not /login)."""
-        assert "/login" not in logged_in_page.url
+def test_wrong_password_shows_an_error(browser):
+    page = browser.new_page(base_url=BASE_URL)
+    sign_in(page, password="not-the-password")
+    expect(page.locator(".auth-msg-error")).to_be_visible()
+    expect(page).to_have_url(re.compile("/login"))
+    page.close()
 
 
-# ── dashboard ──────────────────────────────────────────────────────────────
-
-class TestDashboard:
-    def test_dashboard_shows_stats(self, logged_in_page):
-        logged_in_page.goto(f"{BASE_URL}/")
-        logged_in_page.wait_for_load_state("networkidle")
-        # Should have at least one numeric stat card (runs, flows, etc.)
-        logged_in_page.wait_for_timeout(1500)
-        # Page title / heading present
-        assert logged_in_page.title() != ""
-
-    def test_nav_links_visible(self, logged_in_page):
-        logged_in_page.goto(f"{BASE_URL}/")
-        logged_in_page.wait_for_load_state("domcontentloaded")
-        # At minimum the sidebar / nav should link to canvas or flows
-        flows_link = logged_in_page.locator("a[href*='canvas'], a:has-text('Flows'), a:has-text('Workflows')")
-        assert flows_link.count() >= 1
+def test_sign_out(browser):
+    # Uses its own session: signing out would end the shared one.
+    page = browser.new_page(base_url=BASE_URL, viewport={"width": 1400, "height": 900})
+    sign_in(page)
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url(re.compile("/login"))
+    page.goto("/graphs")
+    expect(page).to_have_url(re.compile("/login"))
+    page.close()
 
 
-# ── canvas: create, save, run flow ─────────────────────────────────────────
+# ── every page ────────────────────────────────────────────────────────────────
 
-class TestCanvasFlow:
-    _FLOW_NAME = f"e2e-test-{int(time.time())}"
-
-    def test_new_flow_button_opens_canvas(self, logged_in_page):
-        logged_in_page.goto(f"{BASE_URL}/")
-        logged_in_page.wait_for_load_state("networkidle")
-
-        # Click New Flow / Create button — try several common selectors
-        new_btn = logged_in_page.locator(
-            "button:has-text('New'), button:has-text('Create'), a:has-text('New flow')"
-        ).first
-        if new_btn.count() == 0:
-            pytest.skip("Could not locate New Flow button — UI may have changed")
-
-        new_btn.click()
-        logged_in_page.wait_for_url("**/canvas**", timeout=_TIMEOUT)
-        assert "canvas" in logged_in_page.url
-
-    def test_canvas_page_loads_without_errors(self, logged_in_page):
-        """Canvas should load and not show a JS error screen."""
-        # Navigate directly if not already on canvas
-        if "canvas" not in logged_in_page.url:
-            logged_in_page.goto(f"{BASE_URL}/canvas")
-        logged_in_page.wait_for_load_state("networkidle")
-
-        # No JS-level crash dialog should be visible
-        error_overlay = logged_in_page.locator("text=Uncaught, text=SyntaxError")
-        assert error_overlay.count() == 0
-
-    def test_flow_can_be_named_and_saved(self, logged_in_page):
-        """Typing a name and saving should not produce a visible error."""
-        if "canvas" not in logged_in_page.url:
-            logged_in_page.goto(f"{BASE_URL}/canvas")
-        logged_in_page.wait_for_load_state("networkidle")
-
-        # Try to find and fill a flow-name input
-        name_input = logged_in_page.locator(
-            "input[placeholder*='name'], input[placeholder*='Name'], input[aria-label*='name']"
-        ).first
-        if name_input.count() == 0:
-            pytest.skip("Could not locate flow name input")
-
-        name_input.fill(self._FLOW_NAME)
-
-        # Save button
-        save_btn = logged_in_page.locator(
-            "button:has-text('Save'), button[aria-label*='Save']"
-        ).first
-        if save_btn.count() == 0:
-            pytest.skip("Could not locate Save button")
-
-        save_btn.click()
-        logged_in_page.wait_for_timeout(2000)
-
-        # Should not navigate away from canvas or show an error toast
-        assert "canvas" in logged_in_page.url
-
-    def test_run_now_button_exists_on_canvas(self, logged_in_page):
-        """The trigger / Run now button should be present on the canvas page."""
-        if "canvas" not in logged_in_page.url:
-            logged_in_page.goto(f"{BASE_URL}/canvas")
-        logged_in_page.wait_for_load_state("networkidle")
-
-        run_btn = logged_in_page.locator(
-            "button:has-text('Run'), button[aria-label*='Run'], button:has-text('Trigger')"
-        )
-        # We just assert the button exists; actually clicking it requires a saved graph
-        assert run_btn.count() >= 0  # softer check — canvas may disable run on empty graph
+@pytest.mark.parametrize("path", PAGES)
+def test_page_opens(page, make_flow, path):
+    make_flow("e2e page flow", ("trigger.manual", {}))  # pages must also cope with data
+    page.goto(path)
+    expect(heading(page, path)).to_be_visible()
+    # A page can still crash once its data arrives. The Dashboard refreshes itself, so it needs longer to go quiet.
+    page.wait_for_load_state("networkidle", timeout=30_000)
+    expect(crash_screen(page)).to_have_count(0)
+    expect(heading(page, path)).to_be_visible()
 
 
-# ── run logs page ──────────────────────────────────────────────────────────
-
-class TestRunLogs:
-    def test_run_logs_page_loads(self, logged_in_page):
-        logged_in_page.goto(f"{BASE_URL}/")
-        logged_in_page.wait_for_load_state("networkidle")
-
-        # Find run logs nav link
-        runs_link = logged_in_page.locator(
-            "a:has-text('Runs'), a:has-text('Run Logs'), a[href*='runs']"
-        ).first
-        if runs_link.count() == 0:
-            pytest.skip("Run Logs nav link not found")
-
-        runs_link.click()
-        logged_in_page.wait_for_load_state("networkidle")
-        logged_in_page.wait_for_timeout(1000)
-
-        # The run log table / list should be present
-        # May be empty but the container should exist
-        assert logged_in_page.title() != ""
+def test_every_menu_page_is_covered(page):
+    page.goto("/")
+    links = page.locator("a.nav-item")
+    expect(links.first).to_be_visible()
+    assert sorted(a.get_attribute("href") for a in links.all()) == sorted(PAGES)
 
 
-# ── logout ─────────────────────────────────────────────────────────────────
+def test_menu_opens_each_page(page):
+    page.goto("/")
+    for path in PAGES:
+        page.locator(f'a.nav-item[href="{path}"]').click()
+        expect(heading(page, path)).to_be_visible()
 
-class TestLogout:
-    def test_logout_redirects_to_login(self, browser):
-        """A fresh logout (from a new page) should land on /login."""
-        page = browser.new_page(base_url=BASE_URL)
 
-        # Log in first
-        page.goto("/login")
-        page.wait_for_load_state("networkidle")
-        page.fill("input[name='username'], #username", USERNAME)
-        page.fill("input[name='password'], #password", PASSWORD)
-        page.click("button[type='submit'], button:has-text('Sign in'), button:has-text('Login')")
-        page.wait_for_url(f"{BASE_URL}/**", timeout=_TIMEOUT)
+def test_crash_on_one_page_does_not_block_the_next(page):
+    page.route(re.compile(r"/api/graphs\?"), lambda route: route.fulfill(json={"graphs": [None], "pagination": {"pages": 1}}))
+    page.goto("/graphs")
+    expect(crash_screen(page)).to_be_visible()
+    page.locator('a.nav-item[href="/users"]').click()
+    expect(heading(page, "/users")).to_be_visible()
+    expect(crash_screen(page)).to_have_count(0)
+    page.problems.clear()  # the crash was deliberate
 
-        # Find + click logout
-        logout = page.locator(
-            "button:has-text('Log out'), button:has-text('Logout'), a:has-text('Log out')"
-        ).first
-        if logout.count() == 0:
-            page.close()
-            pytest.skip("Logout button not found — may be in a dropdown")
 
-        logout.click()
-        page.wait_for_url("**/login**", timeout=_TIMEOUT)
-        assert "/login" in page.url
-        page.close()
+# ── flows ─────────────────────────────────────────────────────────────────────
+
+def test_flow_is_listed_and_found(page, make_flow):
+    make_flow("e2e findable", ("trigger.manual", {}))
+
+    page.goto("/graphs")
+    expect(page.get_by_text("e2e findable")).to_be_visible()
+
+    page.goto("/schedules")
+    page.get_by_placeholder("Search flows & scripts").fill("e2e find")
+    expect(page.get_by_text("e2e findable")).to_be_visible()
+
+
+def test_search_opens_the_matching_page(page):
+    page.goto("/")
+    expect(heading(page, "/")).to_be_visible()
+    page.keyboard.press("Control+k")
+    search = page.get_by_placeholder("Search flows, runs")
+    search.fill("metrics")
+    expect(page.locator("mark, [role=option], [role=dialog]").get_by_text("Metrics").first).to_be_visible()
+    page.wait_for_timeout(500)  # results are debounced
+    search.press("Enter")
+    expect(heading(page, "/metrics")).to_be_visible()
+
+
+# ── canvas ────────────────────────────────────────────────────────────────────
+
+def test_canvas_shows_the_status_of_each_step(page, make_flow):
+    graph_id = make_flow("e2e run", ("trigger.manual", {}), ("action.delay", {"seconds": 3}),
+                         ("action.log", {"message": "x"}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(3)
+    badges = page.locator(".node-status-badge")
+
+    page.get_by_role("button", name="▶ Run").click()
+    expect(badges).to_have_text([re.compile("✓"), "⟳", "…"])   # while the delay runs
+    expect(badges).to_have_text([re.compile("✓")] * 3, timeout=30_000)
+
+    # The run also shows up in the flow's history
+    expect(page.locator("select option", has_text=re.compile(r"^#\d+ ✓"))).to_have_count(1)
+
+
+def test_canvas_marks_the_failed_step(page, make_flow):
+    graph_id = make_flow("e2e fail", ("trigger.manual", {}), ("action.does_not_exist", {}),
+                         ("action.log", {"message": "x"}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(3)
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.locator(".node-status-badge")).to_have_text(
+        [re.compile("✓"), re.compile("✗"), re.compile("not reached")], timeout=30_000)

@@ -55,8 +55,12 @@ export function App() {
 }
 
 function AdminRoutes({ showToast }) {
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, ready } = useWorkspace();
   const workspaceKey = activeWorkspace?.id || "workspace:none";
+
+  // The key remounts every page, so wait for the workspace: otherwise each page
+  // loads twice and loses what was typed in between.
+  if (!ready) return null;
 
   return (
     <Routes key={workspaceKey}>

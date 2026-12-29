@@ -9,6 +9,7 @@ import { api } from "../api/client.js";
  * Shape:
  *   workspaces      {Array}    — list of workspaces the user belongs to
  *   activeWorkspace {object|null} — the currently selected workspace
+ *   ready           {boolean}  — true once the first fetch of the list has finished
  *   setActiveWorkspace {function}
  *   switchWorkspace {function(id)} — POST /api/workspaces/{id}/switch + reload
  *   refreshWorkspaces {function}  — re-fetch the workspace list
@@ -19,6 +20,7 @@ const WorkspaceContext = createContext(null);
 export function WorkspaceProvider({ children }) {
   const [workspaces, setWorkspaces] = useState([]);
   const [activeWorkspace, setActiveWorkspace] = useState(null);
+  const [ready, setReady] = useState(false);
 
   const refreshWorkspaces = useCallback(async () => {
     try {
@@ -32,6 +34,8 @@ export function WorkspaceProvider({ children }) {
       setActiveWorkspace(active || (list && list[0]) || null);
     } catch (_) {
       // Silently ignore — user may not be authenticated yet
+    } finally {
+      setReady(true);
     }
   }, []);
 
@@ -47,7 +51,7 @@ export function WorkspaceProvider({ children }) {
 
   return (
     <WorkspaceContext.Provider
-      value={{ workspaces, activeWorkspace, setActiveWorkspace, switchWorkspace, refreshWorkspaces }}
+      value={{ workspaces, activeWorkspace, ready, setActiveWorkspace, switchWorkspace, refreshWorkspaces }}
     >
       {children}
     </WorkspaceContext.Provider>
