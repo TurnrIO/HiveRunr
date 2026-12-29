@@ -20,6 +20,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: requirements.lock
       - run: pip install ruff
       - run: ruff check app/ tests/
 
@@ -33,8 +34,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: requirements.lock
       - run: pip install pip-audit
-      - run: pip-audit -r requirements.txt --progress-spinner off
+      - run: pip-audit -r requirements.lock --require-hashes --disable-pip --progress-spinner off
 
   # ── unit tests ─────────────────────────────────────────────────────────────
   test:
@@ -60,8 +62,18 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+          cache-dependency-path: requirements.lock
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest pytest-cov
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install pytest pytest-cov
+      - name: Check that requirements.lock satisfies requirements.txt
+        run: |
+          pip install --dry-run -r requirements.txt | tee /tmp/plan.txt
+          if grep -q "^Would install" /tmp/plan.txt; then
+            echo "::error::requirements.lock is out of date. Run 'make lock' and commit the result."
+            exit 1
+          fi
       - name: Run unit tests
         run: pytest tests/ --ignore=tests/integration --cov=app --cov-report=term-missing
         env:
@@ -171,7 +183,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install pytest httpx -r requirements.txt
+          cache-dependency-path: requirements.lock
+      - run: pip install --require-hashes -r requirements.lock
+      - run: pip install pytest
       - name: Wait for Celery tasks to be registered
         run: |
           echo "Waiting for Celery task registration..."
