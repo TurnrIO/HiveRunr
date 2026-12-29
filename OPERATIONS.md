@@ -47,6 +47,9 @@ make lock-upgrade   # move everything to the newest allowed versions, including 
 
 Commit both files, then rebuild. Nothing updates on its own, so run `make lock-upgrade` regularly.
 
+The **Weekly package audit** workflow checks the locked versions for known vulnerabilities every Monday.
+If it fails, run `make lock-upgrade`. If the fix is outside the range in `requirements.txt`, widen the range first.
+
 ---
 
 ## Viewing logs

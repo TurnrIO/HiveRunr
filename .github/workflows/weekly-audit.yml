@@ -1,0 +1,28 @@
+name: Weekly package audit
+
+# requirements.lock never changes on its own, so new vulnerabilities in the
+# locked packages would otherwise go unnoticed until the next push.
+# A failed run means: run `make lock-upgrade`, test, and open a pull request.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays, 06:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/weekly-audit.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Locked Python packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.lock --require-hashes --disable-pip --progress-spinner off
