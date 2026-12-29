@@ -20,8 +20,7 @@ from app.core.db import (
     get_permitted_graph_ids, FLOW_ROLE_LEVELS,
     create_invite_token,
 )
-from app.worker import enqueue_graph
-from app.core.executor import run_graph
+from app.core.dispatch import dispatch_graph
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -313,56 +312,14 @@ async def api_graph_run(graph_id: int, request: Request):
     prior_context  = (body or {}).get("prior_context")   # previous run's node outputs
     flow_priority  = g.get("priority", 5) if isinstance(g, dict) else 5
 
-    task_kwargs = {}
-    if start_node_id:
-        task_kwargs = {"start_node_id": start_node_id, "prior_context": prior_context or {}}
-
-    task_id = None
-    try:
-        task = enqueue_graph.apply_async(
-            args=[graph_id, payload], kwargs=task_kwargs, priority=flow_priority
-        )
-        task_id = task.id
-    except (OSError, RuntimeError, AttributeError) as exc:
-        log.warning("Celery unavailable (%s) — running graph inline", exc)
-        # Fall back to inline execution so the API still responds
-        import uuid
-        task_id = str(uuid.uuid4())
-        try:
-            from app.core.db import update_run, init_db
-            init_db()
-            update_run(task_id, "running")
-        except (OSError, RuntimeError) as init_err:
-            log.warning("Could not initialize inline run: %s", init_err)
-            raise HTTPException(500, f"Graph run failed: {init_err}")
-        try:
-            graph_data = json.loads(g.get('graph_json') or '{}')
-        except JSONDecodeError:
-            graph_data = {}
-        try:
-            result = run_graph(
-                graph_data,
-                payload,
-                workspace_id=g.get('workspace_id'),
-                start_node_id=start_node_id,
-                prior_context=prior_context,
-            )
-            update_run(task_id, "succeeded", result=result,
-                       traces=result.get('traces', []))
-        except (OSError, psycopg2.Error) as inline_err:
-            log.exception("Inline graph run failed")
-            update_run(task_id, "failed", result={"error": str(inline_err)})
-            raise HTTPException(500, f"Graph run failed: {inline_err}")
-
-    try:
-        from app.core.db import get_conn
-        with get_conn() as conn:
-            conn.cursor().execute(
-                "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id) VALUES(%s,%s,'queued',%s,%s)",
-                (task_id, graph_id, json.dumps(payload), workspace_id)
-            )
-    except psycopg2.Error as e:
-        log.warning(f"Could not pre-create run record: {e}")
+    task_id = dispatch_graph(
+        graph_id,
+        payload,
+        workspace_id=workspace_id,
+        priority=flow_priority,
+        start_node_id=start_node_id,
+        prior_context=prior_context,
+    )
     log_audit(user["username"], "graph.run", "graph", graph_id,
               {"name": g["name"], "task_id": task_id},
               request.client.host if request.client else None)

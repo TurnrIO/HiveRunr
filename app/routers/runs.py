@@ -20,14 +20,17 @@ from app.core.db import (
     decode_json_value,
     log_audit,
 )
-from app.core.executor import run_graph
+from app.core.dispatch import BROKER_ERRORS, broker_available, dispatch_graph, is_inline
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 
 
 def _sync_stuck_runs():
-    """Reconcile queued/running runs against the Celery result backend."""
+    """Reconcile queued/running runs against the Celery result backend.
+
+    Inline runs are skipped: Celery does not know them and would report them lost.
+    """
     try:
         from app.core.db import get_conn
         import psycopg2.extras
@@ -41,8 +44,11 @@ def _sync_stuck_runs():
                 FROM runs
                 WHERE status IN ('queued','running')
                   AND created_at < NOW() - INTERVAL '5 seconds'
+                  AND task_id NOT LIKE 'inline-%'
             """)
             stuck = cur.fetchall()
+        if stuck and not broker_available():
+            return
         for row in stuck:
             try:
                 res   = AsyncResult(row['task_id'], app=_celery_app)
@@ -222,7 +228,7 @@ def api_get_ratelimit(request: Request):
             counters.append({"token": token, "count": count, "ttl_seconds": ttl})
     except (AttributeError, KeyError, OSError, RuntimeError) as exc:
         log.warning("Redis unavailable for rate-limit counters: %s", exc)
-    except _redis.exceptions.RedisError as exc:
+    except _redis.RedisError as exc:
         log.warning("Redis unavailable for rate-limit counters: %s", exc)
     return {**policy, "counters": counters}
 
@@ -270,6 +276,8 @@ def api_cancel_run(run_id: int, request: Request):
     if row["status"] not in ("queued", "running"):
         raise HTTPException(400, f"Run is already {row['status']} — cannot cancel")
     task_id = row["task_id"]
+    if is_inline(task_id):
+        raise HTTPException(409, "This run started while Redis was down and cannot be stopped")
     try:
         from celery.result import AsyncResult
         from app.worker import app as _celery_app
@@ -346,7 +354,7 @@ def api_run_queue(request: Request):
             "workers":      workers,
             "worker_count": len(workers),
         }
-    except (AttributeError, RuntimeError, TypeError) as exc:
+    except (AttributeError, TypeError, *BROKER_ERRORS) as exc:
         log.warning("Queue inspect failed: %s", exc)
         return {"ok": False, "error": str(exc), "active": 0, "reserved": 0, "scheduled": 0, "total_queued": 0, "workers": [], "worker_count": 0}
 
@@ -385,7 +393,6 @@ def api_replay_run(run_id: int, request: Request, body: _ReplayBody = None):
     workspace_id = _resolve_workspace(request, user)
     from app.core.db import get_conn
     import psycopg2.extras
-    from app.worker import enqueue_graph
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT graph_id, initial_payload, workspace_id FROM runs WHERE id=%s", (run_id,))
@@ -408,42 +415,12 @@ def api_replay_run(run_id: int, request: Request, body: _ReplayBody = None):
     else:
         payload = decode_json_value(initial_payload, {})
 
-    task_id = None
-    try:
-        task = enqueue_graph.apply_async(
-            args=[graph_id, payload],
-            priority=g.get("priority", 5),
-        )
-        task_id = task.id
-    except (OSError, RuntimeError, AttributeError) as exc:
-        log.warning("Celery unavailable (%s) — replaying graph inline", exc)
-        import uuid
-        task_id = str(uuid.uuid4())
-        try:
-            from app.core.db import init_db as _init_db
-            _init_db()
-            update_run(task_id, "running")
-            try:
-                graph_data = json.loads(g.get('graph_json') or '{}')
-            except JSONDecodeError:
-                graph_data = {}
-            result = run_graph(
-                graph_data,
-                payload,
-                workspace_id=g.get('workspace_id'),
-            )
-            update_run(task_id, "succeeded", result=result,
-                       traces=result.get('traces', []))
-        except (ValueError, TypeError, AttributeError, OSError, RuntimeError) as inline_err:
-            log.exception("Inline graph replay failed")
-            update_run(task_id, "failed", result={"error": str(inline_err)})
-            raise HTTPException(500, f"Graph replay failed: {inline_err}")
-
-    with get_conn() as conn:
-        conn.cursor().execute(
-            "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id) VALUES(%s,%s,'queued',%s,%s)",
-            (task_id, graph_id, json.dumps(payload), workspace_id)
-        )
+    task_id = dispatch_graph(
+        graph_id,
+        payload,
+        workspace_id=workspace_id,
+        priority=g.get("priority", 5),
+    )
     log_audit(user["username"], "run.replay", "graph", graph_id,
               {"replayed_run_id": run_id, "task_id": task_id, "graph": g["name"],
                "payload_overridden": body is not None and body.payload is not None},
@@ -469,7 +446,7 @@ def api_stream_run(task_id: str, request: Request):
     _check_admin(request)
 
     REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
-    TERMINAL  = {"succeeded", "failed", "cancelled"}
+    TERMINAL  = {"succeeded", "failed", "cancelled", "dead"}
 
     def _sse(data: dict) -> str:
         return f"data: {json.dumps(data, default=str)}\n\n"
@@ -480,7 +457,7 @@ def api_stream_run(task_id: str, request: Request):
         if run and run.get("status") in TERMINAL:
             traces = run.get("traces") or []
             for t in traces:
-                yield _sse({"type": "node_done", **t})
+                yield _sse({**t, "type": "node_done"})
             yield _sse({"type": "run_done", "status": run["status"],
                         "error": (run.get("result") or {}).get("error")})
             return
@@ -488,13 +465,12 @@ def api_stream_run(task_id: str, request: Request):
         # ── Subscribe to Redis pub/sub ─────────────────────────────────────
         pubsub = None
         try:
-            import redis as _redis
             r = _redis.from_url(REDIS_URL, socket_connect_timeout=2,
                                 socket_timeout=2)
             r.ping()
             pubsub = r.pubsub(ignore_subscribe_messages=True)
             pubsub.subscribe(f"run:{task_id}:stream")
-        except (AttributeError, OSError, RuntimeError):
+        except (AttributeError, OSError, RuntimeError, _redis.RedisError):
             pubsub = None  # fall through to polling-only path
 
         deadline       = _time.time() + 300   # 5-minute hard timeout
@@ -505,7 +481,10 @@ def api_stream_run(task_id: str, request: Request):
             while _time.time() < deadline:
                 # Redis path
                 if pubsub:
-                    msg = pubsub.get_message(timeout=0.3)
+                    try:
+                        msg = pubsub.get_message(timeout=0.3)
+                    except (OSError, _redis.RedisError):
+                        msg = pubsub = None  # Redis went away — poll the DB instead
                     if msg:
                         raw = msg["data"]
                         if isinstance(raw, bytes):
@@ -533,7 +512,7 @@ def api_stream_run(task_id: str, request: Request):
                         # Run finished but pub/sub event was missed — replay
                         traces = run.get("traces") or []
                         for t in traces:
-                            yield _sse({"type": "node_done", **t})
+                            yield _sse({**t, "type": "node_done"})
                         yield _sse({"type": "run_done", "status": run["status"],
                                     "error": (run.get("result") or {}).get("error")})
                         return
@@ -547,7 +526,7 @@ def api_stream_run(task_id: str, request: Request):
                 try:
                     pubsub.unsubscribe()
                     pubsub.close()
-                except (AttributeError, RuntimeError, OSError):
+                except (AttributeError, RuntimeError, OSError, _redis.RedisError):
                     pass
 
         # Timeout — send a synthetic done event so the client doesn't hang

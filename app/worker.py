@@ -254,11 +254,11 @@ def _make_run_publisher(task_id: str):
         def _publish(event: dict):
             try:
                 r.publish(channel, json.dumps(event, default=str))
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError, _redis.RedisError):
                 pass  # non-fatal — fall back to DB polling on the client
 
         return _publish
-    except (OSError, ConnectionError, TimeoutError):
+    except (OSError, _redis.RedisError):
         return None
 
 
@@ -294,11 +294,14 @@ def enqueue_graph(self, graph_id: int, payload: dict,
     """
     task_id = self.request.id
     retry_attempt = self.request.retries  # 0 on first attempt, 1+ on retries
-    try:
-        from app.core.db import init_db
-        init_db()
-    except (OSError, ImportError):
-        pass
+    if not self.request.is_eager:
+        # Inline runs skip this: their process migrated at startup, and Alembic
+        # is not safe to run from several threads at once.
+        try:
+            from app.core.db import init_db
+            init_db()
+        except (OSError, ImportError):
+            pass
     update_run(task_id, "running", retry_count=retry_attempt)
     traces = []
     g = None
@@ -348,28 +351,30 @@ def enqueue_graph(self, graph_id: int, payload: dict,
             task_id=task_id,
         )
 
-    except _TRANSIENT_EXCEPTIONS as exc:
-        # Transient error — retry with exponential backoff if attempts remain.
-        attempt = self.request.retries
-        countdown = _RETRY_BACKOFF_BASE * (2 ** attempt)  # 30, 60, 120 s
-        log.warning(
-            "Graph %s transient error (attempt %d/%d, retry in %ds): %s",
-            graph_id, attempt + 1, _MAX_RETRIES, countdown, exc,
-        )
-        update_run(
-            task_id, "retrying",
-            result={"error": str(exc), "retry_attempt": attempt + 1, "retry_in_seconds": countdown},
-            traces=traces,
-            retry_count=attempt + 1,
-        )
-        if publish:
-            publish({"type": "run_done", "status": "retrying",
-                     "error": str(exc), "retry_attempt": attempt + 1})
-        _w_span.set_status(_SC.ERROR, str(exc))
-        _w_span.set_attribute("celery.will_retry", True)
-        raise self.retry(exc=exc, countdown=countdown)
-
     except Exception as exc:
+        # Inline runs are not retried: there is no broker to schedule it.
+        if (isinstance(exc, _TRANSIENT_EXCEPTIONS)
+                and retry_attempt < _MAX_RETRIES and not self.request.is_eager):
+            # Transient error — retry with exponential backoff if attempts remain.
+            attempt = self.request.retries
+            countdown = _RETRY_BACKOFF_BASE * (2 ** attempt)  # 30, 60, 120 s
+            log.warning(
+                "Graph %s transient error (attempt %d/%d, retry in %ds): %s",
+                graph_id, attempt + 1, _MAX_RETRIES, countdown, exc,
+            )
+            update_run(
+                task_id, "retrying",
+                result={"error": str(exc), "retry_attempt": attempt + 1, "retry_in_seconds": countdown},
+                traces=traces,
+                retry_count=attempt + 1,
+            )
+            if publish:
+                publish({"type": "run_done", "status": "retrying",
+                         "error": str(exc), "retry_attempt": attempt + 1})
+            _w_span.set_status(_SC.ERROR, str(exc))
+            _w_span.set_attribute("celery.will_retry", True)
+            raise self.retry(exc=exc, countdown=countdown)
+
         # Permanent failure — log, mark dead, send alert.
         log.exception("Graph %s failed permanently (attempt %d)", graph_id, retry_attempt + 1)
         final_status = "dead" if retry_attempt >= _MAX_RETRIES else "failed"
