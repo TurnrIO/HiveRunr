@@ -33,7 +33,10 @@ x-app-env: &app-env
     - DB_POOL_MAX=${DB_POOL_MAX:-10}
 
 x-api-base: &api-base
-  build: .
+  build:
+    context: .
+    args:
+      APP_UID: ${APP_UID:-1001}
   <<: *app-env
   volumes:
     - ./app:/app/app

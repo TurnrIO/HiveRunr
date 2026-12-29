@@ -122,6 +122,9 @@ jobs:
           API_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
           sed -i "s|^SECRET_KEY=$|SECRET_KEY=$SECRET_KEY|" .env
           sed -i "s|^API_KEY=.*|API_KEY=$API_KEY|" .env
+          # An unusual owner proves that APP_UID works: the runner's own ID is the default, 1001
+          sed -i "s|^APP_UID=.*|APP_UID=1234|" .env
+          sudo chown -R 1234 app/workflows
           docker compose up -d --build
       - name: Wait for api container to be healthy
         run: |

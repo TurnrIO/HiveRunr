@@ -17,11 +17,6 @@ RUN npm run build -- --outDir ./dist --emptyOutDir
 # ── Stage 2: Python runtime ───────────────────────────────────────────────────
 FROM python:3.11-slim
 
-# Create a non-root user so the process cannot write to the image filesystem
-# or escalate privileges even if a dependency is compromised.
-RUN groupadd --gid 1001 hiverunr \
- && useradd --uid 1001 --gid hiverunr --shell /bin/bash --create-home hiverunr
-
 WORKDIR /app
 # Exact versions and checksums. Edit requirements.txt, then run `make lock`.
 COPY requirements.lock .
@@ -36,6 +31,12 @@ COPY alembic.ini .
 # main.py checks this path first, then falls back to app/static/dist/
 # for local npm-dev-server workflows.
 COPY --from=frontend-build /frontend/dist/ ./frontend_dist/
+
+# Run as a non-root user, so a compromised dependency cannot escalate privileges.
+# APP_UID must own app/workflows on the host, or scripts cannot be saved.
+ARG APP_UID=1001
+RUN groupadd --gid 1001 hiverunr \
+ && useradd --uid "$APP_UID" --gid hiverunr --shell /bin/bash --create-home hiverunr
 
 # Hand ownership of the working directory to the app user
 RUN chown -R hiverunr:hiverunr /app

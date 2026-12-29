@@ -116,6 +116,16 @@ else
   ok "SECRET_KEY already set"
 fi
 
+# APP_UID — the containers must run as the owner of the scripts folder to save scripts
+scripts_uid=$(ls -nd app/workflows | awk '{print $3}')
+if [ "$scripts_uid" = "0" ]; then
+  # Installed as root: keep the containers non-root and give them the folder instead
+  scripts_uid=1001
+  chown -R "$scripts_uid" app/workflows || warn "Could not change the owner of app/workflows — saving scripts will fail"
+fi
+set_env "APP_UID" "$scripts_uid"
+ok "Containers will run as user ID $scripts_uid"
+
 # API_KEY
 banner "Step 2 — API key"
 info "API_KEY protects all inbound /webhook/* endpoints."

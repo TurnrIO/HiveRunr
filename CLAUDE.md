@@ -202,6 +202,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **app_settings KV table** — generic key/value store for system config (added in 0005). Use `get_setting(key, default)` / `set_setting(key, value)` rather than adding new columns for simple scalar config.
 - **Starting a flow run** — always call `dispatch_graph()` in `app/core/dispatch.py`; never call `enqueue_graph.apply_async()` directly. It records the run first, then queues it, or runs it in-process when Redis is down (task IDs start with `inline-`). Webhooks and logins still fail closed without Redis, because their rate limits need it.
 - **Python packages are locked** — the Docker image installs `requirements.lock`. After editing `requirements.txt`, run `make lock` and commit both files; `make lock-upgrade` updates everything.
+- **Containers run as `APP_UID`** — a build argument read from `.env` (default 1001). It must own `app/workflows` on the host, or the Scripts page can't save.
 - **Celery `PENDING` does not mean lost** — it is also the state of waiting and running tasks. `app/core/reconcile.py` asks the queue and workers before failing a run, and never re-queues one.
 - **Paginated lists** — `GET /api/graphs` returns `{graphs, pagination}` and `GET /api/runs` returns `{runs, total, page, pages}`, never a plain array. In the frontend, use `listGraphs()` from `api/client.js` for flows.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
@@ -223,6 +224,7 @@ SECRET_KEY=
 OWNER_USERNAME=
 OWNER_PASSWORD=
 APP_URL=http://localhost
+APP_UID=1001
 AGENTMAIL_API_KEY=
 AGENTMAIL_FROM=
 OWNER_EMAIL=
@@ -325,6 +327,7 @@ OWNER_EMAIL=
 | V2 | Release v0.3.1 — CHANGELOG covering S1-S4 stability, workspace_id fixes, template 500, CSS mismatch, analytics scoping; `app/_version.py` + `pyproject.toml` bumped; `v0.3.1` tag |
 | UX3 | Scripts page run status — inline status badge per script (⟳/✓/✗) polling `/api/runs/by-task/{id}` every 2 s; last-run summary loaded on page open; Run button disables + spins while running |
 | T1 | Test coverage — `test_workspace_scoping.py` (5 tests: list_runs SQL filter, analytics params, script run INSERT); `test_nodes.py` (12 tests: transform, condition, http_request, webhook passthrough, llm_call output shape) |
+| Saving scripts | The containers run as the owner of `app/workflows` (`APP_UID`, set by `setup.sh`), so scripts can be created, saved and deleted on any Linux host |
 | Script editor | The Scripts page uses CodeMirror, bundled with the app (`components/CodeEditor.jsx`), instead of Monaco from a CDN that the Content-Security-Policy blocked |
 | Page tests | `tests/integration/test_e2e_playwright.py` opens every admin page and runs flows in the canvas; the integration job now also runs on pull requests; admin pages no longer load twice on opening |
 | Page fixes | Flows, Schedules, search and canvas run history work with the paginated API; canvas shows step status again; a page crash no longer sticks when switching pages |

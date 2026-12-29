@@ -93,7 +93,7 @@ The default stack keeps **Caddy in front of the app**. `docker compose up -d --b
 For local review on a non-default port while still keeping Caddy in the path, use:
 
 ```bash
-docker compose --env-file docker-compose.review.env up -d --build
+docker compose --env-file .env --env-file docker-compose.review.env up -d --build
 ```
 
 That keeps the same service topology but publishes Caddy on `http://localhost:9999`.
@@ -406,7 +406,7 @@ docker compose up -d --scale scheduler=2
 
 ## Setup Script
 
-`setup.sh` is a one-time helper run after cloning. It copies `.env.example` to `.env` and generates a unique `SECRET_KEY`:
+`setup.sh` is a one-time helper run after cloning. It copies `.env.example` to `.env` and generates a unique `SECRET_KEY`. It also sets `APP_UID` to the owner of `app/workflows`, so that the containers can save scripts:
 
 ```bash
 bash setup.sh

@@ -155,3 +155,22 @@ def test_route_exists_returns_non_500(client, method, path):
 def test_page_routes_non_500(client, path):
     r = client.get(path)
     assert r.status_code != 500, f"{path} returned 500: {r.text[:200]}"
+
+
+def test_saving_a_script_without_write_access_explains_the_fix(client, monkeypatch, tmp_path):
+    from app.routers import admin
+    (tmp_path / "demo.py").write_text("old")
+
+    def denied(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(admin, "_check_admin", lambda request: None)
+    monkeypatch.setattr(admin, "SCRIPTS_DIR", tmp_path)
+    monkeypatch.setattr(admin.Path, "write_text", denied)
+    monkeypatch.setattr(admin.Path, "unlink", denied)
+
+    for r in (client.post("/api/scripts", json={"name": "new"}),
+              client.put("/api/scripts/demo", json={"content": "x"}),
+              client.delete("/api/scripts/demo")):
+        assert r.status_code == 500
+        assert "APP_UID" in r.json()["detail"]
