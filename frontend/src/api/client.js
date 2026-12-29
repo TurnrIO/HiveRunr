@@ -8,7 +8,7 @@
  * Usage:
  *   import { api } from '../api/client'
  *
- *   const flows = await api('GET', '/api/graphs')
+ *   const flows = await listGraphs()   // GET /api/graphs is paginated
  *   const run   = await api('POST', '/api/graphs/5/run', { key: 'val' })
  *
  * Throws an Error with message = the API's detail string on non-2xx responses.
@@ -43,4 +43,16 @@ export async function api(method, path, body) {
   }
   if (r.status === 204) return null
   return r.json()
+}
+
+/** Every flow in the workspace as a plain array (the API returns at most 100 per page). */
+export async function listGraphs() {
+  const graphs = []
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const r = await api('GET', `/api/graphs?page=${page}&page_size=100`)
+    if (!r) break   // 401: api() is redirecting to /login
+    graphs.push(...r.graphs)
+    pages = r.pagination.pages
+  }
+  return graphs
 }

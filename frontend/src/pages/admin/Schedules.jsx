@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
-import { api } from "../../api/client.js";
+import { api, listGraphs } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { CronBuilder } from "./CronBuilder.jsx";
@@ -69,7 +69,7 @@ export function Schedules({ showToast }) {
 
   useEffect(() => {
     load();
-    api("GET", "/api/graphs").then(setGraphs).catch(() => {});
+    listGraphs().then(setGraphs).catch(() => {});
     api("GET", "/api/scripts").then(data => setScripts(Array.isArray(data) ? data : (data.scripts || []))).catch(() => {});
     api("GET", "/api/system/status").then(st => {
       const tz = st?.system?.app_timezone;

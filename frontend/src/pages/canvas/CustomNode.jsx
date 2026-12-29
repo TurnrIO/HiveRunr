@@ -15,7 +15,7 @@ export function CustomNode({ id, data, selected }) {
   const isLoop      = data.type === "action.loop";
   const isTrigger   = data.type?.startsWith("trigger.");
   const isDisabled  = !!data.disabled;
-  const runStatus   = data._runStatus;  // "ok" | "err" | "skip" | "pending" | "unreached"
+  const runStatus   = data._runStatus;  // "ok" | "err" | "skip" | "pending" (waiting) | "running" | "unreached"
   const runOutput   = data._runOutput;
   const runDuration = data._runDurationMs;
 
@@ -29,7 +29,7 @@ export function CustomNode({ id, data, selected }) {
   return (
     <div
       className={
-        `custom-node${selected ? " selected" : ""}${isDisabled ? " disabled-node" : ""}${runStatus === "pending" ? " node-running" : ""}`
+        `custom-node${selected ? " selected" : ""}${isDisabled ? " disabled-node" : ""}${runStatus === "running" ? " node-running" : ""}`
       }
       style={{ borderColor: selected ? def.color : undefined }}
     >
@@ -77,7 +77,8 @@ export function CustomNode({ id, data, selected }) {
           <span className={`node-status-badge ${runStatus}`}>
             {runStatus === "ok"        ? "✓"
             : runStatus === "err"      ? "✗"
-            : runStatus === "pending"  ? "⟳"
+            : runStatus === "running"  ? "⟳"
+            : runStatus === "pending"  ? "…"
             : runStatus === "unreached"? "?"
             : "—"}
             {runStatus === "ok" && runDuration != null ? ` ${runDuration}ms` : ""}

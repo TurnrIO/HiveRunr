@@ -732,3 +732,30 @@ class TestRunFromCombined:
         assert statuses["mid"]  == "skipped"
         assert statuses["leaf"] == "ok"
 
+
+# ── live events ───────────────────────────────────────────────────────────────
+
+class TestNodeEvents:
+    """The canvas colours steps from these events, so 'type' must be the event type."""
+
+    @staticmethod
+    def _events(graph):
+        events = []
+        try:
+            run_graph(graph, {}, node_callback=events.append)
+        except RuntimeError:
+            pass
+        return [(e["type"], e["node_id"], e["node_type"], e.get("status")) for e in events]
+
+    def test_sequence_for_a_successful_run(self):
+        graph = _g([_node("a", "trigger.manual"), _node("b", "action.log")], [{"source": "a", "target": "b"}])
+        assert self._events(graph) == [
+            ("node_start", "a", "trigger.manual", None),
+            ("node_done", "a", "trigger.manual", "ok"),
+            ("node_start", "b", "action.log", None),
+            ("node_done", "b", "action.log", "ok"),
+        ]
+
+    def test_failed_node_reports_its_error(self):
+        graph = _g([_node("a", "action.does_not_exist")])
+        assert self._events(graph)[-1] == ("node_done", "a", "action.does_not_exist", "error")
