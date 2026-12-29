@@ -53,7 +53,7 @@ source; FastAPI serves the built assets from `app/static/dist/`.
 |----------|--------|
 | Build tool | Vite with `@vitejs/plugin-react` |
 | Language | JSX (plain JS — no TypeScript yet) |
-| Routing | React Router v6 (admin SPA); standalone pages for auth/canvas |
+| Routing | React Router v7, declarative mode (admin SPA); standalone pages for auth/canvas |
 | CSS | CSS Modules for new files; inline styles preserved during migration |
 | State | React Context for workspace/user/toast; local useState elsewhere |
 | Output | `app/static/dist/` — FastAPI's existing StaticFiles mount serves it |
