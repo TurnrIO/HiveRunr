@@ -252,8 +252,10 @@ export function Credentials({ showToast }) {
                   </optgroup>
                   <optgroup label="Email">
                     <option value="smtp">SMTP Server</option>
+                    <option value="imap">Mailbox (IMAP)</option>
                   </optgroup>
                   <optgroup label="Infrastructure">
+                    <option value="postgres">PostgreSQL Database</option>
                     <option value="ssh">SSH Server</option>
                     <option value="sftp">SFTP / FTP Server</option>
                     <option value="aws">AWS Credentials</option>
