@@ -712,10 +712,10 @@ def get_graph_by_slug(slug, workspace_id=None):
         row = cur.fetchone()
         return dict(row) if row else None
 
-def get_graph_by_name(name):
+def get_graph_by_name(name, workspace_id):
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM graph_workflows WHERE name=%s", (name,))
+        cur.execute("SELECT * FROM graph_workflows WHERE name=%s AND workspace_id=%s", (name, workspace_id))
         row = cur.fetchone()
         return dict(row) if row else None
 

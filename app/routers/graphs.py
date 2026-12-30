@@ -225,7 +225,7 @@ def api_graphs_reseed(request: Request):
         raise HTTPException(403, "This action requires admin or owner role")
     # Import seeding from main to avoid circular deps — seed logic lives on app startup
     from app.seeds import seed_example_graphs
-    n = seed_example_graphs()
+    n = seed_example_graphs(_resolve_workspace(request, user))
     return {"seeded": n, "message": f"Re-seeded {n} missing example flow(s)"}
 
 
