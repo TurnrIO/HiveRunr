@@ -133,14 +133,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--t
 .node-sublabel{font-size:10px;color:var(--text-muted-2);line-height:1.2}
 
 /* ── config panel ── */
-.config-panel{width:290px;background:var(--bg-elev);border-left:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
-.config-panel .panel-header{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px}
-.config-panel .panel-header h3{font-size:13px;font-weight:600;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.config-panel .panel-body{flex:1;overflow-y:auto;padding:12px 14px}
-.config-panel .panel-body::-webkit-scrollbar{width:4px}
-.config-panel .panel-body::-webkit-scrollbar-track{background:var(--bg-soft)}
-.config-panel .panel-body::-webkit-scrollbar-thumb{background:var(--bg-hover);border-radius:4px}
-.config-empty{color:var(--text-muted-2);font-size:12px;text-align:center;margin-top:50px;line-height:1.7}
 .field-group{margin-bottom:12px}
 .field-label{font-size:11px;color:var(--text-muted);font-weight:500;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
 .field-hint{font-size:10px;color:var(--text-muted-2);font-weight:400;margin-top:3px;display:block}
@@ -154,6 +146,13 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .node-id-badge:hover{border-color:var(--accent)}
 .node-id-badge code{font-family:'JetBrains Mono','Fira Code',monospace;font-size:11px;color:var(--accent-2)}
 .node-id-badge .copy-hint{font-size:10px;color:var(--text-muted-2)}
+.step-help{background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin:12px 0;font-size:12px;line-height:1.6;color:var(--text-muted)}
+.step-help summary{cursor:pointer;font-weight:600;color:var(--text)}
+.step-help p{margin:6px 0 0}
+.step-help code{font-family:'JetBrains Mono','Fira Code',monospace;font-size:11px;color:var(--accent-2);overflow-wrap:anywhere}
+.step-help strong{font-weight:600;color:var(--text)}
+.step-help a{color:var(--accent-2)}
+.step-help.warn{background:var(--danger-soft);border-color:var(--danger-border)}
 .section-divider{font-size:10px;color:var(--text-muted-2);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--border)}
 .delete-node-btn{width:100%;margin-top:10px;padding:7px;background:var(--danger-soft);border:1px solid var(--danger);color:var(--danger);border-radius:6px;font-size:12px;cursor:pointer;transition:all .15s}
 .delete-node-btn:hover{background:#dc2626;color:#fff}
@@ -176,12 +175,6 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .run-output-body{font-size:11px;font-family:'JetBrains Mono','Fira Code',monospace;color:var(--text-muted);white-space:pre-wrap;max-height:140px;overflow-y:auto;line-height:1.5}
 
 /* ── Node I/O Panel ── */
-.nio-panel{margin-top:12px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg-soft)}
-.nio-header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--bg-elev-2);border-bottom:1px solid var(--border)}
-.nio-side-tabs{display:flex;gap:3px}
-.nio-tab{font-size:10px;font-weight:700;letter-spacing:.04em;padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--text-muted-2);cursor:pointer;transition:all .15s}
-.nio-tab:hover{color:var(--text-muted);border-color:#3b4255}
-.nio-tab-active{background:#7c3aed22 !important;color:var(--accent-2) !important;border-color:var(--accent) !important}
 .nio-view-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--bg-soft)}
 .nio-view-tab{flex:1;font-size:10px;font-weight:500;padding:5px 0;border:none;background:transparent;color:var(--text-muted-3);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
 .nio-view-tab:hover{color:var(--text-muted)}
@@ -201,16 +194,6 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .nio-drag-handle{opacity:0;cursor:grab;color:var(--text-muted-2);font-size:9px;user-select:none;flex-shrink:0;margin-top:3px;padding:0 1px;transition:opacity .1s,color .1s;line-height:1}
 .nio-drag-handle:hover{color:var(--accent-2)}
 .nio-drag-handle:active{cursor:grabbing;color:var(--accent-2)}
-.nio-expand-btn{background:none;border:1px solid var(--border);border-radius:4px;color:var(--text-muted-2);cursor:pointer;font-size:10px;padding:2px 6px;transition:all .15s}
-.nio-expand-btn:hover{color:var(--accent-2);border-color:var(--accent)}
-.nio-modal-overlay{position:fixed;inset:0;background:#000000cc;z-index:9999;display:flex;align-items:center;justify-content:center}
-.nio-modal{background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:12px;width:min(720px,94vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow)}
-.nio-modal-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);gap:12px}
-.nio-modal-title{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nio-modal-close{background:none;border:none;color:var(--text-muted-2);font-size:18px;cursor:pointer;line-height:1;padding:0 4px}
-.nio-modal-close:hover{color:var(--text)}
-.nio-modal-body{flex:1;overflow:hidden;display:flex;flex-direction:column}
-.nio-modal-body .nio-content{max-height:none;flex:1;overflow-y:auto;padding:12px 16px}
 .field-input.drag-over,.field-input.drag-over:focus{border-color:var(--accent) !important;background:#7c3aed14 !important;box-shadow:0 0 0 2px #7c3aed33 !important}
 
 /* ── Node Editor Modal (n8n-style 3-column) ── */
@@ -342,8 +325,6 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 @media(max-width:1024px){
   .topbar input.name-input{width:120px}
   .sidebar{width:160px}
-  .config-panel{width:240px}
-  .nio-modal{width:min(600px,96vw)}
 }
 @media(max-width:768px){
   .topbar-secondary{display:none !important}
@@ -369,8 +350,7 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
   }
   .sidebar.sidebar-open{transform:translateX(0)}
   .sidebar-backdrop{display:block}
-  .config-panel{display:none !important}
-  .nio-modal,.modal-overlay .modal{width:98vw;max-height:94vh;border-radius:8px}
+  .modal-overlay .modal{width:98vw;max-height:94vh;border-radius:8px}
   .nem-overlay{align-items:flex-end}
 }
 @media(max-width:560px){

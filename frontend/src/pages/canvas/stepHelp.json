@@ -1,0 +1,360 @@
+{
+  "trigger.manual": {
+    "text": "Starts the flow when you press **▶ Run**. To give the next steps some data, press **🧪 Test** and enter it there."
+  },
+  "trigger.webhook": {
+    "text": "Starts the flow when another service sends a request to its address. The JSON it sends goes to the next steps.",
+    "tip": "With an HMAC secret, only requests signed with that secret are accepted."
+  },
+  "trigger.cron": {
+    "text": "Starts the flow at fixed times, once the flow is saved and switched on.",
+    "tip": "The five parts are minute, hour, day, month and weekday. `*/15 * * * *` is every 15 minutes, `0 9 * * *` daily at 9:00, `0 9 * * 1-5` on weekdays at 9:00 and `0 0 1 * *` on the first of the month."
+  },
+  "trigger.rss": {
+    "text": "Reads an RSS or Atom feed and passes on its recent entries.",
+    "output": ["entries", "count", "feed_title", "title", "link", "summary", "published"],
+    "tip": "`title`, `link`, `summary` and `published` are those of the first entry. The filter is a Python expression, such as `'python' in entry['title'].lower()`."
+  },
+  "trigger.email": {
+    "text": "Reads messages from a mailbox.",
+    "credential": {"label": "Mailbox (IMAP)"},
+    "output": ["emails", "count", "subject", "from", "to", "date", "body", "html_body", "attachment_names"],
+    "tip": "The fields after `count` are those of the first message. The filter is a Python expression, such as `'invoice' in email['subject'].lower()`."
+  },
+  "trigger.file_watch": {
+    "text": "Finds files that were changed recently, in a folder on the HiveRunr server or on an SFTP server.",
+    "credential": {"label": "SFTP / FTP Server", "when": "For a folder on an SFTP server"},
+    "output": ["files", "count", "path", "name"],
+    "tip": "`path` and `name` are those of the first file. Each of the `files` also has `size` and `modified`. The minimum age keeps out files that are still being written."
+  },
+  "action.http_request": {
+    "text": "Sends a request to a web address and passes on the answer.",
+    "credential": {"label": "API Key / Bearer Token", "when": "If the service needs a key"},
+    "output": ["status", "ok", "body", "headers"],
+    "tip": "An error answer, such as 404, fails the run. With **Ignore HTTP errors** the flow goes on, and `ok` says whether it worked."
+  },
+  "action.transform": {
+    "text": "Calculates something with a Python expression. The result is what the next steps get.",
+    "tip": "`input` is what the step before passed on, and `context` holds the output of every step by its ID. For example `{'total': sum(r['price'] for r in input['rows'])}`. `json.loads()` and `json.dumps()` work too."
+  },
+  "action.condition": {
+    "text": "Chooses between two paths. If the Python expression is true, the steps behind **true** run, otherwise those behind **false**.",
+    "output": ["result", "input"],
+    "tip": "For example `input['count'] > 0`. What the step before passed on is now under `input`. A step connected to both paths always runs."
+  },
+  "action.filter": {
+    "text": "Keeps the items of a list for which a Python expression is true.",
+    "output": ["items", "count", "total"],
+    "tip": "`item` is the item being checked, for example `item['status'] == 'open'`. `total` is the number of items before filtering."
+  },
+  "action.log": {
+    "text": "Writes a message to the log of the run.",
+    "output": ["logged"]
+  },
+  "action.set_variable": {
+    "text": "Keeps a value under a name of your choice.",
+    "tip": "A variable called `city` is available in every later step as `{{city}}`."
+  },
+  "action.delay": {
+    "text": "Waits, and then goes on.",
+    "output": ["slept"]
+  },
+  "action.run_script": {
+    "warn": true,
+    "text": "Runs Python code with full access to the worker, so only use it if you trust everyone who can edit flows. It is off until `ENABLE_RUN_SCRIPT=true` is set in `.env`.",
+    "tip": "Put what the next steps should get in `result`; without it they get the input. `input`, `context`, `json`, `os`, `time` and `log` are available. A script may take 30 seconds."
+  },
+  "action.llm_call": {
+    "text": "Sends a prompt to a language model of OpenAI, or of a service that works the same way.",
+    "output": ["response", "model", "tokens"],
+    "tip": "Save the key as an **OpenAI / LLM API Key** credential and enter `{{creds.name.secret}}` as API Key, with its own name for `name`. For another service, enter its address, which must start with `https://`, as API Base."
+  },
+  "action.wait_for_approval": {
+    "text": "Sends an email with an Approve and a Reject button, and waits for the answer. If nobody answers in time, the run fails.",
+    "output": ["approved", "decision", "approve_url", "reject_url"],
+    "tip": "The flow also goes on after a rejection: put a Condition with `input['approved']` behind it. The email is sent with `AGENTMAIL_API_KEY` and `AGENTMAIL_FROM` from `.env`; without them, the two links are only in the log of the worker."
+  },
+  "action.send_email": {
+    "text": "Sends an email through a mail server.",
+    "credential": {"label": "SMTP Server"},
+    "output": ["sent", "to", "subject"]
+  },
+  "action.telegram": {
+    "text": "Sends a message with a Telegram bot.",
+    "output": ["sent", "chat_id"],
+    "tip": "Save the bot as a **Telegram Bot** credential. Enter `{{creds.name.secret}}` as Bot Token and `{{creds.name.chat_id}}` as Chat ID, with its own name for `name`."
+  },
+  "action.loop": {
+    "text": "Runs the steps behind **body** once for every item of a list, and then the steps behind **done** once.",
+    "tip": "`{{item.name}}` is a field of the current item. An Aggregate step ends the body and collects the results."
+  },
+  "action.slack": {
+    "text": "Posts a message in Slack.",
+    "credential": {"label": "Slack Incoming Webhook"},
+    "output": ["sent", "message"]
+  },
+  "action.call_graph": {
+    "text": "Runs another flow of this workspace and waits until it is done. That flow starts with the output of the step before this one, plus the payload.",
+    "tip": "The next steps get the fields of its last step. Every step of that flow is also there under its own ID. Flows can call each other up to 5 levels deep."
+  },
+  "action.ssh": {
+    "text": "Runs a command on another computer.",
+    "credential": {"label": "SSH Server"},
+    "output": ["stdout", "stderr", "exit_code", "success"],
+    "tip": "A command that fails does not fail the run: check `success` with a Condition."
+  },
+  "action.sftp": {
+    "text": "Works with files on an SFTP or FTP server.",
+    "credential": {"label": "SFTP / FTP Server"},
+    "operations": {
+      "list": {"text": "Lists the files in a folder. Each has `name`, `path`, `size` and `is_dir`.", "output": ["files", "count"]},
+      "upload": {"text": "Writes the content to a file.", "output": ["uploaded", "remote_path"]},
+      "download": {"text": "Reads a text file.", "output": ["content", "size"]},
+      "delete": {"text": "Deletes a file.", "output": ["deleted", "remote_path"]},
+      "mkdir": {"text": "Makes a folder.", "output": ["created", "remote_path"]},
+      "rename": {"text": "Moves or renames a file to the new path.", "output": ["renamed", "from", "to"]},
+      "exists": {"text": "Checks whether a file or folder is there.", "output": ["exists", "is_dir"]},
+      "stat": {"text": "Gives the details of one file or folder.", "output": ["size", "is_dir", "modified"]}
+    }
+  },
+  "action.github": {
+    "text": "Works with a GitHub repository.",
+    "credential": {"label": "API Key / Bearer Token"},
+    "operations": {
+      "get_repo": {"text": "Gives the details GitHub has of the repository, such as `description` and `stargazers_count`."},
+      "list_issues": {"text": "Lists up to 25 open issues. GitHub counts pull requests as issues too.", "output": ["issues"]},
+      "get_issue": {"text": "Gives one issue, with fields such as `title`, `state` and `body`."},
+      "create_issue": {"text": "Makes an issue. The answer has its `number` and `html_url`."},
+      "close_issue": {"text": "Closes an issue."},
+      "add_comment": {"text": "Adds a comment to an issue or pull request. The answer has its `html_url`."},
+      "list_commits": {"text": "Lists the last 20 commits.", "output": ["commits"]},
+      "list_prs": {"text": "Lists up to 20 open pull requests.", "output": ["pull_requests"]},
+      "get_file": {"text": "Reads a file. Its text is in `decoded_content`.", "output": ["decoded_content"]},
+      "create_release": {"text": "Publishes a release. The answer has its `html_url`."}
+    }
+  },
+  "action.google_sheets": {
+    "text": "Reads or changes a Google spreadsheet.",
+    "credential": {"label": "Generic Secret", "value": "the whole JSON file of a Google service account"},
+    "tip": "Share the spreadsheet with the email address of the service account. A range looks like `Sheet1!A1:D10`.",
+    "operations": {
+      "read_range": {"text": "Reads rows. If the first row is a header, `records` has every row with its column names.", "output": ["rows", "records", "count"]},
+      "write_range": {"text": "Replaces what is in the range. Rows look like `[[\"Alice\", 30], [\"Bob\", 25]]`."},
+      "append_rows": {"text": "Adds rows below the last one. Rows look like `[[\"Alice\", 30], [\"Bob\", 25]]`."},
+      "clear_range": {"text": "Empties the range."}
+    }
+  },
+  "action.notion": {
+    "text": "Works with Notion pages and databases.",
+    "credential": {"label": "API Key / Bearer Token"},
+    "tip": "In Notion, share the page or database with your integration first.",
+    "operations": {
+      "query_database": {"text": "Lists pages of a database. Each has an `id`, a `url` and its `properties`.", "output": ["pages", "count", "has_more"]},
+      "get_page": {"text": "Gives one page, the way Notion describes it."},
+      "create_page": {"text": "Adds a page to a database. A plain text under Properties fills a text property; give the title the way Notion describes it. The answer has its `id` and `url`."},
+      "update_page": {"text": "Changes properties of a page. Write them the way Notion describes them."},
+      "search": {"text": "Searches everything shared with the integration. The answer has a list `results`."},
+      "append_blocks": {"text": "Adds a paragraph of text at the end of a page."}
+    }
+  },
+  "action.merge": {
+    "text": "Brings several paths together. Connect all of them to this step.",
+    "operations": {
+      "dict": {"text": "Puts all fields together. If two steps have the same field, the last one counts."},
+      "all": {"text": "Makes a list with the output of every connected step.", "output": ["merged", "count"]},
+      "first": {"text": "Passes on the output of the first connected step that ran."}
+    }
+  },
+  "action.switch": {
+    "text": "Compares a value with a list of cases and says which one matches first.",
+    "output": ["value", "matched_case", "matched_index", "no_match"],
+    "tip": "All steps connected to it run, whichever case matches. To run a step for one case only, put a Condition in between, for example `input['matched_case'] == 'paid'`."
+  },
+  "action.aggregate": {
+    "text": "Collects the results of a loop, or of several connected steps.",
+    "operations": {
+      "list": {"text": "Makes a list.", "output": ["items", "count"]},
+      "dict": {"text": "Puts all fields together. If two results have the same field, the last one counts.", "output": ["result", "count"]},
+      "concat": {"text": "Joins the results into one text, with the separator in between.", "output": ["result", "count"]}
+    }
+  },
+  "action.date": {
+    "text": "Works with dates and times, in UTC.",
+    "tip": "Dates look like `2026-01-31` or `2026-01-31T09:00:00Z`; a Unix time works too.",
+    "operations": {
+      "now": {"text": "Gives the current time.", "output": ["iso", "unix", "formatted", "year", "month", "day", "hour", "minute", "second", "weekday"]},
+      "format": {"text": "Writes a date in another way. `%d-%m-%Y` gives 31-01-2026.", "output": ["iso", "unix", "formatted", "year", "month", "day", "hour", "minute", "second", "weekday"]},
+      "parse": {"text": "Takes a date apart.", "output": ["iso", "unix", "formatted", "year", "month", "day", "hour", "minute", "second", "weekday"]},
+      "add": {"text": "Gives a later date.", "output": ["iso", "unix", "formatted", "year", "month", "day", "hour", "minute", "second", "weekday"]},
+      "subtract": {"text": "Gives an earlier date.", "output": ["iso", "unix", "formatted", "year", "month", "day", "hour", "minute", "second", "weekday"]},
+      "diff": {"text": "Gives the time from the first date to the second. Without a second date, that is now.", "output": ["seconds", "minutes", "hours", "days", "human", "past"]}
+    }
+  },
+  "action.discord": {
+    "text": "Posts a message in Discord.",
+    "credential": {"label": "Webhook URL"},
+    "output": ["sent", "message"]
+  },
+  "action.airtable": {
+    "text": "Works with the records of an Airtable table.",
+    "credential": {"label": "Generic Secret", "json": {"api_key": "pat…", "base_id": "app…"}},
+    "operations": {
+      "list_records": {"text": "Lists records.", "output": ["records", "count", "record"]},
+      "search": {"text": "Lists the records that match the filter formula, such as `{Status} = 'Open'`.", "output": ["records", "count", "record"]},
+      "get_record": {"text": "Gives one record.", "output": ["id", "fields"]},
+      "create_record": {"text": "Adds a record.", "output": ["id", "fields", "created"]},
+      "update_record": {"text": "Changes the fields you give, and leaves the others.", "output": ["id", "fields", "updated"]},
+      "upsert_record": {"text": "Changes the record with the same value in the merge-on field, or adds it.", "output": ["id", "fields"]},
+      "delete_record": {"text": "Deletes a record.", "output": ["id", "deleted"]}
+    }
+  },
+  "action.pdf": {
+    "text": "Makes a PDF from HTML. It is not available yet: a package it needs is waiting for a security fix.",
+    "output": ["pdf_bytes", "size_bytes", "filename"],
+    "tip": "`pdf_bytes` is base64 text. To store the file, use an S3 Storage step and set its content to base64."
+  },
+  "action.redis": {
+    "text": "Reads or changes data in a Redis database.",
+    "credential": {"label": "Generic Secret", "json": {"url": "redis://:password@host:6379/0"}},
+    "operations": {
+      "get": {"text": "Reads a key.", "output": ["value", "exists"]},
+      "set": {"text": "Writes a key. With a TTL it disappears after that many seconds.", "output": ["ok", "value"]},
+      "del": {"text": "Deletes a key.", "output": ["deleted", "ok"]},
+      "exists": {"text": "Checks whether a key is there.", "output": ["exists"]},
+      "incr": {"text": "Adds to a number.", "output": ["value"]},
+      "decr": {"text": "Subtracts from a number.", "output": ["value"]},
+      "expire": {"text": "Makes a key disappear after the TTL.", "output": ["ok", "ttl"]},
+      "ttl": {"text": "Gives how many seconds a key has left.", "output": ["ttl", "persistent", "missing"]},
+      "lpush": {"text": "Adds a value to the start of a list.", "output": ["length"]},
+      "rpush": {"text": "Adds a value to the end of a list.", "output": ["length"]},
+      "lpop": {"text": "Takes the first value out of a list.", "output": ["value", "empty"]},
+      "rpop": {"text": "Takes the last value out of a list.", "output": ["value", "empty"]},
+      "llen": {"text": "Gives the length of a list.", "output": ["length"]},
+      "lrange": {"text": "Reads part of a list. `0` to `-1` is all of it.", "output": ["items", "count"]},
+      "sadd": {"text": "Adds a value to a set.", "output": ["added"]},
+      "smembers": {"text": "Reads a whole set.", "output": ["members", "count"]},
+      "hset": {"text": "Writes one field of a hash.", "output": ["ok", "field", "value"]},
+      "hget": {"text": "Reads one field of a hash.", "output": ["value", "exists"]},
+      "hgetall": {"text": "Reads a whole hash.", "output": ["data", "count"]},
+      "ping": {"text": "Checks whether Redis answers.", "output": ["pong"]}
+    }
+  },
+  "action.graphql": {
+    "text": "Sends a query or mutation to a GraphQL service.",
+    "credential": {"label": "Generic Secret", "json": {"endpoint": "https://api.example.com/graphql", "token": "…"}},
+    "output": ["data", "errors", "has_errors", "status_code", "ok"]
+  },
+  "action.csv": {
+    "text": "Turns CSV text into rows, or rows into CSV text.",
+    "operations": {
+      "parse": {"text": "Makes a list of rows, each with the column names from the first line.", "output": ["rows", "count", "headers"]},
+      "generate": {"text": "Makes CSV text. The column names come from the first item.", "output": ["csv", "count"]}
+    }
+  },
+  "action.postgres": {
+    "text": "Runs an SQL query on a PostgreSQL, MySQL or SQLite database.",
+    "credential": {"label": "PostgreSQL Database"},
+    "output": ["rows", "count", "row", "columns", "affected"],
+    "tip": "Never put a placeholder in the query itself. Write `%s` there, and the values in Parameters: `[\"{{input.email}}\"]`. `row` is the first row."
+  },
+  "action.mysql": {
+    "text": "Runs an SQL query on a MySQL or MariaDB database.",
+    "credential": {"label": "MySQL / MariaDB Database"},
+    "output": ["rows", "count", "row", "columns", "affected", "last_insert_id"],
+    "tip": "Never put a placeholder in the query itself. Write `%s` there, and the values in Parameters: `[\"{{input.email}}\"]`. `row` is the first row."
+  },
+  "action.jira": {
+    "text": "Works with Jira issues.",
+    "credential": {"label": "Generic Secret", "json": {"base_url": "https://example.atlassian.net", "email": "you@example.com", "api_token": "…"}},
+    "operations": {
+      "get-issue": {"text": "Gives one issue. `issue` has fields such as `summary` and `status`.", "output": ["issue", "key", "url"]},
+      "create-issue": {"text": "Makes an issue.", "output": ["issue", "key", "id"]},
+      "update-issue": {"text": "Changes the fields you give, such as `{\"summary\": \"New title\"}`.", "output": ["ok", "key"]},
+      "add-comment": {"text": "Adds a comment to an issue.", "output": ["id", "comment"]},
+      "search": {"text": "Lists the issues that match a JQL query, such as `project = ABC AND status = \"To Do\"`.", "output": ["issues", "count", "has_more", "issue"]},
+      "get-transitions": {"text": "Lists the states an issue can move to. Each has an `id` and a `name`.", "output": ["transitions"]},
+      "transition-issue": {"text": "Moves an issue to another state. Get-transitions gives the ID.", "output": ["ok", "transition_id"]},
+      "delete-issue": {"text": "Deletes an issue for good.", "output": ["ok", "key"]}
+    }
+  },
+  "action.s3": {
+    "text": "Works with files in Amazon S3 or storage that works the same way.",
+    "credential": {"label": "AWS / S3-compatible storage"},
+    "operations": {
+      "get": {"text": "Reads a file. If it is not text, `encoding` is base64.", "output": ["body", "encoding", "content_type", "size"]},
+      "put": {"text": "Stores the content as a file.", "output": ["ok", "key", "etag"]},
+      "list": {"text": "Lists files. Each has a `key` and a `size`.", "output": ["objects", "count", "truncated"]},
+      "delete": {"text": "Deletes a file.", "output": ["ok", "key"]},
+      "presigned_url": {"text": "Makes a link with which anyone can download the file until it expires.", "output": ["url", "expires_in"]},
+      "head": {"text": "Gives the details of a file without reading it.", "output": ["exists", "size", "content_type", "last_modified"]},
+      "copy": {"text": "Copies a file.", "output": ["ok", "source_key", "dest_key"]}
+    }
+  },
+  "action.hubspot": {
+    "text": "Works with contacts, deals and other records in HubSpot.",
+    "credential": {"label": "API Key / Bearer Token"},
+    "tip": "To set properties, write them as JSON: `{\"email\": \"a@example.com\", \"firstname\": \"Ann\"}`.",
+    "operations": {
+      "get_contact": {"text": "Gives one contact.", "output": ["id", "object", "properties"]},
+      "create_contact": {"text": "Adds a contact.", "output": ["id", "object", "properties"]},
+      "update_contact": {"text": "Changes the properties you give.", "output": ["id", "object", "properties"]},
+      "search": {"text": "Finds records. A filter looks like `[{\"propertyName\": \"email\", \"operator\": \"EQ\", \"value\": \"a@example.com\"}]`.", "output": ["results", "count", "total", "has_more"]},
+      "get_deal": {"text": "Gives one deal.", "output": ["id", "object", "properties"]},
+      "create_deal": {"text": "Adds a deal, with properties such as `dealname` and `amount`.", "output": ["id", "object", "properties"]},
+      "associate": {"text": "Links two records.", "output": ["ok"]},
+      "get_object": {"text": "Gives one record of the chosen object type.", "output": ["id", "object", "properties"]},
+      "create_object": {"text": "Adds a record of the chosen object type.", "output": ["id", "object", "properties"]},
+      "update_object": {"text": "Changes a record of the chosen object type.", "output": ["id", "object", "properties"]}
+    }
+  },
+  "action.mongodb": {
+    "text": "Works with documents in a MongoDB database.",
+    "credential": {"label": "MongoDB"},
+    "operations": {
+      "find": {"text": "Lists the documents that match the filter.", "output": ["documents", "count", "document"]},
+      "find_one": {"text": "Gives the first document that matches the filter.", "output": ["document", "found"]},
+      "insert_one": {"text": "Adds a document.", "output": ["inserted_id", "ok"]},
+      "update_one": {"text": "Changes the first document that matches the filter, for example with `{\"$set\": {\"status\": \"done\"}}`.", "output": ["matched_count", "modified_count", "upserted_id"]},
+      "delete_one": {"text": "Deletes the first document that matches the filter.", "output": ["deleted_count"]},
+      "aggregate": {"text": "Runs an aggregation pipeline.", "output": ["documents", "count", "document"]},
+      "count": {"text": "Counts the documents that match the filter.", "output": ["count"]}
+    }
+  },
+  "action.twilio": {
+    "text": "Sends messages and makes calls with Twilio.",
+    "credential": {"label": "Generic Secret", "json": {"account_sid": "AC…", "auth_token": "…"}},
+    "tip": "Phone numbers look like `+31612345678`.",
+    "operations": {
+      "send_sms": {"text": "Sends an SMS.", "output": ["sid", "status", "to", "from", "body", "error_code"]},
+      "send_whatsapp": {"text": "Sends a WhatsApp message.", "output": ["sid", "status", "to", "from", "body", "error_code"]},
+      "make_call": {"text": "Calls a number and does what the TwiML says.", "output": ["sid", "status", "to", "from"]},
+      "check_status": {"text": "Gives the current status of a message or call.", "output": ["sid", "status", "to", "from", "body", "error_code"]},
+      "list_messages": {"text": "Lists messages.", "output": ["messages", "count"]}
+    }
+  },
+  "action.linear": {
+    "text": "Works with Linear issues.",
+    "credential": {"label": "API Key / Bearer Token"},
+    "operations": {
+      "get_issue": {"text": "Gives one issue.", "output": ["issue", "id", "title", "state"]},
+      "create_issue": {"text": "Makes an issue.", "output": ["issue", "id", "title", "url"]},
+      "update_issue": {"text": "Changes the fields you give, such as `{\"priority\": 1}`.", "output": ["issue", "id", "success"]},
+      "search_issues": {"text": "Finds issues by words in their title.", "output": ["issues", "count", "issue"]}
+    }
+  },
+  "action.openai_assistant": {
+    "text": "Talks to an assistant you made at OpenAI.",
+    "credential": {"label": "OpenAI / LLM API Key"},
+    "tip": "The usual order is create_thread, add_message, run_thread.",
+    "operations": {
+      "run_thread": {"text": "Lets the assistant answer, and waits for it.", "output": ["reply", "status", "messages", "run_id"]},
+      "create_thread": {"text": "Starts a new conversation.", "output": ["thread_id"]},
+      "add_message": {"text": "Adds a message to a conversation.", "output": ["message_id", "thread_id"]},
+      "get_run_status": {"text": "Gives how far a run is.", "output": ["status", "run"]},
+      "list_messages": {"text": "Lists the messages of a conversation.", "output": ["messages", "count"]}
+    }
+  },
+  "note": {
+    "text": "A note for whoever reads the flow. It is not part of a run."
+  }
+}

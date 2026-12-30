@@ -6,6 +6,11 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Help in the step editor
+- **Every step explains itself**: what it does, what the chosen operation does, which credential it needs, and which fields it passes on. Close it once and it stays closed in that browser
+- **Linear and OpenAI Assistant** can use credentials made on the Credentials page; they only accepted JSON with an `api_key` or, for OpenAI, the plain key
+- The placeholder shown for Telegram and OpenAI credentials, `{{creds.name.secret}}`, now is the one that works
+
 ### First steps
 - **A short list on the Dashboard** shows how to get going: run an example, build a flow, add a credential, set up email. Steps are ticked off by themselves, and the list goes away when all are done or when you hide it. Viewers do not see it
 

@@ -6,8 +6,9 @@
  *   icon    {string}   emoji / ASCII icon
  *   color   {string}   hex accent colour
  *   group   {string}   "trigger" | "action" | "integration" | "utility"
- *   fields  {Array}    config fields rendered by ConfigPanel
- *     { k, l, ph, mono?, textarea?, secret?, type?, options? }
+ *   fields  {Array}    config fields shown by NodeEditorModal; the help is in stepHelp.json
+ *     { k, l, ph, mono?, textarea?, secret?, type?, options?, cred? }
+ *                      cred: the part of a credential that goes in a secret field
  */
 export const NODE_DEFS = {
   "trigger.manual":      { label:"Manual Trigger",    icon:"▶",  color:"#059669", group:"trigger",   fields:[] },
@@ -27,7 +28,7 @@ export const NODE_DEFS = {
   "action.set_variable": { label:"Set Variable",      icon:"📌", color:"#be185d", group:"action",    fields:[{k:"key",l:"Variable name",ph:"my_var"},{k:"value",l:"Value",ph:"{{input.result}}"}] },
   "action.delay":        { label:"Delay / Wait",      icon:"⏱", color:"#4b5563", group:"action",    fields:[{k:"seconds",l:"Seconds",ph:"5"}] },
   "action.run_script":   { label:"Run Python Script", icon:"🐍", color:"#84cc16", group:"action",    fields:[{k:"script",l:"Python script (assign result)",ph:"# input contains upstream output\nresult = {'doubled': input.get('value',0) * 2}",mono:true,textarea:true}] },
-  "action.llm_call":     { label:"LLM Call",          icon:"🤖", color:"#8b5cf6", group:"action",    fields:[{k:"model",l:"Model",ph:"gpt-4o-mini"},{k:"prompt",l:"Prompt",ph:"Summarise this: {{upstream.body}}",textarea:true},{k:"system",l:"System prompt (optional)",ph:"You are a helpful assistant.",textarea:true},{k:"api_key",l:"API Key (blank = env)",ph:"sk-…",secret:true},{k:"api_base",l:"API Base (blank = OpenAI)",ph:"https://api.groq.com/openai/v1"}] },
+  "action.llm_call":     { label:"LLM Call",          icon:"🤖", color:"#8b5cf6", group:"action",    fields:[{k:"model",l:"Model",ph:"gpt-4o-mini"},{k:"prompt",l:"Prompt",ph:"Summarise this: {{upstream.body}}",textarea:true},{k:"system",l:"System prompt (optional)",ph:"You are a helpful assistant.",textarea:true},{k:"api_key",l:"API Key (blank = env)",ph:"sk-…",secret:true,cred:"secret"},{k:"api_base",l:"API Base (blank = OpenAI)",ph:"https://api.groq.com/openai/v1"}] },
   "action.wait_for_approval": { label:"Wait for Approval", icon:"🔔", color:"#d97706", group:"action", fields:[
     {k:"approver_email", l:"Approver Email",     ph:"manager@example.com"},
     {k:"subject",        l:"Email Subject",       ph:"Action required: approval needed"},
@@ -35,7 +36,7 @@ export const NODE_DEFS = {
     {k:"timeout_hours",  l:"Timeout (hours)",     ph:"48"},
   ]},
   "action.send_email":   { label:"Send Email",        icon:"✉",  color:"#0e7490", group:"action",    fields:[{k:"to",l:"To",ph:"user@example.com"},{k:"subject",l:"Subject",ph:"Hello from HiveRunr"},{k:"body",l:"Body",ph:"Hi,\n\nYour task completed.",textarea:true},{k:"credential",l:"SMTP Credential (name)",ph:"my-smtp-server"},{k:"smtp_host",l:"SMTP Host (overrides credential)",ph:"smtp.agentmail.to"},{k:"smtp_user",l:"SMTP User (overrides credential)",ph:"inbox@agentmail.to"},{k:"smtp_pass",l:"SMTP Pass (overrides credential)",ph:"your-api-key",secret:true}] },
-  "action.telegram":     { label:"Telegram Message",  icon:"✈",  color:"#0088cc", group:"action",    fields:[{k:"text",l:"Message",ph:"Task done: {{input.result}}",textarea:true},{k:"bot_token",l:"Bot Token (blank = env)",ph:"123456:ABC…",secret:true},{k:"chat_id",l:"Chat ID (blank = env)",ph:"-100123456789"}] },
+  "action.telegram":     { label:"Telegram Message",  icon:"✈",  color:"#0088cc", group:"action",    fields:[{k:"text",l:"Message",ph:"Task done: {{input.result}}",textarea:true},{k:"bot_token",l:"Bot Token (blank = env)",ph:"123456:ABC…",secret:true,cred:"secret"},{k:"chat_id",l:"Chat ID (blank = env)",ph:"-100123456789"}] },
   "action.loop":         { label:"Loop / For Each",   icon:"🔄", color:"#7e22ce", group:"action",    fields:[{k:"field",l:"Array field (blank = whole input)",ph:"items"},{k:"max_items",l:"Max iterations",ph:"100"}] },
   "action.slack":        { label:"Slack Message",     icon:"💬", color:"#4a154b", group:"action",    fields:[{k:"credential",l:"Slack Credential (name)",ph:"my-slack"},{k:"webhook_url",l:"Webhook URL (overrides credential)",ph:"https://hooks.slack.com/services/...",secret:true},{k:"message",l:"Message",ph:"Flow done: {{upstream.result}}",textarea:true},{k:"channel",l:"Channel (optional)",ph:"#notifications"}] },
   "action.call_graph":   { label:"Call Sub-flow",     icon:"⛓",  color:"#6366f1", group:"action",    fields:[{k:"graph_id",l:"Flow ID (the number at the end of the address of that flow in the canvas)",ph:"123"},{k:"payload",l:"Payload override (JSON)",ph:'{"key":"{{input.value}}"}',textarea:true,mono:true}] },

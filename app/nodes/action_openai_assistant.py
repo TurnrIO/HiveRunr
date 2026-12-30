@@ -5,7 +5,7 @@ from json import JSONDecodeError
 import time
 import urllib.request
 import urllib.error
-from app.nodes._utils import _render, _resolve_cred_raw, _open_url
+from app.nodes._utils import _render, _resolve_cred_raw, _open_url, _token_from
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.openai_assistant"
@@ -42,9 +42,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     if cred_name and creds:
         raw = _resolve_cred_raw(cred_name, creds)
         if raw:
-            try:   raw = json.loads(raw)
-            except (JSONDecodeError, TypeError): pass  # plain key, or already a dict
-            api_key = raw.get("api_key", raw.get("token", "")) if isinstance(raw, dict) else str(raw)
+            api_key = _token_from(raw if isinstance(raw, str) else json.dumps(raw))
     if not api_key:
         api_key = _render(config.get("api_key", ""), context, creds)
     if not api_key:

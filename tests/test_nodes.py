@@ -206,11 +206,21 @@ def test_redis_incr_returns_value():
 
 def test_linear_output_shape():
     """Linear node should return a dict (no network required for basic config validation)."""
+    from app.nodes._utils import StepError
     from app.nodes.action_linear import run
     log, _ = make_logger()
-    # Missing api_key / credential should raise ValueError
-    with pytest.raises(ValueError, match="api_key|credential"):
+    # Missing api_key / credential should fail with a clear message
+    with pytest.raises(StepError, match="credential"):
         run({"operation": "getIssue", "issueId": "TEST-1"}, {}, {}, log)
+
+
+@pytest.mark.parametrize("saved", ['{"key": "k1"}', '{"api_key": "k1"}', '{"token": "k1"}', "k1"])
+def test_linear_reads_its_credential(monkeypatch, saved):
+    from app.nodes import action_linear as node
+    sent = []
+    monkeypatch.setattr(node, "_gql", lambda key, *a, **k: sent.append(key) or {"issue": {"id": "1"}})
+    node.run({"operation": "get_issue", "credential": "l"}, {}, {}, logging.getLogger("test"), creds={"l": saved})
+    assert sent == ["k1"]
 
 
 
@@ -357,6 +367,7 @@ def test_send_email_missing_smtp_host_raises():
     ({"credential": "oa"}, {"oa": '{"api_key": "k-json"}'}, "k-json"),
     ({"credential": "oa"}, {"oa": {"token": "k-dict"}}, "k-dict"),
     ({"credential": "oa"}, {"oa": "k-plain"}, "k-plain"),
+    ({"credential": "oa"}, {"oa": '{"secret": "k-page", "base_url": "x"}'}, "k-page"),   # as the Credentials page saves it
     ({"api_key": "{{creds.oa}}"}, {"oa": "k-templated"}, "k-templated"),
 ])
 def test_openai_assistant_resolves_api_key(monkeypatch, config, creds, expected):
