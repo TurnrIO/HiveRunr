@@ -11,7 +11,6 @@ Supported providers (set SECRETS_PROVIDER env var):
              Required env:  AWS_SECRET_NAME (name / ARN of the secret)
              Optional env:  AWS_REGION (default: us-east-1)
              The secret value must be a JSON object whose keys become env var names.
-             Requires: boto3  (pip install boto3)
 
   vault  — HashiCorp Vault KV v2
              Required env:  VAULT_ADDR        (e.g. https://vault.example.com)

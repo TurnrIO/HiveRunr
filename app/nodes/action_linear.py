@@ -6,7 +6,7 @@ import socket
 from json import JSONDecodeError
 import urllib.request
 import urllib.error
-from app.nodes._utils import _render
+from app.nodes._utils import _render, _open_url
 
 NODE_TYPE = "action.linear"
 LABEL     = "Linear"
@@ -58,7 +58,7 @@ def _gql(api_key: str, query: str, variables: dict = None, logger=None):
     req.add_header("Authorization", api_key)
     req.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with _open_url(req, timeout=15) as r:
             data = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         msg = f"Linear {e.code}: {e.read().decode()[:300]}"

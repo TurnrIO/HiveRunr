@@ -50,7 +50,7 @@ from json import JSONDecodeError
 
 logger = logging.getLogger(__name__)
 
-from ._utils import _render, _resolve_cred_raw, _json_setting, StepError
+from ._utils import _render, _resolve_cred_raw, _json_setting, StepError, _open_url
 
 
 NODE_TYPE = "action.jira"
@@ -137,7 +137,7 @@ def _jira_request(
     req  = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with _open_url(req, timeout=30) as resp:
             body = resp.read()
             if body:
                 return resp.status, json.loads(body)

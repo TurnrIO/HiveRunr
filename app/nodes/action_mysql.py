@@ -1,6 +1,6 @@
 """MySQL query node — dedicated MySQL/MariaDB action.
 
-Uses pymysql (install: pip install pymysql).
+Uses pymysql.
 
 Credential JSON fields:
   host      — DB hostname (default: localhost)
@@ -28,8 +28,8 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import re
 import socket
+from urllib.parse import unquote, urlsplit
 from json import JSONDecodeError
 
 from ._utils import _render, _resolve_cred_raw, StepError
@@ -77,19 +77,16 @@ def _check_ssrf(host: str, port: int) -> None:
 # ── Connection helpers ────────────────────────────────────────────────────────
 
 def _parse_dsn(dsn: str) -> dict:
-    """Very light DSN parser: mysql://user:pass@host:port/db"""
-    m = re.match(
-        r"mysql(?:2)?://(?:([^:@]*)(?::([^@]*))?@)?([^:/]+)(?::(\d+))?/(.+)",
-        dsn, re.I,
-    )
-    if not m:
-        return {}
+    """The parts of mysql://user:pass@host:port/db"""
+    parts = urlsplit(dsn)
+    if not parts.scheme.lower().startswith("mysql") or not parts.hostname:
+        raise StepError("The connection string must look like mysql://user:password@host:3306/database")
     return {
-        "username": m.group(1) or "",
-        "password": m.group(2) or "",
-        "host":     m.group(3) or "localhost",
-        "port":     int(m.group(4) or 3306),
-        "database": m.group(5) or "",
+        "username": unquote(parts.username or ""),
+        "password": unquote(parts.password or ""),
+        "host":     parts.hostname,
+        "port":     parts.port or 3306,
+        "database": unquote(parts.path.lstrip("/")),
     }
 
 
@@ -100,7 +97,7 @@ def _build_connect_kwargs(cred: dict) -> dict:
         cred = {**parsed, **{k: v for k, v in cred.items() if k != "dsn"}}
 
     host     = cred.get("host", "localhost")
-    port     = int(cred.get("port", 3306))
+    port     = int(cred.get("port") or 3306)
     username = cred.get("username") or cred.get("user", "root")
     password = cred.get("password", "")
     database = cred.get("database") or cred.get("db", "")
@@ -110,25 +107,22 @@ def _build_connect_kwargs(cred: dict) -> dict:
         "host":    host,
         "port":    port,
         "user":    username,
-        "passwd":  password,
+        "password": password,
         "charset": charset,
+        "connect_timeout": 15,
     }
     if database:
-        kw["db"] = database
+        kw["database"] = database
     return kw
 
 
 def _connect(kw: dict):
+    import pymysql
+    import pymysql.cursors
     try:
-        import pymysql
-        import pymysql.cursors
-    except ImportError:
-        raise RuntimeError(
-            "MySQL support requires pymysql. "
-            "Install it with: pip install pymysql"
-        )
-    conn = pymysql.connect(**kw, cursorclass=pymysql.cursors.DictCursor)
-    return conn
+        return pymysql.connect(**kw, cursorclass=pymysql.cursors.DictCursor)
+    except pymysql.MySQLError as exc:
+        raise StepError(f"MySQL refused the connection: {exc.args[-1]}") from exc
 
 
 def _normalize_params(raw: str, context: dict, creds: dict):
@@ -178,7 +172,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
 
     logger.info(
         "[action.mysql] host=%s db=%s query=%s",
-        connect_kw.get('host'), connect_kw.get('db'),
+        connect_kw.get('host'), connect_kw.get('database'),
         query[:80] + ('…' if len(query) > 80 else ''),
     )
 
@@ -194,7 +188,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
                 cur.execute(query)
 
             affected       = cur.rowcount if cur.rowcount is not None else 0
-            last_insert_id = conn.insert_id()
+            last_insert_id = conn.insert_id() or 0
 
             columns: list = []
             rows: list    = []
@@ -219,15 +213,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
             "last_insert_id": last_insert_id,
         }
 
-    except (AttributeError, TypeError, ValueError, RuntimeError) as exc:
-        try:
-            conn.rollback()
-        except (AttributeError, TypeError, RuntimeError):
-            pass
-        raise RuntimeError(f"action.mysql: query failed — {exc}") from exc
+    except Exception as exc:   # closing the connection undoes what was not committed
+        raise StepError(f"The query failed: {exc.args[-1] if exc.args else exc}") from exc
     finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except (AttributeError, TypeError, RuntimeError):
-                pass
+        conn.close()

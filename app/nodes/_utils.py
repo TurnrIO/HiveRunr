@@ -3,6 +3,7 @@ import ast
 import re
 import string
 import json
+import urllib.request
 from urllib.parse import urljoin, urlsplit
 from json import JSONDecodeError
 
@@ -234,6 +235,18 @@ def _chosen_token(config: dict, field: str, context: dict, creds: dict, service:
     if not token:
         raise StepError(f'The credential "{name}" holds no token')
     return token
+
+
+class _SameSiteRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib sends the token along with a redirect, so only follow one to the same site."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl)[:2] != urlsplit(req.full_url)[:2]:
+            raise StepError(f"{urlsplit(req.full_url).hostname} sent the request on to another site")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_open_url = urllib.request.build_opener(_SameSiteRedirects).open
 
 
 def _next_address(response, url: str) -> str | None:

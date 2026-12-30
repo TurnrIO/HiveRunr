@@ -37,14 +37,21 @@ const CRED_SCHEMAS = {
                                                             { k: "database",        l: "Database",                 ph: "app" },
                                                             { k: "username",        l: "Username",                 ph: "app" },
                                                             { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
+  mysql:      { label: "MySQL / MariaDB Database", fixed: { driver: "mysql" }, fields: [{ k: "host",           l: "Host",                     ph: "db.example.com" },
+                                                            { k: "port",            l: "Port",                     ph: "3306" },
+                                                            { k: "database",        l: "Database",                 ph: "app" },
+                                                            { k: "username",        l: "Username",                 ph: "app" },
+                                                            { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
+  mongodb:    { label: "MongoDB",                 fields: [{ k: "uri",             l: "Connection URI",           ph: "mongodb+srv://user:pass@cluster.mongodb.net", secret: true }] },
   sftp:       { label: "SFTP / FTP Server",       fields: [{ k: "protocol",        l: "Protocol",                 ph: "sftp", select: ["sftp", "ftp"] },
                                                             { k: "host",            l: "Host / IP",                ph: "files.example.com" },
                                                             { k: "port",            l: "Port",                     ph: "22 (sftp) · 21 (ftp)" },
                                                             { k: "username",        l: "Username",                 ph: "ftpuser" },
                                                             { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
-  aws:        { label: "AWS Credentials",         fields: [{ k: "access_key_id",   l: "Access Key ID",            ph: "AKIAIOSFODNN7EXAMPLE" },
+  aws:        { label: "AWS / S3-compatible storage",         fields: [{ k: "access_key_id",   l: "Access Key ID",            ph: "AKIAIOSFODNN7EXAMPLE" },
                                                             { k: "secret_access_key", l: "Secret Access Key",      ph: "wJalrXUt…",                             secret: true },
-                                                            { k: "region",          l: "Default Region",           ph: "us-east-1" }] },
+                                                            { k: "region",          l: "Default Region",           ph: "us-east-1" },
+                                                            { k: "endpoint_url",    l: "Endpoint (only for S3-compatible storage)", ph: "https://s3.example.com" }] },
 };
 
 const typeColors = {
@@ -79,7 +86,7 @@ function encodeSecret(type, subFields) {
   if (schema.fields.length === 1 && schema.fields[0].k === "secret") {
     return subFields.secret || "";
   }
-  const obj = {};
+  const obj = { ...schema.fixed };
   schema.fields.forEach(f => { if (subFields[f.k]) obj[f.k] = subFields[f.k]; });
   return JSON.stringify(obj);
 }
@@ -103,7 +110,9 @@ const USAGE_HINTS = {
   sftp:       <>In SFTP nodes set <strong>SFTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   imap:       <>In Email Trigger steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
   postgres:   <>In SQL Query steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
-  aws:        <>Reference fields: <code style={ACCENT_CODE_STYLE}>{"{{creds.name.access_key_id}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.secret_access_key}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.region}}"}</code>.</>,
+  mysql:      <>In MySQL Query or SQL Query steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
+  mongodb:    <>In MongoDB steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
+  aws:        <>In S3 steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Or reference fields: <code style={ACCENT_CODE_STYLE}>{"{{creds.name.access_key_id}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.secret_access_key}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.region}}"}</code>.</>,
 };
 
 export function Credentials({ showToast }) {
@@ -250,9 +259,11 @@ export function Credentials({ showToast }) {
                   </optgroup>
                   <optgroup label="Infrastructure">
                     <option value="postgres">PostgreSQL Database</option>
+                    <option value="mysql">MySQL / MariaDB Database</option>
+                    <option value="mongodb">MongoDB</option>
                     <option value="ssh">SSH Server</option>
                     <option value="sftp">SFTP / FTP Server</option>
-                    <option value="aws">AWS Credentials</option>
+                    <option value="aws">AWS / S3-compatible storage</option>
                   </optgroup>
                 </select>
               </div>
@@ -379,6 +390,9 @@ export function Credentials({ showToast }) {
                               <option value="api_key">API Key</option>
                               <option value="basic_auth">Basic Auth</option>
                               <option value="smtp">SMTP</option>
+                              <option value="postgres">PostgreSQL</option>
+                              <option value="mysql">MySQL</option>
+                              <option value="mongodb">MongoDB</option>
                               <option value="ssh">SSH</option>
                               <option value="sftp">SFTP</option>
                               <option value="aws">AWS</option>

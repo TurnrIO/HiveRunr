@@ -675,7 +675,7 @@ export function ConfigPanel({ node, onChange, onDelete, edges }) {
         {node.data.type === "action.postgres" && (
           <div style={{ background: "#0f1117", border: "1px solid #2a2d3e", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "#94a3b8", marginTop: 6, lineHeight: 1.8 }}>
             <div style={{ color: "#336791", fontWeight: 600, marginBottom: 4 }}>🐘 SQL Query</div>
-            Supports PostgreSQL (psycopg2), MySQL (pymysql — optional dep), and SQLite (stdlib).<br />
+            Supports PostgreSQL (psycopg2), MySQL, and SQLite (stdlib).<br />
             Create a credential with a <code style={{ color: "#a78bfa" }}>dsn</code> field (connection string), or individual host/port/username/password/database fields. Set <strong>DB Credential</strong> to its name.<br />
             Use <code style={{ color: "#a78bfa" }}>%s</code> placeholders with the <strong>params</strong> JSON array for safe parameterised queries.<br />
             Output: <code style={{ color: "#a78bfa" }}>{"{ rows[], count, row (first row), columns, affected }"}</code>
@@ -685,7 +685,6 @@ export function ConfigPanel({ node, onChange, onDelete, edges }) {
           <div style={{ background: "#0f1117", border: "1px solid #2a2d3e", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "#94a3b8", marginTop: 6, lineHeight: 1.8 }}>
             <div style={{ color: "#00758f", fontWeight: 600, marginBottom: 4 }}>🐬 MySQL / MariaDB</div>
             Create a credential with <code style={{ color: "#a78bfa" }}>host</code>, <code style={{ color: "#a78bfa" }}>port</code>, <code style={{ color: "#a78bfa" }}>username</code>, <code style={{ color: "#a78bfa" }}>password</code>, <code style={{ color: "#a78bfa" }}>database</code> fields — or a single <code style={{ color: "#a78bfa" }}>dsn</code> string (e.g. <code>mysql://user:pass@host/db</code>).<br />
-            Requires <code style={{ color: "#a78bfa" }}>pymysql</code> — install with <code>pip install pymysql</code>.<br />
             Use <code style={{ color: "#a78bfa" }}>%s</code> placeholders with the <strong>params</strong> JSON array for safe parameterised queries.<br />
             Output: <code style={{ color: "#a78bfa" }}>{"{ rows[], count, row (first), columns, affected, last_insert_id }"}</code>
           </div>
@@ -758,7 +757,6 @@ export function ConfigPanel({ node, onChange, onDelete, edges }) {
           <div style={{ background: "#0f1117", border: "1px solid #2a2d3e", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "#94a3b8", marginTop: 6, lineHeight: 1.8 }}>
             <div style={{ color: "#00ed64", fontWeight: 600, marginBottom: 4 }}>🍃 MongoDB</div>
             Create a credential with <code style={{ color: "#a78bfa" }}>uri</code> (e.g. <code>mongodb+srv://user:pass@cluster.mongodb.net/mydb</code>).<br />
-            Requires <code style={{ color: "#fbbf24" }}>pymongo</code> — install with <code>pip install pymongo</code>.<br />
             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "0 10px", marginTop: 6 }}>
               <code style={{ color: "#4ade80" }}>find</code><span>→ {"{ documents[], count, document (first) }"} — supports filter, projection, sort, limit</span>
               <code style={{ color: "#60a5fa" }}>find_one</code><span>→ {"{ document, found }"}</span>

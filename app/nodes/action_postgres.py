@@ -2,7 +2,7 @@
 
 Supported drivers (detected from the DSN prefix or explicit ``driver`` key):
   postgresql / postgres  — psycopg2-binary (already in requirements.txt)
-  mysql                  — pymysql (install separately: pip install pymysql)
+  mysql                  — pymysql
   sqlite                 — stdlib sqlite3
 
 Credential JSON fields (store as a credential in the vault):
@@ -30,7 +30,9 @@ import json
 import socket
 from json import JSONDecodeError
 import psycopg2
+import psycopg2.extensions
 import logging
+from app.nodes import action_mysql as mysql
 logger = logging.getLogger(__name__)
 from ._utils import _render, _resolve_cred_raw, StepError
 
@@ -70,16 +72,17 @@ def _check_ssrf(host: str, port: int) -> None:
         raise ValueError(f"SSRF blocked: could not resolve hostname '{host}'")
 
 
-def _dsn_host(dsn: str) -> str | None:
-    """Extract hostname from a DSN connection string."""
-    if not dsn or dsn.startswith("sqlite"):
-        return None
+def _hosts(dsn: str | None, kwargs: dict) -> list[str]:
+    """Every host the driver may connect to."""
+    if not dsn:
+        return [kwargs.get("host") or "localhost"]
     try:
-        from urllib.parse import urlparse
-        parsed = urlparse(dsn)
-        return parsed.hostname or None
-    except (AttributeError, TypeError):
-        return None
+        parts = psycopg2.extensions.parse_dsn(dsn)
+    except psycopg2.ProgrammingError:   # its message can hold the password
+        raise StepError("The connection string must look like postgresql://user:password@host:5432/database") from None
+    hosts = f"{parts.get('host', '')},{parts.get('hostaddr', '')}".split(",")
+    return [h for h in hosts if h] or ["localhost"]
+
 
 NODE_TYPE = "action.postgres"
 LABEL     = "SQL Query"
@@ -106,6 +109,10 @@ def _build_dsn(cred: dict) -> tuple:
     if dsn:
         if not driver:
             driver = _detect_driver(dsn)
+        if driver == "mysql":
+            return None, "mysql", mysql._build_connect_kwargs({"dsn": dsn})
+        if driver == "sqlite":
+            dsn = dsn.removeprefix("sqlite:///")
         return dsn, driver, {}
 
     # Build from individual fields
@@ -121,15 +128,7 @@ def _build_dsn(cred: dict) -> tuple:
         return database, "sqlite", {}
 
     if driver == "mysql":
-        default_port = 3306
-        kw = {
-            "host":   host,
-            "user":   username,
-            "passwd": password,
-            "db":     database,
-            "port":   int(port or default_port),
-        }
-        return None, "mysql", kw
+        return None, "mysql", mysql._build_connect_kwargs(cred)
 
     # postgresql
     default_port = 5432
@@ -148,14 +147,7 @@ def _connect(dsn, driver, kwargs):
         import sqlite3
         return sqlite3.connect(dsn), "?"
     if driver == "mysql":
-        try:
-            import pymysql
-            conn = pymysql.connect(**(kwargs or {}), cursorclass=pymysql.cursors.DictCursor)
-            return conn, "%s"
-        except ImportError:
-            raise RuntimeError(
-                "MySQL support requires pymysql. Install it with: pip install pymysql"
-            )
+        return mysql._connect(kwargs), "%s"
     # postgresql (default)
     import psycopg2
     import psycopg2.extras
@@ -211,8 +203,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
     except (JSONDecodeError, TypeError):
         cred = {}
 
-    # Allow DSN to be set directly in config as a fallback
-    if not cred and config.get("dsn"):
+    if config.get("dsn"):   # goes before the credential
         cred = {"dsn": _render(config["dsn"], context, creds)}
 
     if not cred:
@@ -235,13 +226,9 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
     logger.info("[action.postgres] driver=%s query=%s", driver, query[:80] + ('…' if len(query)>80 else ''))
 
     # ── SSRF: resolve hostname before connecting ───────────────────────────
-    if driver in ("postgresql", "mysql") and dsn:
-        _host = _dsn_host(dsn)
-        if _host:
-            _check_ssrf(_host, connect_kwargs.get("port", 5432 if driver == "postgresql" else 3306))
-    elif driver in ("postgresql", "mysql") and not dsn:
-        _check_ssrf(connect_kwargs.get("host", "localhost"),
-                    connect_kwargs.get("port", 5432 if driver == "postgresql" else 3306))
+    if driver != "sqlite":
+        for host in _hosts(dsn, connect_kwargs):
+            _check_ssrf(host, None)
 
     conn = _connect(dsn, driver, connect_kwargs)
     db_conn, placeholder = conn
@@ -281,15 +268,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
             "row":      rows[0] if rows else {},
             "affected": affected,
         }
-    except psycopg2.Error as exc:
-        try:
-            db_conn.rollback()
-        except (AttributeError, TypeError, RuntimeError):
-            pass
-        raise RuntimeError(f"action.postgres: query failed — {exc}") from exc
+    except Exception as exc:   # closing the connection undoes what was not committed
+        raise StepError(f"The query failed: {str(exc.args[-1] if exc.args else exc).strip()}") from exc
     finally:
-        if db_conn is not None:
-            try:
-                db_conn.close()
-            except (AttributeError, TypeError, RuntimeError):
-                pass
+        db_conn.close()

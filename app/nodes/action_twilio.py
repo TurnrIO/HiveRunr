@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 from json import JSONDecodeError
-from app.nodes._utils import _render
+from app.nodes._utils import _render, _open_url
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.twilio"
@@ -81,7 +81,7 @@ def _req(method, path, account_sid, auth_token, body=None):
     if data:
         req.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with _open_url(req, timeout=15) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         body_txt = e.read().decode()

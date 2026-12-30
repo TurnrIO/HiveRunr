@@ -28,6 +28,18 @@ All notable changes are documented here, newest first.
 - **Jira** — *search* uses the address Jira has now. It returns `has_more` instead of `total`. An assignee can be an email address
 - Errors say what the service answered
 
+### MySQL, MongoDB, S3 and PDF
+- **They work on a normal install.** The packages they need were missing, so these steps always failed. MySQL in the *SQL Query* step works too. The Docker image grows by about 150 MB
+- **Credentials** — new types *MySQL / MariaDB* and *MongoDB*. S3 reads the *AWS / S3-compatible storage* type, which has a field for the endpoint of another provider
+- **S3** — *copy* has fields for the destination. *Content is: base64* stores a PDF or another file as it is. *get* fails when the object does not exist; *head* tells whether it does
+- **MongoDB** — `mongodb+srv://` addresses work, *Upsert: false* no longer creates documents, and `{"_id": {"$oid": "…"}}` finds a document by its ID. Changing or deleting one document needs a filter
+- **SQL Query and MongoDB** — a connection string in the step goes before the credential, as the field says
+- **PDF** — page size and orientation also count for a complete HTML document. Images can come from public web addresses or be part of the HTML. Letters outside Western European languages need a font, loaded with `@font-face`
+
+### HTTP Request
+- **Redirects** — a redirect to another site no longer takes tokens and other headers along. The Jira, Linear, Twilio and OpenAI Assistant steps refuse such a redirect. After a redirect, POST becomes GET as in a browser, and more than 10 redirects fail the run
+- **Credentials** — the types *API Key* (with its header name) and *HTTP Basic Auth* work. A credential that does not exist fails the run instead of being left out
+
 ---
 
 ## [0.4.0] — 2026-12-30 — Results You Can Trust

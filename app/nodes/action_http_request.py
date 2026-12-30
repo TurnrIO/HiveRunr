@@ -1,4 +1,5 @@
 """HTTP request action node."""
+import base64
 import ipaddress
 import logging
 import json
@@ -7,7 +8,7 @@ import urllib.parse
 from json import JSONDecodeError
 
 import httpx
-from app.nodes._utils import _render, _resolve_cred_raw, _json_setting
+from app.nodes._utils import StepError, _json_setting, _render, _resolve_cred_raw, _token_from
 
 NODE_TYPE = "action.http_request"
 LABEL = "HTTP Request"
@@ -84,6 +85,17 @@ def _check_url_ssrf(url: str) -> None:
             )
 
 
+_HARMLESS_HEADERS = {"accept", "accept-language", "content-type", "user-agent"}
+
+
+def _same_site(old: str, new: str) -> bool:
+    """Whether a redirect stays on the same site. Going from http to https there is fine."""
+    a, b = httpx.URL(old), httpx.URL(new)
+    ports = {"http": 80, "https": 443}
+    here, there = ((u.scheme, u.port or ports.get(u.scheme)) for u in (a, b))
+    return a.host == b.host and (here == there or (here, there) == (("http", 80), ("https", 443)))
+
+
 # ── main node logic ────────────────────────────────────────────────────────────
 
 def run(config, inp, context, logger, creds=None, **kwargs):
@@ -98,18 +110,24 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── Credential shortcut (Bearer token / API key) ──────────────────────
     cred_name = _render(config.get("credential", ""), context, creds)
-    if cred_name and creds:
+    if cred_name:
         raw = _resolve_cred_raw(cred_name, creds)
-        if raw:
-            try:
-                c = json.loads(raw)
-                # Support {token}, {api_key}, or {Authorization} fields
-                token = c.get("token") or c.get("api_key") or c.get("Authorization")
-                if token:
-                    headers["Authorization"] = f"Bearer {token}"
-            except (JSONDecodeError, AttributeError):
-                # Raw string — treat as a Bearer token directly
-                headers["Authorization"] = f"Bearer {raw}"
+        if raw is None:
+            raise StepError(f'There is no credential "{cred_name}" in this workspace')
+        try:
+            fields = json.loads(raw)
+        except JSONDecodeError:
+            fields = None
+        fields = fields if isinstance(fields, dict) else {}
+        token  = _token_from(raw) or fields.get("Authorization")
+        header = str(fields.get("header") or "Authorization").strip()
+        if token:
+            headers[header] = f"Bearer {token}" if header.lower() == "authorization" else token
+        elif fields.get("username"):
+            login = f"{fields['username']}:{fields.get('password') or ''}"
+            headers["Authorization"] = "Basic " + base64.b64encode(login.encode()).decode()
+        else:
+            raise StepError(f'The credential "{cred_name}" holds no token or user name')
 
     # ── Headers ───────────────────────────────────────────────────────────
     if config.get("headers_json"):
@@ -190,6 +208,14 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                 logger.warning("HTTP %s: redirect SSRF check failed — %s", current_url, exc)
                 return {"__error": f"HTTP redirect SSRF check failed: {exc}"}
 
+            if len(response_history) > 10:
+                raise StepError("The address keeps redirecting")
+            if not _same_site(current_url, resolved):
+                # Tokens may be in any header, so another site only gets the harmless ones
+                headers = {k: v for k, v in headers.items() if k.lower() in _HARMLESS_HEADERS}
+            if r.status_code == 303 and method != "HEAD" or r.status_code in (301, 302) and method == "POST":
+                method, json_body, raw_body, form_body = "GET", None, None, None
+                headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
             current_url = resolved
 
         # Handle non-2xx status codes
