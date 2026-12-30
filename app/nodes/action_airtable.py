@@ -38,7 +38,7 @@ import socket
 import urllib.parse
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, _json_setting
 
 logger = logging.getLogger(__name__)
 
@@ -211,12 +211,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         except JSONDecodeError as exc:
             raise ValueError(f"Airtable: fields_json is not valid JSON — {exc}") from exc
 
-    sort = []
-    if sort_raw:
-        try:
-            sort = json.loads(sort_raw)
-        except JSONDecodeError as exc:
-            logger.warning("Airtable: sort_json is not valid JSON — %s; proceeding with no sort", exc)
+    sort = _json_setting(sort_raw, "Sort", [])
 
     table_url  = f"{_BASE_URL}/{base_id}/{table}"
     headers    = _get_headers(api_key)

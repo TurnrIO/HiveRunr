@@ -530,6 +530,22 @@ def test_loop_runs_each_step_once_per_item(page, make_flow):
     expect(page.locator("table").get_by_text("×3")).to_have_count(3)
 
 
+def test_placeholder_with_a_mistake_is_explained(page, make_flow):
+    name = f"e2e mistake {uuid.uuid4().hex[:6]}"
+    graph_id = make_flow(name, ("action.transform", {"expression": "{'name': 'Ann'}"}),
+                         ("action.log", {"message": "{{input.name}}"}), ("action.log", {"message": "{{n0.nme}}"}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(3)
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.locator(".node-status-badge")).to_have_text([re.compile("✓"), re.compile("✓"), re.compile("✗")], timeout=30_000)
+    page.goto("/logs")
+    page.get_by_text(name).first.click()
+    expect(page.locator("table").get_by_text('{{n0.nme}} cannot be filled in: "n0" has no "nme"; it has: name')).to_be_visible()
+    # Testing one step uses its input for the step before it
+    test = page.request.post(f"/api/graphs/{graph_id}/nodes/n1/test", data={"input": {"name": "Bob"}}).json()
+    assert test["output"]["logged"] == "Bob"
+
+
 def test_canvas_save_button_saves_changes(page, make_flow):
     graph_id = make_flow("e2e before", ("trigger.manual", {}))
     page.goto(f"/canvas#graph-{graph_id}")

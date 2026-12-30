@@ -272,7 +272,8 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
     result = run_one_node(
         node=node,
         inp=body.input,
-        context={node_id: body.input},
+        # The test input stands in for the steps this one is connected to
+        context={node_id: body.input, **{e["source"]: body.input for e in edges if e["target"] == node_id}},
         creds=creds,
         logger=messages.append,
         edges=edges,

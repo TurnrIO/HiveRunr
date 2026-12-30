@@ -32,7 +32,7 @@ from json import JSONDecodeError
 import psycopg2
 import logging
 logger = logging.getLogger(__name__)
-from ._utils import _render, _resolve_cred_raw
+from ._utils import _render, _resolve_cred_raw, StepError
 
 # ── SSRF protection ───────────────────────────────────────────────────────────
 _BLOCKED_NETWORKS = [
@@ -167,22 +167,15 @@ def _connect(dsn, driver, kwargs):
 
 
 def _normalize_params(raw: str, context: dict, creds: dict):
-    """Render then JSON-parse the params field into a list or tuple."""
+    """The query parameters. A single value may be given without a list."""
     if not raw or not raw.strip():
         return []
-    rendered = _render(raw.strip(), context, creds)
-    if not rendered or rendered == raw.strip():
-        # Try direct parse
-        pass
     try:
-        val = json.loads(rendered)
-        if isinstance(val, (list, tuple)):
-            return list(val)
-        if isinstance(val, dict):
-            return val   # named params (psycopg2 supports %(name)s)
-        return [val]
-    except (JSONDecodeError, TypeError):
-        return []
+        val = json.loads(_render(raw, context, creds))
+    except JSONDecodeError as exc:
+        raise StepError('Params is not valid JSON. Write a list, with text in quotes: ["{{input.name}}", 5]. '
+                        f"({exc.msg}, column {exc.colno})") from None
+    return val if isinstance(val, (list, dict)) else [val]   # a dict holds named parameters: %(name)s
 
 
 def _rows_to_dicts(cursor, driver: str):

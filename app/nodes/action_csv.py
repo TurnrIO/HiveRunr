@@ -8,11 +8,12 @@ Output (parse):    { rows: [...], count: N, headers: [...] }
 Output (generate): { csv: "...", count: N }
 """
 
+import ast
 import csv
 import io
 import logging
 from json import JSONDecodeError
-from app.nodes._utils import _render
+from app.nodes._utils import _render, _json_setting
 
 logger = logging.getLogger(__name__)
 
@@ -52,15 +53,14 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         # Source items from config field reference or input
         field = config.get("field", "")
         if field:
-            items = _render(field, context, creds)
-            if isinstance(items, str):
-                # Template rendered to a string — evaluate it
+            if isinstance(inp, dict) and field in inp:
+                items = inp[field]
+            else:
+                items = _render(field, context, creds)
                 try:
-                    import json as _json
-
-                    items = _json.loads(items)
-                except JSONDecodeError:
-                    items = inp
+                    items = ast.literal_eval(items)   # a filled-in list is written the way Python does
+                except (ValueError, SyntaxError):
+                    items = _json_setting(items, "Field", [])
         else:
             items = inp
 

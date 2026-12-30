@@ -15,9 +15,7 @@ Output:
 import logging
 
 logger = logging.getLogger(__name__)
-import json
-from json import JSONDecodeError
-from app.nodes._utils import _render, _safe_eval
+from app.nodes._utils import _json_setting, _render, _safe_eval
 
 NODE_TYPE = "action.switch"
 LABEL = "Switch / Router"
@@ -35,11 +33,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         value = value_expr
 
     # Parse cases — JSON array of {match, label} objects
-    cases_raw = config.get("cases", "[]")
-    try:
-        cases = json.loads(cases_raw)
-    except (JSONDecodeError, TypeError):
-        cases = []
+    cases = _json_setting(config.get("cases"), "Cases", [])
 
     matched_case = None
     matched_index = -1

@@ -226,6 +226,23 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 
 ---
 
+## Placeholders
+
+Any text field of a step can hold values from earlier steps:
+
+| Write | To get |
+|---|---|
+| `{{input.name}}` | A field of what this step receives |
+| `{{step_id.body.items[0].title}}` | A field of an earlier step. The ID is at the top of the step editor |
+| `{{item.name}}` | The current item, in a loop |
+| `{{creds.my-api.token}}` | A field of a credential |
+| `{{input.phone \| unknown}}` | The field, or the text after the bar if there is none. The text may be empty |
+| `\{{name}}` | The text `{{name}}` itself |
+
+A placeholder that cannot be filled in makes the run fail, and the message says why.
+
+---
+
 ## Frontend Development
 
 The frontend lives in `frontend/` and is built with Vite + React.
