@@ -209,7 +209,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
-- **Flow IDs in a request** — check that the flow belongs to the caller's workspace (`g["workspace_id"]`) before using it, as `_check_flow` in `app/routers/schedules.py` does.
+- **Flow IDs in a request** — get the flow with `_get_flow(graph_id, request, user, role)` in `app/routers/graphs.py`; it checks the workspace and the role. `tests/test_endpoint_permissions.py` tries every route with a `{graph_id}`.
 - **Pages viewers can't use** — add `staff: true` to the page in `AdminLayout.jsx` and `CommandPalette.jsx`, and use `_require_writer(request, "read")` for its GET endpoints.
 - **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.

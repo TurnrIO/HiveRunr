@@ -9,6 +9,7 @@ All notable changes are documented here, newest first.
 ### Access
 - **Scripts** — viewers no longer see the Scripts page, or the contents and names of scripts
 - **Schedules** — a schedule can only start a flow of its own workspace
+- **Workspaces** — every action on a flow or run checks that it belongs to the active workspace
 
 ### Workspace UX
 - **No forced reload on workspace switch** — admin workspace changes now remount the routed app tree instead of triggering a full browser reload; the shared workspace switch flow also powers the Workspaces page

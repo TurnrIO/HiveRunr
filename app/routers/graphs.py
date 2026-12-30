@@ -55,6 +55,19 @@ def _is_admin_or_owner(user: dict) -> bool:
     return ROLE_LEVELS.get(user.get("role", "viewer"), 0) >= 1
 
 
+def _get_flow(graph_id: int, request: Request, user: dict, role: str = "viewer") -> dict:
+    """The flow, if it is in the caller's workspace and they have *role* on it.
+
+    Every endpoint with a graph_id must get its flow here.
+    """
+    g = get_graph(graph_id)
+    workspace_id = _resolve_workspace(request, user)
+    if not g or (workspace_id is not None and g.get("workspace_id") != workspace_id):
+        raise HTTPException(404, "Graph not found")
+    _check_flow_access(user, graph_id, role)
+    return g
+
+
 # ── Graph CRUD ────────────────────────────────────────────────────────────────
 class GraphCreate(BaseModel):
     name: str; description: str = ""; graph_data: dict = {}
@@ -169,28 +182,14 @@ def api_graph_by_slug(slug: str, request: Request):
 @router.get("/api/graphs/{graph_id}")
 def api_graph_get(graph_id: int, request: Request):
     user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    if workspace_id is not None and g.get("workspace_id") != workspace_id:
-        raise HTTPException(403, "Access denied to this workspace's graph")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "viewer")
+    g = _get_flow(graph_id, request, user, "viewer")
     return _graph_with_data(g, user)
 
 
 @router.put("/api/graphs/{graph_id}")
 def api_graph_update(graph_id: int, body: GraphUpdate, request: Request):
     user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    if workspace_id is not None and g.get("workspace_id") != workspace_id:
-        raise HTTPException(403, "Access denied to this workspace's graph")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "editor")
+    g = _get_flow(graph_id, request, user, "editor")
     update_graph(graph_id, name=body.name, description=body.description,
                  graph_json=json.dumps(body.graph_data) if body.graph_data is not None else None,
                  enabled=body.enabled, tags=body.tags,
@@ -209,14 +208,9 @@ def api_graph_update(graph_id: int, body: GraphUpdate, request: Request):
 @router.delete("/api/graphs/{graph_id}")
 def api_graph_delete(graph_id: int, request: Request):
     user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Deleting flows requires admin or owner role")
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    if workspace_id is not None and g.get("workspace_id") != workspace_id:
-        raise HTTPException(403, "Access denied to this workspace's graph")
+    g = _get_flow(graph_id, request, user)
     delete_graph(graph_id)
     log_audit(user["username"], "graph.delete", "graph", graph_id,
               {"name": g["name"]},
@@ -249,14 +243,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
     an instant test invocation that populates the NodeIOPanel in the canvas.
     """
     user = _check_admin(request, "run")
-    workspace_id = _resolve_workspace(request, user)
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    if workspace_id is not None and g.get('workspace_id') != workspace_id:
-        raise HTTPException(403, "Graph not in your workspace")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "runner")
+    g = _get_flow(graph_id, request, user, "runner")
 
     try:
         graph_data = json.loads(g.get('graph_json') or '{}')
@@ -301,14 +288,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
 @router.post("/api/graphs/{graph_id}/run")
 async def api_graph_run(graph_id: int, request: Request):
     user = _check_admin(request, "run")
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    workspace_id = _resolve_workspace(request, user)
-    if workspace_id is not None and g.get('workspace_id') != workspace_id:
-        raise HTTPException(403, "Graph not in your workspace")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "runner")
+    g = _get_flow(graph_id, request, user, "runner")
     try:
         body = await request.json()
     except JSONDecodeError:
@@ -321,7 +301,7 @@ async def api_graph_run(graph_id: int, request: Request):
     task_id = dispatch_graph(
         graph_id,
         payload,
-        workspace_id=workspace_id,
+        workspace_id=g["workspace_id"],
         priority=flow_priority,
         start_node_id=start_node_id,
         prior_context=prior_context,
@@ -336,10 +316,7 @@ async def api_graph_run(graph_id: int, request: Request):
 @router.get("/api/graphs/{graph_id}/versions")
 def api_graph_versions(graph_id: int, request: Request):
     user = _check_admin(request)
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "viewer")
+    _get_flow(graph_id, request, user, "viewer")
     return list_graph_versions(graph_id)
 
 
@@ -349,10 +326,8 @@ def api_duplicate_graph(graph_id: int, request: Request):
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Duplicating flows requires admin or owner role")
-    try:
-        new_g = duplicate_graph(graph_id)
-    except ValueError as exc:
-        raise HTTPException(404, str(exc))
+    _get_flow(graph_id, request, user)
+    new_g = duplicate_graph(graph_id)
     log_audit(user["username"], "graph.duplicate", "graph", graph_id,
               {"new_id": new_g["id"], "new_name": new_g["name"]},
               request.client.host if request.client else None)
@@ -363,10 +338,7 @@ def api_duplicate_graph(graph_id: int, request: Request):
 def api_get_graph_version(graph_id: int, version_id: int, request: Request):
     """Return the full graph_json for a specific version (read-only preview)."""
     user = _check_admin(request)
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "viewer")
+    _get_flow(graph_id, request, user, "viewer")
     v = get_graph_version(version_id)
     if not v or v['graph_id'] != graph_id:
         raise HTTPException(404, "Version not found")
@@ -380,11 +352,7 @@ def api_get_graph_version(graph_id: int, version_id: int, request: Request):
 @router.post("/api/graphs/{graph_id}/versions/{version_id}/restore")
 def api_restore_version(graph_id: int, version_id: int, request: Request):
     user = _check_admin(request)
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "editor")
+    g = _get_flow(graph_id, request, user, "editor")
     v = get_graph_version(version_id)
     if not v or v['graph_id'] != graph_id:
         raise HTTPException(404, "Version not found")
@@ -412,10 +380,7 @@ class AlertConfig(BaseModel):
 @router.get("/api/graphs/{graph_id}/alerts")
 def api_get_alerts(graph_id: int, request: Request):
     user = _check_admin(request)
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "editor")
+    _get_flow(graph_id, request, user, "editor")
     cfg = get_graph_alerts(graph_id)
     if cfg is None:
         raise HTTPException(404, "Graph not found")
@@ -425,10 +390,7 @@ def api_get_alerts(graph_id: int, request: Request):
 @router.put("/api/graphs/{graph_id}/alerts")
 def api_update_alerts(graph_id: int, body: AlertConfig, request: Request):
     user = _check_admin(request)
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(user, graph_id, "editor")
+    _get_flow(graph_id, request, user, "editor")
     update_graph_alerts(
         graph_id,
         alert_emails=body.alert_emails,
@@ -446,8 +408,7 @@ def api_get_permissions(graph_id: int, request: Request):
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Managing permissions requires admin or owner role")
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
+    _get_flow(graph_id, request, user)
     perms = list_flow_permissions(graph_id)
     # Also return all users (for the "add user" dropdown)
     all_users = [
@@ -469,8 +430,7 @@ def api_set_permission(graph_id: int, body: SetPermissionBody, request: Request)
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Managing permissions requires admin or owner role")
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
+    _get_flow(graph_id, request, user)
     if body.role not in FLOW_ROLE_LEVELS:
         raise HTTPException(422, f"role must be one of: {list(FLOW_ROLE_LEVELS)}")
     target = get_user_by_id(body.user_id)
@@ -494,8 +454,7 @@ def api_delete_permission(graph_id: int, user_id: int, request: Request):
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Managing permissions requires admin or owner role")
-    if not get_graph(graph_id):
-        raise HTTPException(404, "Graph not found")
+    _get_flow(graph_id, request, user)
     delete_flow_permission(user_id, graph_id)
     log_audit(user["username"], "flow.permission.delete", "graph", graph_id,
               {"user_id": user_id},
@@ -526,9 +485,7 @@ def api_invite_to_flow(graph_id: int, body: InviteBody, request: Request):
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
         raise HTTPException(403, "Inviting users requires admin or owner role")
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(404, "Graph not found")
+    g = _get_flow(graph_id, request, user)
     if body.role not in FLOW_ROLE_LEVELS:
         raise HTTPException(422, f"role must be one of: {list(FLOW_ROLE_LEVELS)}")
 
