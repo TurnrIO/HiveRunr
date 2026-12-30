@@ -2,6 +2,8 @@
 
 A self-hosted workflow automation platform with a visual node-canvas editor, modular node system, and a full admin dashboard. Think n8n, but Python-first and fully under your control.
 
+What comes next: [ROADMAP.md](ROADMAP.md).
+
 ---
 
 ## Stack
@@ -128,14 +130,14 @@ That keeps the same service topology but publishes Caddy on `http://localhost:99
 
 | Page | What it does |
 |---|---|
-| **Dashboard** | Live run feed, workflow toggle, manual triggers, run replay |
-| **Canvas Flows** | List and manage visual graph flows |
+| **Dashboard** | Totals, recent runs with their steps, quick start for flows, worker status |
+| **Flows** | List and manage visual graph flows |
 | **Templates** | Ready-made flows; a short form asks for what each one needs |
 | **Metrics** | Run volume charts, success/failure rates, top failing flows |
 | **Scripts** | Manage and edit Python scripts executed by `action.run_script` |
 | **Credentials** | Credential store for nodes (SMTP, SSH, Telegram, etc.) |
 | **Schedules** | Cron schedule manager with timezone support |
-| **Run Logs** | Per-node execution traces with input/output inspector |
+| **Runs** | Every run, with the input, output and duration of each step |
 | **Users** | Manage users and roles (owner only) |
 | **Settings** | API token management, maintenance tools |
 
