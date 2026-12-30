@@ -20,6 +20,14 @@ All notable changes are documented here, newest first.
 - **Extract to subflow** — is in the menu when you right-click a selection, the new flow runs, keeps its connections, and placeholders are adjusted. If a selection cannot be split off without changing what the flow does, a message says why
 - **HubSpot** — uses the credential chosen in the step, *associate* works, and an error from HubSpot fails the run instead of being taken for a result
 
+### GitHub, Google Sheets and Jira
+- **Every field in the step editor works.** Ignored until now: *Owner*, *Issue / PR number*, *Branch / tag* and *Tag name* of GitHub; *Rows JSON*, *Service Account JSON* and *First row is header* of Google Sheets; *Fields to return* of Jira
+- **GitHub and Notion** accept a credential of the type *API Key*. An empty branch means the default branch of the repository, instead of `main`
+- **GitHub and HubSpot** no longer send a request again after something was created
+- **Google Sheets** can sign in; a package it needs was missing, so the step always failed. *write_range* works too. An empty cell at the end of a row is an empty text in `records`
+- **Jira** — *search* uses the address Jira has now. It returns `has_more` instead of `total`. An assignee can be an email address
+- Errors say what the service answered
+
 ---
 
 ## [0.4.0] — 2026-12-30 — Results You Can Trust

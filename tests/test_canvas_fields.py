@@ -11,12 +11,6 @@ SOURCE = (Path(__file__).parent.parent / "frontend/src/pages/canvas/nodeDefs.js"
 PARTS = re.split(r'^  "((?:trigger|action)\.\w+)"\s*:', SOURCE.split('\n  "note"')[0], flags=re.M)
 FIELDS = {t: re.findall(r'\{\s*k:\s*"(\w+)"', body) for t, body in zip(PARTS[1::2], PARTS[2::2])}
 
-# Still to be corrected. Remove a step here once its fields work; never add one.
-KNOWN = {
-    "action.github": {"owner", "issue_number", "tag"},
-    "action.google_sheets": {"service_account_json", "rows_json", "header_row"},
-    "action.jira": {"fields_return"},
-}
 # Read by the scheduler and the webhook endpoint
 ELSEWHERE = {"trigger.cron": {"cron", "timezone", "description"},
              "trigger.webhook": {"description", "secret", "allowed_origins"}}
@@ -29,5 +23,7 @@ def test_the_canvas_has_steps():
 @pytest.mark.parametrize("ntype", FIELDS)
 def test_step_reads_its_fields(ntype):
     code = inspect.getsource(inspect.getmodule(get_handler(ntype)))
+    if "_chosen_token(" in code:   # reads the credential for the step
+        code += '"credential"'
     unread = {k for k in FIELDS[ntype] if not re.search(rf"""["']{k}["']""", code)}
-    assert unread - ELSEWHERE.get(ntype, set()) == KNOWN.get(ntype, set())
+    assert unread == ELSEWHERE.get(ntype, set())

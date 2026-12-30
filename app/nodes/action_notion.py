@@ -6,7 +6,7 @@ import urllib.parse
 import json
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw, _json_setting
+from app.nodes._utils import _render, _chosen_token, _json_setting
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.notion"
@@ -72,19 +72,7 @@ def _check_url_ssrf(url: str) -> None:
 def run(config, inp, context, logger, creds=None, **kwargs):
     """Interact with Notion API."""
 
-    token = _render(config.get('token', ''), context, creds)
-    cred_name = _render(config.get('credential', ''), context, creds)
-
-    if cred_name and creds and not token:
-        raw = _resolve_cred_raw(cred_name, creds)
-        if raw:
-            try:
-                token = json.loads(raw).get('token', raw)
-            except (JSONDecodeError, ValueError):
-                token = raw
-
-    if not token:
-        raise ValueError("Notion: no integration token configured")
+    token = _chosen_token(config, "token", context, creds, "Notion")
 
     action = config.get('action', 'query_database')
     database_id = _render(config.get('database_id', ''), context, creds)

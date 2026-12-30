@@ -327,7 +327,7 @@ def test_github_missing_credential_raises():
     """GitHub node must raise when no credential is configured."""
     from app.nodes.action_github import run
     log, _ = make_logger()
-    with pytest.raises(ValueError, match="token|credential"):
+    with pytest.raises(RuntimeError, match="needs a credential"):
         run({"operation": "get_file", "repo": "test/test", "path": "README.md"}, {}, {}, log)
 
 

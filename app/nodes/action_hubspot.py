@@ -7,7 +7,7 @@ from urllib import parse as urllib_parse
 
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _json_setting, _render, _resolve_cred_raw, StepError
+from app.nodes._utils import _chosen_token, _json_setting, _next_address, _render, StepError
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.hubspot"
@@ -100,7 +100,7 @@ def _req(method, path, token, body=None):
                 detail = r.text
             raise StepError(f"HubSpot answered {r.status_code}: {detail[:300]}")
 
-        location = r.headers.get("location") or r.headers.get("Location")
+        location = _next_address(r, url)
         if not location:
             return r.json() if r.content else {}
         max_redirects -= 1
@@ -125,31 +125,6 @@ def _flatten(obj):
     return out
 
 
-def _token(config, context, creds) -> str:
-    """The access token: the one typed in the step, or else the one in the chosen credential."""
-    token = _render(config.get("access_token") or "", context, creds).strip()
-    name  = _render(config.get("credential") or "", context, creds).strip()
-    if token:
-        return token
-    if not name:   # older flows relied on a credential with one of these names
-        name = next((n for n in ("access_token", "token") if n in (creds or {})), "")
-    if not name:
-        raise StepError("HubSpot needs a credential or an access token")
-    raw = _resolve_cred_raw(name, creds)
-    if raw is None:
-        raise StepError(f'There is no credential "{name}" in this workspace')
-    try:
-        fields = json.loads(raw)
-    except JSONDecodeError:
-        return raw.strip()   # a generic secret: the token itself
-    if not isinstance(fields, dict):
-        return raw.strip()
-    token = next((fields[k] for k in ("access_token", "token", "api_key", "key", "secret") if fields.get(k)), "")
-    if not token:
-        raise StepError(f'The credential "{name}" holds no access token')
-    return str(token).strip()
-
-
 def _setting(config, context, creds, name: str, *old_names) -> str:
     """A setting that may not be empty."""
     value = next((config[k] for k in (name, *old_names) if config.get(k)), "")
@@ -160,7 +135,10 @@ def _setting(config, context, creds, name: str, *old_names) -> str:
 
 
 def run(config, inp, context, logger, creds=None, **kwargs):
-    token = _token(config, context, creds)
+    old = next((n for n in ("access_token", "token") if n in (creds or {})), "")
+    if not config.get("credential"):   # older flows relied on a credential with one of these names
+        config = {**config, "credential": old}
+    token = _chosen_token(config, "access_token", context, creds, "HubSpot")
 
     op          = _render(config.get("operation") or "get_contact", context, creds)
     object_type = _render(config.get("object_type") or "contacts", context, creds)

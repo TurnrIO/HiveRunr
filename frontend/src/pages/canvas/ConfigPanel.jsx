@@ -699,7 +699,7 @@ export function ConfigPanel({ node, onChange, onDelete, edges }) {
               <code style={{ color: "#60a5fa" }}>create-issue</code><span>→ requires project_key + summary; issue_type defaults to Task</span>
               <code style={{ color: "#a78bfa" }}>update-issue</code><span>→ pass fields as JSON {"{ summary, priority:{name}, … }"}</span>
               <code style={{ color: "#fbbf24" }}>add-comment</code><span>→ appends text comment; returns comment id</span>
-              <code style={{ color: "#f87171" }}>search</code><span>→ JQL query → {"{ issues[], count, total }"}</span>
+              <code style={{ color: "#f87171" }}>search</code><span>→ JQL query → {"{ issues[], count, has_more }"}</span>
               <code style={{ color: "#94a3b8" }}>get-transitions</code><span>→ {"{ transitions[{id, name, to_status}] }"}</span>
               <code style={{ color: "#64748b" }}>transition-issue</code><span>→ move to status by transition_id</span>
             </div>

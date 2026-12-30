@@ -50,7 +50,7 @@ from json import JSONDecodeError
 
 logger = logging.getLogger(__name__)
 
-from ._utils import _render, _resolve_cred_raw, _json_setting
+from ._utils import _render, _resolve_cred_raw, _json_setting, StepError
 
 
 NODE_TYPE = "action.jira"
@@ -202,6 +202,20 @@ def _get_issue(base_url, email, token, issue_key, expand=""):
     return {"issue": flat, "key": flat["key"], "id": flat["id"], "url": flat["url"]}
 
 
+def _account_id(base_url, email, token, assignee: str) -> str:
+    """Jira only takes the ID of an account, so look it up for an email address."""
+    if "@" not in assignee:
+        return assignee
+    _, users = _jira_request(base_url, email, token, "GET", "/rest/api/3/user/search", params={"query": assignee})
+    users = users or []
+    exact = [u for u in users if (u.get("emailAddress") or "").lower() == assignee.lower()]
+    # Jira leaves out the address of people who hide it
+    found = exact or [u for u in users if not u.get("emailAddress")]
+    if len(found) != 1:
+        raise StepError(f"Jira finds no single account for {assignee}. Use the account ID instead")
+    return found[0]["accountId"]
+
+
 def _create_issue(base_url, email, token, project_key, issue_type, summary,
                   description="", priority="", assignee="", labels=None, extra_fields=None):
     fields: dict = {
@@ -220,7 +234,7 @@ def _create_issue(base_url, email, token, project_key, issue_type, summary,
     if priority:
         fields["priority"] = {"name": priority}
     if assignee:
-        fields["assignee"] = {"id": assignee} if len(assignee) > 20 else {"emailAddress": assignee}
+        fields["assignee"] = {"id": _account_id(base_url, email, token, assignee)}
     if labels:
         fields["labels"] = labels if isinstance(labels, list) else [labels]
     if extra_fields and isinstance(extra_fields, dict):
@@ -235,13 +249,9 @@ def _create_issue(base_url, email, token, project_key, issue_type, summary,
 
 
 def _update_issue(base_url, email, token, issue_key, fields_json):
-    if isinstance(fields_json, str):
-        try:
-            fields = json.loads(fields_json)
-        except JSONDecodeError as exc:
-            raise ValueError(f"action.jira update-issue: 'fields' must be valid JSON — {exc}") from exc
-    else:
-        fields = fields_json or {}
+    fields = _json_setting(fields_json, "Fields", {})
+    if not fields:
+        raise StepError("Fields is empty")
 
     _jira_request(base_url, email, token, "PUT",
                   f"/rest/api/3/issue/{issue_key}", {"fields": fields})
@@ -262,23 +272,27 @@ def _add_comment(base_url, email, token, issue_key, comment_text):
     return {"comment": body, "id": (body or {}).get("id", "")}
 
 
-def _search(base_url, email, token, jql, fields="summary,status,assignee,priority,issuetype",
-            max_results=50, start_at=0):
-    payload = {
-        "jql":        jql,
-        "maxResults": int(max_results),
-        "startAt":    int(start_at),
-        "fields":     [f.strip() for f in fields.split(",") if f.strip()],
-    }
-    _, body = _jira_request(base_url, email, token, "POST",
-                             "/rest/api/3/issue/search", payload)
-    raw_issues = (body or {}).get("issues", [])
-    issues = [_flatten_issue(i) for i in raw_issues]
+def _search(base_url, email, token, jql, fields, max_results=50):
+    raw_issues, page = [], None
+    while len(raw_issues) < max_results:
+        payload = {
+            "jql":        jql,
+            "maxResults": min(max_results - len(raw_issues), 100),
+            "fields":     [f.strip() for f in fields.split(",") if f.strip()],
+        }
+        if page:
+            payload["nextPageToken"] = page
+        _, body = _jira_request(base_url, email, token, "POST", "/rest/api/3/search/jql", payload)
+        raw_issues += (body or {}).get("issues", [])
+        page = (body or {}).get("nextPageToken")
+        if not page:
+            break
+    issues = [_flatten_issue(i) for i in raw_issues[:max_results]]
     return {
-        "issues": issues,
-        "count":  len(issues),
-        "total":  (body or {}).get("total", len(issues)),
-        "issue":  issues[0] if issues else {},
+        "issues":   issues,
+        "count":    len(issues),
+        "has_more": bool(page),
+        "issue":    issues[0] if issues else {},
     }
 
 
@@ -361,6 +375,12 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
 
     logger.info("[action.jira] operation=%s base_url=%s", operation, base_url)
 
+    needed = {"search": ["jql"], "create-issue": ["project_key", "summary"], "add-comment": ["issue_key", "comment"],
+              "transition-issue": ["issue_key", "transition_id"]}.get(operation, ["issue_key"])
+    for key in needed:
+        if not r(key).strip():
+            raise StepError(f"{key.replace('_', ' ').capitalize().replace(' id', ' ID').replace('Jql', 'JQL query')} is empty")
+
     if operation == "get-issue":
         logger.info("action.jira: get-issue key=%s", r("issue_key"))
         result = _get_issue(base_url, email, api_token,
@@ -405,14 +425,17 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
 
     if operation == "search":
         logger.info("action.jira: search jql=%r", r("jql")[:60])
+        try:
+            max_results = max(1, int(r("max_results", "50")))
+        except ValueError:
+            raise StepError("Max results must be a number") from None
         result = _search(
             base_url, email, api_token,
             jql         = r("jql"),
-            fields      = r("fields", "summary,status,assignee,priority,issuetype"),
-            max_results = r("max_results", "50"),
-            start_at    = r("start_at", "0"),
+            fields      = r("fields_return") or "summary,status,assignee,priority,issuetype",
+            max_results = max_results,
         )
-        logger.info("action.jira: search done count=%s total=%s", result.get("count"), result.get("total"))
+        logger.info("action.jira: search done count=%s", result.get("count"))
         return result
 
     if operation == "get-transitions":

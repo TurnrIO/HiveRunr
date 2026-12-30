@@ -52,7 +52,7 @@ export const NODE_DEFS = {
     {k:"body",l:"Body / Comment",ph:"Details…",textarea:true},
     {k:"labels",l:"Labels (comma-separated)",ph:"bug,priority"},
     {k:"path",l:"File path (get_file)",ph:"src/main.py"},
-    {k:"ref",l:"Branch / tag (get_file / list_commits)",ph:"main"},
+    {k:"ref",l:"Branch / tag (get_file / list_commits, blank = default branch)",ph:"main"},
     {k:"tag",l:"Tag name (create_release)",ph:"v1.0.0"},
   ]},
   "action.google_sheets":{ label:"Google Sheets",     icon:"📊", color:"#0f9d58", group:"integration", fields:[
@@ -62,7 +62,7 @@ export const NODE_DEFS = {
     {k:"spreadsheet_id",l:"Spreadsheet ID",ph:"1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms"},
     {k:"range",l:"Range (A1 notation)",ph:"Sheet1!A1:D10"},
     {k:"rows_json",l:"Rows JSON (write / append)",ph:'[["Name","Age"],["Alice",30]]',textarea:true,mono:true},
-    {k:"header_row",l:"First row is header? (read_range)",ph:"true"},
+    {k:"header_row",l:"First row is header? (read_range)",type:"select",options:["true","false"]},
   ]},
   "action.notion":       { label:"Notion",            icon:"🗒", color:"#000000", group:"integration", fields:[
     {k:"credential",l:"Notion Credential (name)",ph:"my-notion"},
