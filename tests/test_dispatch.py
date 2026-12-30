@@ -135,7 +135,7 @@ def test_status_pages_report_an_outage(monkeypatch):
     monkeypatch.setattr("redis.from_url", mock.Mock(side_effect=down))
     monkeypatch.setattr(worker.app.control, "ping", mock.Mock(side_effect=down))
     monkeypatch.setattr(worker.app.control, "inspect", mock.Mock(side_effect=down))
-    monkeypatch.setattr(runs, "_require_run_scope", lambda request: {})
+    monkeypatch.setattr(runs, "_check_admin", lambda request: {})
     monkeypatch.setattr(admin, "_check_admin", lambda request: {"role": "owner"})
     assert runs.api_run_queue(None)["ok"] is False
     status = admin.api_system_status(None)

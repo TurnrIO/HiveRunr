@@ -156,7 +156,7 @@ def api_graph_by_slug(slug: str, request: Request):
     if not g:
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, g["id"], "viewer")
+        _check_flow_access(user, g["id"], "viewer")
     return _graph_with_data(g)
 
 
@@ -170,7 +170,7 @@ def api_graph_get(graph_id: int, request: Request):
     if workspace_id is not None and g.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Access denied to this workspace's graph")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "viewer")
+        _check_flow_access(user, graph_id, "viewer")
     return _graph_with_data(g)
 
 
@@ -184,7 +184,7 @@ def api_graph_update(graph_id: int, body: GraphUpdate, request: Request):
     if workspace_id is not None and g.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Access denied to this workspace's graph")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "editor")
+        _check_flow_access(user, graph_id, "editor")
     update_graph(graph_id, name=body.name, description=body.description,
                  graph_json=json.dumps(body.graph_data) if body.graph_data is not None else None,
                  enabled=body.enabled, tags=body.tags,
@@ -242,7 +242,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
     directly with the provided input.  No Celery task, no run record — just
     an instant test invocation that populates the NodeIOPanel in the canvas.
     """
-    user = _check_admin(request)
+    user = _check_admin(request, "run")
     workspace_id = _resolve_workspace(request, user)
     g = get_graph(graph_id)
     if not g:
@@ -250,7 +250,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
     if workspace_id is not None and g.get('workspace_id') != workspace_id:
         raise HTTPException(403, "Graph not in your workspace")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "runner")
+        _check_flow_access(user, graph_id, "runner")
 
     try:
         graph_data = json.loads(g.get('graph_json') or '{}')
@@ -294,7 +294,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
 # ── Graph run ─────────────────────────────────────────────────────────────────
 @router.post("/api/graphs/{graph_id}/run")
 async def api_graph_run(graph_id: int, request: Request):
-    user = _check_admin(request)
+    user = _check_admin(request, "run")
     g = get_graph(graph_id)
     if not g:
         raise HTTPException(404, "Graph not found")
@@ -302,7 +302,7 @@ async def api_graph_run(graph_id: int, request: Request):
     if workspace_id is not None and g.get('workspace_id') != workspace_id:
         raise HTTPException(403, "Graph not in your workspace")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "runner")
+        _check_flow_access(user, graph_id, "runner")
     try:
         body = await request.json()
     except JSONDecodeError:
@@ -333,7 +333,7 @@ def api_graph_versions(graph_id: int, request: Request):
     if not get_graph(graph_id):
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "viewer")
+        _check_flow_access(user, graph_id, "viewer")
     return list_graph_versions(graph_id)
 
 
@@ -360,7 +360,7 @@ def api_get_graph_version(graph_id: int, version_id: int, request: Request):
     if not get_graph(graph_id):
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "viewer")
+        _check_flow_access(user, graph_id, "viewer")
     v = get_graph_version(version_id)
     if not v or v['graph_id'] != graph_id:
         raise HTTPException(404, "Version not found")
@@ -378,7 +378,7 @@ def api_restore_version(graph_id: int, version_id: int, request: Request):
     if not g:
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "editor")
+        _check_flow_access(user, graph_id, "editor")
     v = get_graph_version(version_id)
     if not v or v['graph_id'] != graph_id:
         raise HTTPException(404, "Version not found")
@@ -409,7 +409,7 @@ def api_get_alerts(graph_id: int, request: Request):
     if not get_graph(graph_id):
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "editor")
+        _check_flow_access(user, graph_id, "editor")
     cfg = get_graph_alerts(graph_id)
     if cfg is None:
         raise HTTPException(404, "Graph not found")
@@ -422,7 +422,7 @@ def api_update_alerts(graph_id: int, body: AlertConfig, request: Request):
     if not get_graph(graph_id):
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        _check_flow_access(request, graph_id, "editor")
+        _check_flow_access(user, graph_id, "editor")
     update_graph_alerts(
         graph_id,
         alert_emails=body.alert_emails,

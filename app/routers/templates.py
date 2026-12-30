@@ -18,7 +18,7 @@ import pathlib
 import logging
 from fastapi import APIRouter, HTTPException, Request
 
-from app.deps import _require_run_scope   # any authenticated user may read templates
+from app.deps import _check_admin   # any authenticated user may read templates
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -54,7 +54,7 @@ def _load_all() -> list[dict]:
 @router.get("/api/templates")
 def list_templates(request: Request):
     """Return metadata for all built-in templates (no graph_data payload)."""
-    _require_run_scope(request)
+    _check_admin(request)
     return _load_all()
 
 
@@ -62,12 +62,12 @@ def list_templates(request: Request):
 def use_template(slug: str, request: Request):
     """Create a new graph from a built-in template and return its id + name."""
     import traceback as _tb
-    from app.deps import _check_admin, _resolve_workspace
+    from app.deps import _require_writer, _resolve_workspace
     from app.core.db import create_graph, save_graph_version
     from app.routers.graphs import _sync_cron_triggers
 
     try:
-        user = _check_admin(request)
+        user = _require_writer(request)
         if not all(c.isalnum() or c in "-_" for c in slug):
             raise HTTPException(400, "Invalid template slug")
         path = TEMPLATES_DIR / f"{slug}.json"
@@ -99,7 +99,7 @@ def use_template(slug: str, request: Request):
 @router.get("/api/templates/{slug}")
 def get_template(slug: str, request: Request):
     """Return a full template bundle including graph_data."""
-    _require_run_scope(request)
+    _check_admin(request)
     # Sanitise slug — only alphanumeric + hyphens/underscores
     if not all(c.isalnum() or c in "-_" for c in slug):
         raise HTTPException(400, "Invalid template slug")

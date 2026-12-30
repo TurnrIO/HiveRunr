@@ -1,0 +1,119 @@
+"""Every endpoint that changes something must refuse viewers and limited tokens.
+
+Walks the app's real routes, so a new endpoint without a check fails here.
+"""
+import os
+import unittest.mock as mock
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+os.environ.setdefault("API_KEY", "test-ci-api-key-for-pytest-only")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only")
+os.environ.setdefault("DATABASE_URL", "postgresql://localhost/test")
+os.environ.setdefault("REDIS_URL", "redis://localhost/0")
+
+from app import deps            # noqa: E402
+from app.main import app       # noqa: E402
+from app.routers import runs   # noqa: E402
+
+# No login needed: they check a password, key or one-time token of their own
+PUBLIC = {
+    ("POST", "/api/auth/setup"), ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/reset-password"), ("POST", "/api/auth/signup"),
+    ("POST", "/api/invite/signup"), ("POST", "/webhook/{token}"), ("POST", "/run/{workflow}"),
+}
+# A viewer may use these: on their own account, or on a flow or workspace they were given access to
+VIEWER_MAY = {
+    ("POST", "/api/auth/change-password"), ("POST", "/api/workspaces/{workspace_id}/switch"),
+    ("PUT", "/api/graphs/{graph_id}"), ("PUT", "/api/graphs/{graph_id}/alerts"),
+    ("POST", "/api/graphs/{graph_id}/run"), ("POST", "/api/graphs/{graph_id}/nodes/{node_id}/test"),
+    ("POST", "/api/graphs/{graph_id}/versions/{version_id}/restore"),
+    ("POST", "/api/runs/{run_id}/cancel"), ("POST", "/api/runs/{run_id}/replay"), ("PUT", "/api/runs/{run_id}/note"),
+    ("PATCH", "/api/workspaces/{workspace_id}"), ("PUT", "/api/workspaces/{workspace_id}/members"),
+    ("DELETE", "/api/workspaces/{workspace_id}/members/{user_id}"),
+}
+RUN_TOKEN_MAY = {
+    ("POST", "/api/graphs/{graph_id}/run"), ("POST", "/api/graphs/{graph_id}/nodes/{node_id}/test"),
+    ("POST", "/api/runs/{run_id}/cancel"), ("POST", "/api/runs/{run_id}/replay"),
+    ("POST", "/api/scripts/{name}/run"), ("POST", "/api/schedules/{sid}/run-now"), ("POST", "/api/workflows/{name}/run"),
+}
+MANAGE_ONLY_READS = {("GET", "/api/users"), ("GET", "/api/tokens"), ("GET", "/api/audit-log"), ("GET", "/api/auth/check")}
+
+ROUTES = {(m, r.path): r for r in app.routes if isinstance(r, APIRoute) for m in r.methods}
+CHANGES = sorted(k for k in ROUTES if k[0] not in ("GET", "HEAD", "OPTIONS") and k not in PUBLIC)
+
+
+def call(key):
+    """Call an endpoint with values that pass validation, so its own check runs."""
+    method, path = key
+    schema = app.openapi()
+    op = schema["paths"].get(path, {}).get(method.lower(), {})
+
+    def example(s):
+        if "$ref" in s:
+            s = schema["components"]["schemas"][s["$ref"].split("/")[-1]]
+        for wrapper in ("anyOf", "allOf"):
+            if wrapper in s:
+                return example(s[wrapper][0])
+        if s.get("type") == "object" or "properties" in s:
+            return {k: example(s["properties"][k]) for k in s.get("required", [])}
+        return {"integer": 1, "number": 1, "boolean": True, "array": []}.get(s.get("type"), "x")
+
+    query = {p["name"]: "x" for p in op.get("parameters", []) if p["in"] == "query" and p.get("required")}
+    body = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+    url = path.replace("{provider}", "github")
+    for name in ROUTES[key].param_convertors:
+        url = url.replace("{%s}" % name, "1")
+    client = TestClient(app, raise_server_exceptions=False, follow_redirects=False)
+    r = client.request(method, url, params=query, json=example(body) if body else {}, headers={"x-api-token": "t"})
+    assert r.status_code != 422, r.text
+    return r
+
+
+@pytest.fixture(autouse=True)
+def no_database(monkeypatch):
+    monkeypatch.setattr("app.core.db._get_pool", mock.Mock(side_effect=RuntimeError("no database in this test")))
+    monkeypatch.setattr(deps, "touch_api_token", lambda th: None)
+
+
+@pytest.fixture
+def token(monkeypatch):
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: None)
+    return lambda scope: monkeypatch.setattr(deps, "get_api_token_by_hash", lambda th: {"name": "t", "scope": scope})
+
+
+@pytest.mark.parametrize("key", [k for k in CHANGES if k not in VIEWER_MAY] + [
+    ("GET", "/api/oauth/{provider}/start"), ("GET", "/api/auth/check")], ids=" ".join)
+def test_viewer_is_refused(key, monkeypatch):
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: {"id": 5, "username": "v", "role": "viewer"})
+    assert call(key).status_code == 403
+
+
+@pytest.mark.parametrize("key", CHANGES + sorted(MANAGE_ONLY_READS), ids=" ".join)
+def test_limited_tokens_are_refused(key, token):
+    token("read")
+    assert call(key).status_code == 403
+    token("run")
+    assert (call(key).status_code == 403) == (key not in RUN_TOKEN_MAY)
+
+
+@pytest.mark.parametrize("path", ["/api/runs", "/api/graphs", "/api/templates", "/api/runs/queue", "/api/nodes"])
+def test_read_token_can_read(path, token):
+    token("read")
+    assert call(("GET", path)).status_code != 403
+
+
+@pytest.mark.parametrize("granted, allowed", [(None, False), ("viewer", False), ("runner", True)])
+@pytest.mark.parametrize("path", ["cancel", "replay", "note"])
+def test_viewer_needs_run_access_to_the_flow(path, granted, allowed, monkeypatch):
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: {"id": 5, "username": "v", "role": "viewer"})
+    monkeypatch.setattr(deps, "get_flow_permission", lambda uid, gid: {"role": granted} if granted else None)
+    monkeypatch.setattr(runs, "_resolve_workspace", lambda request, user: 1)
+    conn = mock.MagicMock()
+    conn.__enter__.return_value.cursor.return_value.fetchone.return_value = {
+        "graph_id": 7, "workspace_id": 1, "status": "succeeded", "task_id": "t", "initial_payload": "{}"}
+    monkeypatch.setattr("app.core.db.get_conn", lambda: conn)
+    key = ("PUT" if path == "note" else "POST", "/api/runs/{run_id}/" + path)
+    assert (call(key).status_code != 403) == allowed

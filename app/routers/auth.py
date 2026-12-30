@@ -102,20 +102,10 @@ def _user_in_workspace(user_id: int, workspace_id: int) -> bool:
 def auth_check(request: Request):
     """Called by Caddy forward_auth before proxying to Flower.
 
-    Returns 200 if authenticated, 401 if not.
+    Flower can stop tasks and workers, so viewers are refused.
     """
-    from app.auth import get_current_user, hash_token
-    if get_current_user(request):
-        return Response(status_code=200)
-    raw = (request.headers.get("x-api-token")
-           or request.headers.get("x-admin-token"))
-    if raw:
-        th = hash_token(raw)
-        tok = get_api_token_by_hash(th)
-        if tok:
-            touch_api_token(th)
-            return Response(status_code=200)
-    return Response(status_code=401)
+    _require_writer(request)
+    return Response(status_code=200)
 
 
 # ── Auth endpoints ────────────────────────────────────────────────────────────
