@@ -6,6 +6,7 @@ import os
 import unittest.mock as mock
 
 import pytest
+from fastapi import HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
@@ -193,3 +194,31 @@ def test_viewer_gets_no_webhook_tokens_from_rate_limits(monkeypatch):
     monkeypatch.setattr(runs, "get_ratelimit_policy", lambda: {"limit": 60, "window": 60})
     monkeypatch.setattr(runs._redis, "from_url", lambda *a, **kw: pytest.fail("counters were read"))
     assert TestClient(app).get("/api/settings/ratelimit").json() == {"limit": 60, "window": 60, "counters": []}
+
+
+FLOW_ROUTES = sorted(k for k in ROUTES if "{graph_id}" in k[1] and k[0] not in ("HEAD", "OPTIONS"))
+
+
+@pytest.mark.parametrize("key", FLOW_ROUTES, ids=" ".join)
+def test_flow_of_another_workspace_is_not_found(key, monkeypatch):
+    from app.routers import graphs
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: {"id": 2, "username": "a", "role": "admin"})
+    monkeypatch.setattr(graphs, "_resolve_workspace", lambda request, user: 1)
+    flow = {"id": 1, "name": "f", "slug": "s", "workspace_id": 2, "graph_json": "{}", "webhook_token": "t"}
+    monkeypatch.setattr(graphs, "get_graph", lambda graph_id: flow)
+    r = call(key)
+    assert (r.status_code, r.json()["detail"]) == (404, "Graph not found")
+    flow["workspace_id"] = 1
+    # Right workspace: next comes the caller's role on the flow
+    monkeypatch.setattr(graphs, "_check_flow_access", mock.Mock(side_effect=HTTPException(418)))
+    assert call(key).status_code == 418
+
+
+@pytest.mark.parametrize("path", ["/api/runs/by-task/{task_id}", "/api/runs/{task_id}/stream"])
+@pytest.mark.parametrize("run_workspace, status", [(1, 200), (2, 404), (None, 200)])
+def test_run_of_another_workspace_is_not_found(path, run_workspace, status, monkeypatch):
+    run = {"graph_id": 7, "workspace_id": run_workspace, "status": "succeeded", "traces": []}
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: {"id": 2, "username": "a", "role": "admin"})
+    monkeypatch.setattr(runs, "get_run_by_task", lambda task_id: run)
+    monkeypatch.setattr(runs, "_resolve_workspace", lambda request, user: 1)
+    assert call(("GET", path)).status_code == status

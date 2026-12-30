@@ -139,8 +139,9 @@ def test_live_feed_polls_the_database_when_redis_goes_away(monkeypatch):
     clock = itertools.count()
     monkeypatch.setattr(runs, "_time", mock.Mock(time=lambda: next(clock)))
     monkeypatch.setattr(runs, "_check_admin", lambda request: {"role": "owner"})
+    monkeypatch.setattr(runs, "_resolve_workspace", lambda request, user: 1)
     monkeypatch.setattr(runs, "get_run_by_task", mock.Mock(side_effect=[
-        {"status": "running", "graph_id": 1}, {"status": "succeeded", "traces": [{"node_id": "a"}], "result": {}}]))
+        {"status": "running", "graph_id": 1, "workspace_id": 1}, {"status": "succeeded", "traces": [{"node_id": "a"}], "result": {}}]))
     monkeypatch.setattr(runs, "StreamingResponse", lambda gen, **kw: list(gen))
     events = [json.loads(e.removeprefix("data: ")) for e in runs.api_stream_run("t", None)]
     assert [e["type"] for e in events] == ["node_done", "run_done"]

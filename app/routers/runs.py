@@ -49,6 +49,9 @@ def _get_visible_run(task_id: str, request: Request) -> dict:
     run = get_run_by_task(task_id)
     if not run:
         raise HTTPException(404, "Run not found")
+    workspace_id = _resolve_workspace(request, user)
+    if None not in (workspace_id, run["workspace_id"]) and run["workspace_id"] != workspace_id:
+        raise HTTPException(404, "Run not found")
     _check_flow_access(user, run["graph_id"], "viewer")
     return run
 
