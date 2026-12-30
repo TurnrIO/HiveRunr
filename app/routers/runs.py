@@ -170,8 +170,10 @@ def api_set_retention(body: RetentionBody, request: Request):
 # ── Rate-limit settings ───────────────────────────────────────────────────────
 @router.get("/api/settings/ratelimit")
 def api_get_ratelimit(request: Request):
-    _require_manage_scope(request)
+    user = _require_manage_scope(request)
     policy = get_ratelimit_policy()
+    if user.get("role") not in ("admin", "owner"):
+        return {**policy, "counters": []}   # the counters contain webhook tokens
     # Attach live per-token counters from Redis
     counters = []
     try:
