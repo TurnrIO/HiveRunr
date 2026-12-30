@@ -374,6 +374,7 @@ OWNER_EMAIL=
 | Credential test | `POST /api/credentials/{id}/test` (`app/core/credential_test.py`) runs the step a credential is for with a harmless instruction; `ok: null` means it cannot be tested on its own. A new credential type needs an entry in `TESTS`; `tests/test_credential_check.py` |
 | Safe imports | Imported flows are created switched off; `sync_graph_schedules()` gives a disabled Cron step no schedule (migration 0022 clears old ones); `tests/test_disabled_cron.py` |
 | Copies and webhooks | Copied flows start switched off; the settings of the Webhook Trigger step (`_webhook_config()` in `webhooks.py`) are read from `graph_json`, and a disabled step refuses calls; `tests/test_webhook_settings.py` |
+| V4 | Release v0.5.0 — covers PRs 35 to 41; upgrade notes are in the changelog |
 
 ---
 

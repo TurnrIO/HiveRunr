@@ -6,6 +6,15 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+---
+
+## [0.5.0] — 2026-12-30 — Every Step Does What It Says
+
+Steps use every field you fill in, a mistake in a flow is reported instead of passed over, and flows only start when you want them to. **This release fixes a security problem with webhooks; read the upgrade notes below before updating.**
+
+### Security
+- **The webhook settings HMAC Secret and Allowed Origins are applied.** They were not checked before. If you set a secret, make sure the caller signs its requests: unsigned calls are now refused with status 401
+
 ### Mistakes in a flow are reported
 - **Placeholders** — a run fails when a `{{placeholder}}` cannot be filled in, and says why. It used to send the placeholder as text. For a value that may be missing, write `{{step.field | other text}}`; to keep the braces, write `\{{text}}`
 - **`{{input.field}}`** is what the step receives, as the examples in the step editor already suggested. `{{upstream.field}}` does the same
@@ -52,11 +61,21 @@ All notable changes are documented here, newest first.
 - **Copied flows start switched off**, so a flow with a schedule does not run twice. Copies made on the Flows page now also get their own schedules and a first version
 - **A disabled Webhook Trigger step refuses calls** to the flow's webhook address
 
-### Security
-- **The webhook settings HMAC Secret and Allowed Origins are applied.** They were not checked before. If you set a secret, make sure the caller signs its requests: unsigned calls are now refused with status 401
-
 ### Installing
 - **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
+
+### Upgrade notes
+1. Back up the database first; see [Updating](README.md#updating) in the README.
+2. Run `docker compose up -d --build`. Migration 0022 runs by itself, and `.env` needs no changes. The first build takes longer, because there are new packages.
+
+What may behave differently afterwards:
+- **Webhooks with an HMAC Secret** refuse calls that are not signed, and *Allowed Origins* refuses other websites. Check that your callers sign their requests, or clear the field.
+- **Flows with a mistake in them fail**, and send their failure alert: a placeholder without a value, an invalid filter, a missing list, or settings with broken JSON. For a value that may be missing, write `{{step.field | other text}}`.
+- **Fields that were ignored are used now**, such as the branch and issue number of GitHub, and the private key of an SSH credential. Check what they contain.
+- **HTTP Request steps with a credential that does not exist** fail.
+- **Disabled Cron steps** no longer start their flow, and disabled Webhook Trigger steps refuse calls.
+- **Imported and copied flows** start switched off.
+- **Jira search** returns `has_more` instead of `total`.
 
 ---
 
