@@ -160,3 +160,35 @@ def test_viewer_lists_are_limited_to_their_flows(monkeypatch):
 def test_viewer_cannot_read_logs_or_approval_links(path, monkeypatch):
     monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
     assert call(("GET", path)).status_code == 403
+
+
+@pytest.mark.parametrize("caller, sent", [
+    ({"id": 1, "username": "o", "role": "owner"}, True),
+    ({"id": 5, "username": "v", "role": "viewer", "flow": "viewer"}, False),
+    ({"id": 5, "username": "v", "role": "viewer", "flow": "runner"}, True),
+    ({"id": 0, "username": "t", "role": "owner", "token_scope": "read"}, False),
+    ({"id": 0, "username": "t", "role": "owner", "token_scope": "run"}, True),
+])
+def test_webhook_token_is_only_sent_to_those_who_may_run(caller, sent, monkeypatch):
+    from app.routers import graphs
+    flow = {"id": 7, "name": "f", "slug": "s", "workspace_id": 1, "graph_json": "{}", "webhook_token": "sekret"}
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: caller)
+    monkeypatch.setattr(deps, "get_flow_permission", lambda uid, gid: {"role": caller["flow"]})
+    monkeypatch.setattr(deps, "get_permitted_graph_ids", lambda uid: [7])
+    monkeypatch.setattr(graphs, "_resolve_workspace", lambda request, user: 1)
+    monkeypatch.setattr(graphs, "list_graphs", lambda **kw: [flow])
+    monkeypatch.setattr(graphs, "count_graphs", lambda **kw: 1)
+    monkeypatch.setattr(graphs, "get_graph", lambda gid: flow)
+    monkeypatch.setattr(graphs, "get_graph_by_slug", lambda slug, workspace_id: flow)
+    for path in ("/api/graphs", "/api/graphs/7", "/api/graphs/by-slug/s"):
+        r = TestClient(app).get(path)
+        assert r.status_code == 200
+        assert ("sekret" in r.text) is sent, path
+
+
+def test_viewer_gets_no_webhook_tokens_from_rate_limits(monkeypatch):
+    from app.routers import runs
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
+    monkeypatch.setattr(runs, "get_ratelimit_policy", lambda: {"limit": 60, "window": 60})
+    monkeypatch.setattr(runs._redis, "from_url", lambda *a, **kw: pytest.fail("counters were read"))
+    assert TestClient(app).get("/api/settings/ratelimit").json() == {"limit": 60, "window": 60, "counters": []}

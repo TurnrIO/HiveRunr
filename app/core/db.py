@@ -39,11 +39,15 @@ DSN = os.environ.get("DATABASE_URL", "postgresql://hiverunr:hiverunr@db:5432/hiv
 #   DB_POOL_MAX  - hard cap on concurrent connections (default 10)
 _pool_lock: threading.Lock = threading.Lock()
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
+# psycopg2's pool raises at once when every connection is in use, so callers
+# queue here for a free one instead.
+_pool_slots: threading.BoundedSemaphore | None = None
+_POOL_WAIT_SECONDS = 15
 
 
 def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
     """Lazily create the pool on first DB call (double-checked locking)."""
-    global _pool
+    global _pool, _pool_slots
     if _pool is not None:
         return _pool
     with _pool_lock:
@@ -52,6 +56,7 @@ def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
         dsn     = os.environ.get("DATABASE_URL", DSN)
         min_c   = env_int("DB_POOL_MIN")
         max_c   = env_int("DB_POOL_MAX")
+        _pool_slots = threading.BoundedSemaphore(max_c)
         _pool   = psycopg2.pool.ThreadedConnectionPool(min_c, max_c, dsn)
         host    = dsn.split("@")[-1] if "@" in dsn else dsn
         log.info("DB connection pool initialised (min=%d max=%d host=%s)", min_c, max_c, host)
@@ -118,7 +123,19 @@ def get_conn():
     DB restart, TCP timeout), the bad connection is discarded from the pool
     so subsequent callers get a fresh one.
     """
-    pool = _get_pool()
+    pool, slots = _get_pool(), _pool_slots
+    if slots and not slots.acquire(timeout=_POOL_WAIT_SECONDS):
+        raise psycopg2.pool.PoolError(f"no database connection became free within {_POOL_WAIT_SECONDS} s; raise DB_POOL_MAX")
+    try:
+        with _pooled_connection(pool) as conn:
+            yield conn
+    finally:
+        if slots:
+            slots.release()
+
+
+@contextmanager
+def _pooled_connection(pool):
     conn = pool.getconn()
     conn.autocommit = True
     close_conn = False
