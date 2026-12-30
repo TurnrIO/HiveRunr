@@ -628,3 +628,19 @@ def test_cron_flow_explains_its_first_run(page, make_flow):
     graph_id = make_flow("e2e cron hint", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
     open_step(page, graph_id)
     expect(page.get_by_role("note")).to_contain_text("next scheduled time")
+
+
+def test_credential_test_button(page):
+    """The Test button says whether a credential works, or that it cannot tell."""
+    cases = {"e2e-key": ("api_key", '{"key": "k"}', "does not say which service"),
+             "e2e-db": ("postgres", '{"host": "127.0.0.1", "database": "d"}', "private network")}
+    made = [page.request.post("/api/credentials", data={"name": n, "type": t, "secret": s}).json() for n, (t, s, _) in cases.items()]
+    try:
+        page.goto("/credentials")
+        for name, (_, _, message) in cases.items():
+            row = page.get_by_role("row").filter(has=page.get_by_text(name, exact=True))
+            row.get_by_role("button", name="Test").click()
+            expect(row.get_by_role("status")).to_contain_text(message)
+    finally:
+        for cred in made:
+            page.request.delete(f"/api/credentials/{cred['id']}")

@@ -849,6 +849,15 @@ def get_credential_secret(name):
             return None
         return decrypt(row['secret'])
 
+def get_credential(cred_id: int, workspace_id: int) -> dict | None:
+    """One credential with its decrypted secret. Never return it from an endpoint."""
+    from app.crypto import decrypt
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT id, name, type, secret FROM credentials WHERE id=%s AND workspace_id=%s", (cred_id, workspace_id))
+        row = cur.fetchone()
+    return {**row, "secret": decrypt(row["secret"])} if row else None
+
 def load_all_credentials(workspace_id: int | None = None):
     """Return name→decrypted-secret mapping. Called once per graph run.
 

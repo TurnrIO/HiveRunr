@@ -22,6 +22,24 @@ logger = logging.getLogger(__name__)
 _DEFAULT_TIMEOUT = env_int('SMTP_TIMEOUT')
 
 
+def open_smtp(host: str, port: int, user: str, pwd: str, timeout: int = _DEFAULT_TIMEOUT) -> smtplib.SMTP:
+    """Connect and sign in. Use the result in a `with` block, which closes it."""
+    ctx = ssl.create_default_context()
+    if port == 465:
+        s = smtplib.SMTP_SSL(host, port, timeout=timeout, context=ctx)
+    else:
+        s = smtplib.SMTP(host, port, timeout=timeout)
+    try:
+        if port == 587:
+            s.starttls(context=ctx)
+        if user and pwd:
+            s.login(user, pwd)
+    except BaseException:
+        s.close()
+        raise
+    return s
+
+
 def send_message(
     host: str,
     port: int,
@@ -37,38 +55,5 @@ def send_message(
     Raises smtplib.SMTPException (or subclass) on failure — callers are
     responsible for catching and logging.
     """
-    ctx = ssl.create_default_context()
-
-    if port == 587:
-        # Explicit TLS / STARTTLS
-        try:
-            with smtplib.SMTP(host, port, timeout=timeout) as s:
-                s.ehlo()
-                s.starttls(context=ctx)
-                s.ehlo()
-                if user and pwd:
-                    s.login(user, pwd)
-                s.sendmail(from_addr, to_addr, msg_str)
-        except smtplib.SMTPException:
-            # re-raised so caller can catch and log
-            raise
-
-    elif port == 465:
-        # Implicit TLS / SMTP_SSL
-        try:
-            with smtplib.SMTP_SSL(host, port, timeout=timeout, context=ctx) as s:
-                if user and pwd:
-                    s.login(user, pwd)
-                s.sendmail(from_addr, to_addr, msg_str)
-        except smtplib.SMTPException:
-            raise
-
-    else:
-        # Port 25 or any custom port — plain SMTP (no TLS)
-        try:
-            with smtplib.SMTP(host, port, timeout=timeout) as s:
-                if user and pwd:
-                    s.login(user, pwd)
-                s.sendmail(from_addr, to_addr, msg_str)
-        except smtplib.SMTPException:
-            raise
+    with open_smtp(host, port, user, pwd, timeout) as s:
+        s.sendmail(from_addr, to_addr, msg_str)

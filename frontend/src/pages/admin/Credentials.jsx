@@ -76,6 +76,24 @@ const INSET_PANEL_STYLE = {
   marginBottom: 12,
 };
 
+// ok is null for a credential that cannot be tested on its own
+function TestResult({ result }) {
+  const color = result?.ok ? "var(--success)" : result?.ok === null ? "var(--text-muted)" : "var(--danger)";
+  return (
+    <span role="status">
+      {result && (
+        <span style={{
+          display: "inline-block", maxWidth: 420, fontSize: 11, padding: "2px 8px", borderRadius: 12, fontWeight: 600, color,
+          background: `color-mix(in srgb, ${color} 12%, transparent)`,
+          border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`,
+        }}>
+          {result.ok ? "✓ " : result.ok === null ? "" : "✗ "}{result.message}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function blankSubFields(type) {
   const schema = CRED_SCHEMAS[type] || CRED_SCHEMAS.generic;
   return Object.fromEntries(schema.fields.map(f => [f.k, ""]));
@@ -190,6 +208,7 @@ export function Credentials({ showToast }) {
     e.preventDefault();
     try {
       await api("PUT", `/api/credentials/${editingId}`, editForm);
+      setTestResults(r => ({ ...r, [editingId]: null }));
       setEditingId(null); setEditForm({});
       await load({ silent: true }); showToast("Credential updated");
     } catch (ex) { showToast(ex.message, "error"); }
@@ -358,21 +377,7 @@ export function Credentials({ showToast }) {
                           <button className="btn btn-ghost" disabled={testing[c.id]} onClick={() => testCredential(c.id)}>
                             {testing[c.id] ? "…" : "🔌 Test"}
                           </button>
-                          {testResults[c.id] && (
-                            <span style={{
-                              fontSize: 11, padding: "2px 8px", borderRadius: 12, fontWeight: 600,
-                              background: testResults[c.id].ok
-                                ? "color-mix(in srgb, var(--success) 12%, transparent)"
-                                : "color-mix(in srgb, var(--danger) 12%, transparent)",
-                              color: testResults[c.id].ok ? "var(--success)" : "var(--danger)",
-                              border: `1px solid ${testResults[c.id].ok
-                                ? "color-mix(in srgb, var(--success) 35%, transparent)"
-                                : "color-mix(in srgb, var(--danger) 35%, transparent)"}`,
-                            }}>
-                              {testResults[c.id].ok ? "✓" : "✗"} {testResults[c.id].message}
-                              {testResults[c.id].latency_ms != null && <span style={{ color: "var(--text-muted-2)", marginLeft: 4 }}>{testResults[c.id].latency_ms}ms</span>}
-                            </span>
-                          )}
+                          <TestResult result={testResults[c.id]} />
                           <button className="btn btn-ghost" onClick={() => startEdit(c)}>✏️ Edit</button>
                           <button className="btn btn-danger" aria-label="Delete credential" onClick={() => del(c.id)}>✕</button>
                         </div>

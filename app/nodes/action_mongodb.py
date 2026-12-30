@@ -76,9 +76,9 @@ def _filter_for_one(raw):
     return _parse_json(raw, "Filter")
 
 
-def run(config, inp, context, logger, creds=None, **kwargs):
-    logger.info("MongoDB: node invoked")
-    uri       = _render(config.get("uri") or "", context, creds).strip()
+def _connection_uri(config, context, creds):
+    """The address typed in the step, or else the one in the credential."""
+    uri = _render(config.get("uri") or "", context, creds).strip()
     cred_name = _render(config.get("credential") or "", context, creds).strip()
     if cred_name and not uri:
         raw = _resolve_cred_raw(cred_name, creds)
@@ -86,12 +86,17 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             raise StepError(f'There is no credential "{cred_name}" in this workspace')
         try:
             cred = json.loads(raw)
-            uri  = cred.get("uri") or cred.get("connection_string") or cred.get("url") or ""
+            uri = cred.get("uri") or cred.get("connection_string") or cred.get("url") or ""
         except (JSONDecodeError, AttributeError):
             uri = raw.strip()   # a generic secret: the URI itself
     if not uri:
         raise ValueError("MongoDB: connection uri is required (set via credential or uri field)")
+    return uri
 
+
+def run(config, inp, context, logger, creds=None, **kwargs):
+    logger.info("MongoDB: node invoked")
+    uri       = _connection_uri(config, context, creds)
     db_name   = _render(config.get("database", ""), context, creds)
     coll_name = _render(config.get("collection", ""), context, creds)
     op        = _render(config.get("operation") or "find", context, creds)

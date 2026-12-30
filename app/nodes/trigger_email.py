@@ -133,7 +133,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
     )
 
     try:
-        conn = imaplib.IMAP4_SSL(host, port) if use_ssl else imaplib.IMAP4(host, port)
+        conn = imaplib.IMAP4_SSL(host, port, timeout=30) if use_ssl else imaplib.IMAP4(host, port, timeout=30)
     except OSError as exc:
         logger.warning("[trigger.email] Connection failed — %s:%s — %s", host, port, exc)
         return {"__error": f"Email trigger: could not connect to {host}:{port} — {exc}", "emails": [], "count": 0}
