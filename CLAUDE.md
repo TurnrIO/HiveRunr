@@ -177,7 +177,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 | `action.http_request` | Generic HTTP call | `url`, `method`, `headers_json`, `body_json`, `credential`, `timeout`, `ignore_errors` |
 | `action.llm_call` | OpenAI-compatible LLM API | `model`, `prompt`, `system`, `api_key`, `api_base` |
 | `action.run_script` | Arbitrary Python (opt-in, `ENABLE_RUN_SCRIPT=true`) | `script` |
-| `action.call_graph` | Run another flow as subroutine | `graph_id`, `payload` |
+| `action.call_graph` | Run another flow of the same workspace; output: the last step's fields, plus every step under its ID | `graph_id`, `payload` |
 | `action.send_email` | SMTP email | `to`, `subject`, `body`, `credential` |
 | `action.slack` | Slack incoming webhook | `credential`/`webhook_url`, `message`, `channel` |
 | `action.discord` | Discord incoming webhook | `credential`/`webhook_url`, `message`, `username` |
@@ -368,6 +368,7 @@ OWNER_EMAIL=
 | Loops | Every step in a loop runs exactly once per item (`_LoopPlan`), with its own conditions, retries and inner loops; Aggregate gets every item; `tests/test_loops.py` |
 | V3 | Release v0.4.0 — the version is in `app/_version.py`, `pyproject.toml` and `frontend/package.json` (+ lock); `tests/test_version.py` checks that they and the changelog agree |
 | Flow mistakes | Placeholders that cannot be filled in, invalid filters, missing list fields and broken JSON settings fail the run; `{{input.x}}`, defaults (`\|`) and `\{{` in `_render()`; `tests/test_flow_mistakes.py` |
+| Sub-flows | Call Sub-flow, Extract to subflow (`extractSubflow()` in `canvasHelpers.js`) and HubSpot work; `run()` of every node gets `workspace_id`; `tests/test_canvas_fields.py` compares the fields in `nodeDefs.js` with what each node reads |
 
 ---
 

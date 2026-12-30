@@ -7,7 +7,7 @@ from urllib import parse as urllib_parse
 
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _json_setting
+from app.nodes._utils import _json_setting, _render, _resolve_cred_raw, StepError
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.hubspot"
@@ -89,18 +89,16 @@ def _req(method, path, token, body=None):
         try:
             r = httpx.request(method, url, headers=headers, content=data,
                               timeout=httpx.Timeout(15.0), follow_redirects=False)
-        except httpx.HTTPStatusError as e:
-            body_txt = e.response.text
-            try:    detail = json.loads(body_txt).get("message", body_txt)
-            except JSONDecodeError: detail = body_txt
-            logger.warning("HubSpot: HTTP error — %s %s", e.response.status_code, detail)
-            raise RuntimeError(f"HubSpot HTTP {e.response.status_code}: {detail}")
-        except httpx.HTTPError as e:
-            logger.warning("HubSpot: HTTP error — %s", e)
-            raise RuntimeError(f"HubSpot HTTP error: {e}")
-        except (OSError, httpx.ConnectError, httpx.Timeout, httpx.RemoteProtocolError) as e:
-            logger.warning("HubSpot: connection/socket error — %s", e)
-            raise RuntimeError(f"HubSpot connection error: {e}")
+        except (httpx.HTTPError, OSError) as e:
+            logger.warning("HubSpot: connection error — %s", e)
+            raise StepError(f"HubSpot could not be reached: {e}") from e
+
+        if r.status_code >= 400:
+            try:
+                detail = r.json().get("message") or r.text
+            except (JSONDecodeError, AttributeError):
+                detail = r.text
+            raise StepError(f"HubSpot answered {r.status_code}: {detail[:300]}")
 
         location = r.headers.get("location") or r.headers.get("Location")
         if not location:
@@ -127,26 +125,50 @@ def _flatten(obj):
     return out
 
 
+def _token(config, context, creds) -> str:
+    """The access token: the one typed in the step, or else the one in the chosen credential."""
+    token = _render(config.get("access_token") or "", context, creds).strip()
+    name  = _render(config.get("credential") or "", context, creds).strip()
+    if token:
+        return token
+    if not name:   # older flows relied on a credential with one of these names
+        name = next((n for n in ("access_token", "token") if n in (creds or {})), "")
+    if not name:
+        raise StepError("HubSpot needs a credential or an access token")
+    raw = _resolve_cred_raw(name, creds)
+    if raw is None:
+        raise StepError(f'There is no credential "{name}" in this workspace')
+    try:
+        fields = json.loads(raw)
+    except JSONDecodeError:
+        return raw.strip()   # a generic secret: the token itself
+    if not isinstance(fields, dict):
+        return raw.strip()
+    token = next((fields[k] for k in ("access_token", "token", "api_key", "key", "secret") if fields.get(k)), "")
+    if not token:
+        raise StepError(f'The credential "{name}" holds no access token')
+    return str(token).strip()
+
+
+def _setting(config, context, creds, name: str, *old_names) -> str:
+    """A setting that may not be empty."""
+    value = next((config[k] for k in (name, *old_names) if config.get(k)), "")
+    value = str(_render(value, context, creds)).strip()
+    if not value:
+        raise StepError(f"{name.replace('_', ' ').capitalize().replace(' id', ' ID')} is empty")
+    return value
+
+
 def run(config, inp, context, logger, creds=None, **kwargs):
+    token = _token(config, context, creds)
 
-    token     = ""
-    if creds:
-        raw = creds.get("access_token", "") or creds.get("token", "")
-        if raw:
-            try:   token = json.loads(raw).get("access_token", raw)
-            except JSONDecodeError: token = raw
-    if not token:
-        token = _render(config.get("access_token", ""), context, creds)
-    if not token:
-        raise ValueError("HubSpot: access_token is required (set via credential or access_token field)")
-
-    op          = _render(config.get("operation", "get_contact"), context, creds)
-    object_type = _render(config.get("object_type", "contacts"), context, creds)
+    op          = _render(config.get("operation") or "get_contact", context, creds)
+    object_type = _render(config.get("object_type") or "contacts", context, creds)
     logger.info("HubSpot: op=%s object_type=%s", op, object_type)
 
     # ── get contact / company / deal ──────────────────────────────────────
     if op in ("get_contact", "get_object"):
-        obj_id   = _render(config.get("object_id", ""), context, creds)
+        obj_id   = _setting(config, context, creds, "object_id")
         props    = _render(config.get("properties", ""), context, creds)
         qs       = f"?properties={props}" if props else ""
         result   = _req("GET", f"/crm/v3/objects/{object_type}/{obj_id}{qs}", token)
@@ -157,9 +179,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     # ── create contact / company / deal ───────────────────────────────────
     elif op in ("create_contact", "create_object"):
         logger.info("HubSpot: creating %s", object_type)
-        props_raw = _render(config.get("properties", "{}"), context, creds)
-        try:   props = json.loads(props_raw) if isinstance(props_raw, str) else props_raw
-        except JSONDecodeError: raise ValueError(f"HubSpot create: properties must be valid JSON, got: {props_raw!r}")
+        props = _json_setting(_render(config.get("properties"), context, creds), "Properties", {})
         result = _req("POST", f"/crm/v3/objects/{object_type}", token, {"properties": props})
         flat   = _flatten(result)
         logger.info("HubSpot: %s created id=%s", op, flat.get("id"))
@@ -167,11 +187,9 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── update contact / company / deal ───────────────────────────────────
     elif op in ("update_contact", "update_object"):
-        obj_id    = _render(config.get("object_id", ""), context, creds)
+        obj_id    = _setting(config, context, creds, "object_id")
         logger.info("HubSpot: updating %s id=%s", object_type, obj_id)
-        props_raw = _render(config.get("properties", "{}"), context, creds)
-        try:   props = json.loads(props_raw) if isinstance(props_raw, str) else props_raw
-        except JSONDecodeError: raise ValueError(f"HubSpot update: properties must be valid JSON, got: {props_raw!r}")
+        props = _json_setting(_render(config.get("properties"), context, creds), "Properties", {})
         result = _req("PATCH", f"/crm/v3/objects/{object_type}/{obj_id}", token, {"properties": props})
         flat   = _flatten(result)
         logger.info("HubSpot: %s updated id=%s", op, flat.get("id"))
@@ -206,7 +224,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── get deal ──────────────────────────────────────────────────────────
     elif op == "get_deal":
-        deal_id = _render(config.get("deal_id", ""), context, creds)
+        deal_id = _setting(config, context, creds, "deal_id")
         result  = _req("GET", f"/crm/v3/objects/deals/{deal_id}?properties=dealname,amount,dealstage,closedate,pipeline", token)
         flat    = _flatten(result)
         logger.info("HubSpot: get_deal retrieved id=%s", flat.get("id"))
@@ -215,9 +233,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     # ── create deal ───────────────────────────────────────────────────────
     elif op == "create_deal":
         logger.info("HubSpot: creating deal")
-        props_raw = _render(config.get("properties", "{}"), context, creds)
-        try:   props = json.loads(props_raw) if isinstance(props_raw, str) else props_raw
-        except JSONDecodeError: raise ValueError(f"HubSpot create_deal: properties must be valid JSON, got: {props_raw!r}")
+        props = _json_setting(_render(config.get("properties"), context, creds), "Properties", {})
         result = _req("POST", "/crm/v3/objects/deals", token, {"properties": props})
         flat   = _flatten(result)
         logger.info("HubSpot: create_deal created id=%s", flat.get("id"))
@@ -225,13 +241,11 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── associate ─────────────────────────────────────────────────────────
     elif op == "associate":
-        from_type = _render(config.get("from_object_type", ""), context, creds)
-        from_id   = _render(config.get("from_object_id", ""), context, creds)
-        to_type   = _render(config.get("to_object_type", ""), context, creds)
-        to_id     = _render(config.get("to_object_id", ""), context, creds)
-        assoc_type= _render(config.get("association_type", ""), context, creds)
-        body      = [{"associationCategory": assoc_type}]
-        _req("PUT", f"/crm/v4/objects/{from_type}/{from_id}/associations/{to_type}/{to_id}", token, body)
+        from_type = _setting(config, context, creds, "from_type", "from_object_type")
+        from_id   = _setting(config, context, creds, "from_id", "from_object_id")
+        to_type   = _setting(config, context, creds, "to_type", "to_object_type")
+        to_id     = _setting(config, context, creds, "to_id", "to_object_id")
+        _req("PUT", f"/crm/v4/objects/{from_type}/{from_id}/associations/default/{to_type}/{to_id}", token)
         logger.info("HubSpot: associate %s/%s -> %s/%s", from_type, from_id, to_type, to_id)
         return {"ok": True}
 

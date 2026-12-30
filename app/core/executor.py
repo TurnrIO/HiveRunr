@@ -35,6 +35,8 @@ class LoggingLoggerAdapter:
     is loudly visible rather than silently ignored.
     """
     def __init__(self, target):
+        if isinstance(target, LoggingLoggerAdapter):   # a sub-flow gets the logger of the flow that calls it
+            target = target._target
         self._target = target
         self._is_logger = isinstance(target, logging.Logger)
 
@@ -268,7 +270,7 @@ def _run_node(node_type, config, inp, context, logger, edges, nodes_map, creds=N
 def run_one_node(node: dict, inp: Any, context: dict,
                  creds: dict = None, logger=None,
                  edges: list = None, nodes_map: dict = None,
-                 _depth: int = 0) -> dict:
+                 _depth: int = 0, workspace_id: int = None) -> dict:
     """Execute a single node directly and return a trace-compatible result dict.
 
     Used by the single-node test endpoint (/api/graphs/{id}/nodes/{nid}/test).
@@ -297,7 +299,7 @@ def run_one_node(node: dict, inp: Any, context: dict,
         output = _run_node(
             ntype, config, inp, context, logger,
             edges, nodes_map, creds,
-            _depth=_depth, _nid=nid,
+            _depth=_depth, workspace_id=workspace_id, _nid=nid,
         )
         if _returned_error(output):
             raise StepError(_returned_error(output))
@@ -315,7 +317,7 @@ def run_one_node(node: dict, inp: Any, context: dict,
 
 
 # ── per-node execution (used by both sequential and parallel paths) ────────
-def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
+def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, workspace_id):
     """Run one node and return (output, trace, skip_delta, loop_result).
 
     Never raises — errors are encoded in the trace and returned.
@@ -384,7 +386,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
                 result = _run_node(
                     ntype, config, inp, context, logger,
                     edges, nodes_map, creds,
-                    _depth=_depth, _nid=nid,
+                    _depth=_depth, workspace_id=workspace_id, _nid=nid,
                 )
                 error = _returned_error(result)
                 if error:
@@ -487,7 +489,7 @@ def _add_item_trace(total: dict | None, trace: dict, number: int) -> dict:
 
 
 def _expand_loop(nid, loop_result, nodes_map, edges, context, results, creds, logger, succ, traces,
-                 skip_nodes, _depth, plan, node_callback=None):
+                 skip_nodes, _depth, workspace_id, plan, node_callback=None):
     """Run the steps in a loop once per item.
 
     Every item is tried. If a step failed for some of them, the run fails
@@ -513,7 +515,7 @@ def _expand_loop(nid, loop_result, nodes_map, edges, context, results, creds, lo
         item_results, item_traces = {}, []
         try:
             _run_sequential(body, nodes_map, edges, item_context, item_results, item_traces,
-                            creds, logger, succ, set(skip_nodes), _depth, plan, node_callback=on_event)
+                            creds, logger, succ, set(skip_nodes), _depth, workspace_id, plan, node_callback=on_event)
         except Exception as exc:
             failures.append((number, exc))
         for trace in item_traces:
@@ -658,11 +660,11 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
         if parallel and max_workers > 1:
             levels = _compute_levels([nodes_map[i] for i in plan.order[None]], plan.succ[None])
             _run_parallel(levels, nodes_map, edges, context, results, traces,
-                          creds, logger, succ, skip_nodes, _depth, max_workers, plan,
+                          creds, logger, succ, skip_nodes, _depth, workspace_id, max_workers, plan,
                           node_callback=node_callback, start_node_id=start_node_id)
         else:
             _run_sequential(plan.order[None], nodes_map, edges, context, results, traces,
-                            creds, logger, succ, skip_nodes, _depth, plan,
+                            creds, logger, succ, skip_nodes, _depth, workspace_id, plan,
                             node_callback=node_callback, start_node_id=start_node_id)
         log.info("Graph complete: %s nodes executed, %s traces", len(results), len(traces))
     except Exception as exc:
@@ -681,7 +683,7 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
 
 # ── sequential execution path ─────────────────────────────────────────────
 def _run_sequential(order, nodes_map, edges, context, results, traces,
-                    creds, logger, succ, skip_nodes, _depth, plan, node_callback=None,
+                    creds, logger, succ, skip_nodes, _depth, workspace_id, plan, node_callback=None,
                     start_node_id=None):
     for nid in order:
         node  = nodes_map.get(nid)
@@ -737,7 +739,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
                 log.warning("node_callback(node_start) failed for %s: %s", nid, exc)
 
         result, trace, skip_delta, abort_or_loop = _exec_node(
-            nid, nodes_map, edges, context, creds, logger, succ, _depth
+            nid, nodes_map, edges, context, creds, logger, succ, _depth, workspace_id
         )
 
         skip_nodes.update(skip_delta)
@@ -769,12 +771,12 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
         if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
                 and abort_or_loop.get('__loop__'):
             _expand_loop(nid, abort_or_loop, nodes_map, edges, context, results, creds, logger, succ,
-                         traces, skip_nodes, _depth, plan, node_callback)
+                         traces, skip_nodes, _depth, workspace_id, plan, node_callback)
 
 
 # ── parallel execution path ───────────────────────────────────────────────
 def _run_parallel(levels, nodes_map, edges, context, results, traces,
-                  creds, logger, succ, skip_nodes, _depth, max_workers, plan,
+                  creds, logger, succ, skip_nodes, _depth, workspace_id, max_workers, plan,
                   node_callback=None, start_node_id=None):
     """Level-based parallel execution.
 
@@ -846,11 +848,11 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
             # Fast path: avoid threading overhead for single-node levels
             nid = active[0]
             result, trace, skip_delta, abort_or_loop = _exec_node(
-                nid, nodes_map, edges, context, creds, logger, succ, _depth
+                nid, nodes_map, edges, context, creds, logger, succ, _depth, workspace_id
             )
             _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                                context, results, traces, skip_nodes,
-                               nodes_map, edges, creds, logger, succ, _depth, plan,
+                               nodes_map, edges, creds, logger, succ, _depth, workspace_id, plan,
                                node_callback=node_callback)
         else:
             # Parallel: run all active nodes in this level concurrently
@@ -861,7 +863,7 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
                     pool.submit(
                         _exec_node, nid, nodes_map, edges,
                         dict(context),  # snapshot — reads only, no races
-                        creds, logger, succ, _depth
+                        creds, logger, succ, _depth, workspace_id
                     ): nid
                     for nid in active
                 }
@@ -885,13 +887,13 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
                 result, trace, skip_delta, abort_or_loop = node_results[nid]
                 _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                                    context, results, traces, skip_nodes,
-                                   nodes_map, edges, creds, logger, succ, _depth, plan,
+                                   nodes_map, edges, creds, logger, succ, _depth, workspace_id, plan,
                                    node_callback=node_callback)
 
 
 def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                        context, results, traces, skip_nodes,
-                       nodes_map, edges, creds, logger, succ, _depth, plan, node_callback=None):
+                       nodes_map, edges, creds, logger, succ, _depth, workspace_id, plan, node_callback=None):
     """Apply a completed node's result to shared state. Called sequentially."""
     skip_nodes.update(skip_delta)
     if nodes_map[nid].get('type') == 'action.set_variable' and isinstance(result, dict) and '__error' not in result:
@@ -923,4 +925,4 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
     if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
             and abort_or_loop.get('__loop__'):
         _expand_loop(nid, abort_or_loop, nodes_map, edges, context, results, creds, logger, succ,
-                     traces, skip_nodes, _depth, plan, node_callback)
+                     traces, skip_nodes, _depth, workspace_id, plan, node_callback)

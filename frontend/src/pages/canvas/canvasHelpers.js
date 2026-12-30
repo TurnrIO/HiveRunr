@@ -51,6 +51,96 @@ export function computeAutoLayout(nodes, edges) {
   return nodes.map(n => ({ ...n, position: newPos[n.id] || n.position }));
 }
 
+/** The flow as the server stores it, without what only the canvas needs. */
+export function serialiseGraph(nodes, edges) {
+  return {
+    nodes: nodes.map(n => ({
+      id: n.id, type: n.data.type, position: n.position,
+      data: {
+        label:       n.data.label    || "",
+        config:      n.data.config   || {},
+        disabled:    !!n.data.disabled,
+        retry_max:   n.data.retry_max   || 0,
+        retry_delay: n.data.retry_delay || 5,
+        fail_mode:   n.data.fail_mode   || "abort",
+      },
+    })),
+    edges: edges.map(e => ({
+      id: e.id, source: e.source, target: e.target,
+      sourceHandle: e.sourceHandle || null,
+      targetHandle: e.targetHandle || null,
+      label: e.label,
+    })),
+  };
+}
+
+// ── Sub-flow extraction ──────────────────────────────────────────────────────
+/** Whether a text in the step's settings has a placeholder for the step with this ID. */
+const refersTo = id => new RegExp(`(\\{\\{\\s*)${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s*[.[|}])`, "g");
+
+function replaceRefs(node, id, newRef) {
+  const config = Object.fromEntries(Object.entries(node.data.config || {}).map(([k, v]) =>
+    [k, typeof v === "string" ? v.replace(refersTo(id), (_, open) => open + newRef) : v]));
+  return { ...node, data: { ...node.data, config } };
+}
+
+/**
+ * Split the selected steps off into a flow of their own, called by a step with callId.
+ * Returns { subNodes, subEdges, nodes, edges }, or { error } when the result would work differently.
+ */
+export function extractSubflow(allNodes, allEdges, callId) {
+  const selected = allNodes.filter(n => n.selected);
+  const steps    = selected.filter(n => n.data.type !== "note");
+  const inside   = new Set(selected.map(n => n.id));
+  const name     = id => { const n = allNodes.find(x => x.id === id); return `"${n?.data.label || id}"`; };
+  const inner    = allEdges.filter(e => inside.has(e.source) && inside.has(e.target));
+  const incoming = allEdges.filter(e => !inside.has(e.source) && inside.has(e.target));
+  const outgoing = allEdges.filter(e => inside.has(e.source) && !inside.has(e.target));
+  const rest     = allNodes.filter(n => !inside.has(n.id));
+
+  if (!steps.length) return { error: "Select at least one step" };
+  const before = [...new Set(incoming.map(e => e.source))];
+  if (before.length > 1)
+    return { error: `Only one step may come before the selection, but ${before.map(name).join(" and ")} do` };
+  if (new Set(incoming.map(e => e.sourceHandle || "")).size > 1)
+    return { error: `The selection follows more than one branch of ${name(before[0])}` };
+  const branching = outgoing.find(e => ["action.condition", "action.switch", "action.loop"].includes(allNodes.find(n => n.id === e.source)?.data.type));
+  if (branching)
+    return { error: `Also select the steps after ${name(branching.source)}, or leave that step out` };
+  const last = steps.filter(n => !inner.some(e => e.source === n.id));
+  if (outgoing.length && (last.length !== 1 || outgoing.some(e => e.source !== last[0].id)))
+    return { error: "The steps after the selection must all follow its last step" };
+  for (const n of steps)
+    for (const other of rest)
+      if (other.id !== before[0] && refersTo(other.id).test(JSON.stringify(n.data.config || {})))
+        return { error: `${name(n.id)} uses the output of ${name(other.id)}: select that step too` };
+
+  const minX = Math.min(...selected.map(n => n.position.x));
+  const minY = Math.min(...selected.map(n => n.position.y));
+  const left = before.length ? 300 : 60;
+  let subNodes = selected.map(n => ({ ...n, position: { x: n.position.x - minX + left, y: n.position.y - minY + 60 } }));
+  let subEdges = inner;
+  if (before.length) {
+    // The new flow starts with what the step before the selection gave it
+    const startId = "start";
+    const start = { id: startId, position: { x: 60, y: 60 },
+                    data: { type: "trigger.manual", label: "Start", config: {}, retry_max: 0, retry_delay: 5 } };
+    subNodes = [start, ...subNodes.map(n => replaceRefs(n, before[0], startId))];
+    subEdges = [...incoming.map(e => ({ id: e.id, source: startId, target: e.target })), ...inner];
+  }
+
+  let nodes = rest;
+  for (const n of steps) nodes = nodes.map(r => replaceRefs(r, n.id, `${callId}.${n.id}`));
+  return {
+    subNodes, subEdges, nodes,
+    edges: [
+      ...allEdges.filter(e => !inside.has(e.source) && !inside.has(e.target)),
+      ...incoming.slice(0, 1).map(e => ({ ...e, target: callId, targetHandle: null })),
+      ...outgoing.map(e => ({ ...e, source: callId, sourceHandle: null })),
+    ],
+  };
+}
+
 // ── Flow validation ────────────────────────────────────────────────────────────
 export const REQUIRED_FIELDS = {
   "trigger.cron":         ["cron"],

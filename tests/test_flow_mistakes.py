@@ -77,7 +77,7 @@ def test_list_field_that_does_not_exist(ntype):
 
 @pytest.mark.parametrize("ntype, config, name", [
     ("action.switch", {"value": "1", "cases": "[{]"}, "Cases"),
-    ("action.call_graph", {"target_graph_id": "x", "payload": "{a}"}, "Payload"),
+    ("action.call_graph", {"graph_id": "1", "payload": "{a}"}, "Payload"),
     ("action.http_request", {"url": "https://example.org", "headers_json": "{a}"}, "Headers"),
     ("action.http_request", {"url": "https://example.org", "form_json": "[1]"}, "Form data"),
 ])

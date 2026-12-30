@@ -546,6 +546,51 @@ def test_placeholder_with_a_mistake_is_explained(page, make_flow):
     assert test["output"]["logged"] == "Bob"
 
 
+def test_extract_to_subflow(page, make_flow):
+    """The split-off steps run as a flow of their own, and the result stays the same."""
+    name = f"e2e extract {uuid.uuid4().hex[:6]}"
+    graph_id = make_flow(name, ("action.transform", {"expression": "{'name': 'Ann'}"}),
+                         ("action.transform", {"expression": "{'text': 'Hi ' + input['name']}"}),
+                         ("action.transform", {"expression": "{'text': '{{n0.name}}: ' + input['text']}"}),
+                         ("action.log", {"message": "{{input.text}} / {{n1.text}}"}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    nodes = page.locator(".react-flow__node")
+    expect(nodes).to_have_count(4)
+
+    def extract(*steps):
+        first, last = (nodes.filter(has_text=step).bounding_box() for step in steps)
+        page.mouse.move(first["x"] - 8, first["y"] - 30)
+        page.mouse.down()
+        page.mouse.move(last["x"] + last["width"] / 2, last["y"] + last["height"] + 30, steps=8)
+        page.mouse.up()
+        page.mouse.click(first["x"] + first["width"] / 2, first["y"] + first["height"] / 2, button="right")
+        page.get_by_text(re.compile("Extract .* to subflow")).click()
+        dialog = page.get_by_role("dialog", name="Extract to subflow")
+        dialog.get_by_placeholder("New Subflow").fill(f"{name} sub")
+        dialog.locator("button[type=submit]").click()
+
+    extract("step 2", "step 3")
+    expect(page.get_by_text('"step 2" uses the output of "step 0": select that step too')).to_be_visible()
+    page.get_by_role("dialog", name="Extract to subflow").get_by_role("button", name="✕").click()
+    expect(nodes).to_have_count(4)
+
+    extract("step 1", "step 2")
+    expect(nodes).to_have_count(3)
+    expect(page.locator(".react-flow__edge")).to_have_count(2)
+    page.get_by_role("button", name="💾 Save").click()
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.locator(".node-status-badge")).to_have_text([re.compile("✓")] * 3, timeout=30_000)
+    flows = page.request.get("/api/graphs?page_size=100").json()["graphs"]
+    sub = next(g for g in flows if g["name"] == f"{name} sub")
+    try:
+        assert [n["type"] for n in sub["graph_data"]["nodes"]] == ["trigger.manual", "action.transform", "action.transform"]
+        run = next(r for r in page.request.get("/api/runs").json()["runs"] if r["graph_id"] == graph_id)
+        logged = [t["output"]["logged"] for t in run["traces"] if t["type"] == "action.log"]
+        assert logged == ["Ann: Hi Ann / Hi Ann"]
+    finally:
+        page.request.delete(f"/api/graphs/{sub['id']}")
+
+
 def test_canvas_save_button_saves_changes(page, make_flow):
     graph_id = make_flow("e2e before", ("trigger.manual", {}))
     page.goto(f"/canvas#graph-{graph_id}")
