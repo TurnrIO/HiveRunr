@@ -5,23 +5,24 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { useTheme } from "../contexts/ThemeContext.jsx";
 import { useFocusTrap } from "../components/useFocusTrap.js";
 import { Toast } from "../components/Toast.jsx";
+import { Icon } from "../components/Icon.jsx";
 import { CommandPalette } from "../components/CommandPalette.jsx";
 
 // ── Navigation pages ─────────────────────────────────────────────────────
 export const PAGES = [
-  { id: "dashboard",   path: "/",            icon: "⬛", label: "Dashboard"    },
-  { id: "graphs",      path: "/graphs",      icon: "🎨", label: "Canvas Flows" },
-  { id: "templates",   path: "/templates",   icon: "📐", label: "Templates"    },
-  { id: "metrics",     path: "/metrics",     icon: "📊", label: "Metrics"      },
-  { id: "scripts",     path: "/scripts",     icon: "🐍", label: "Scripts"      },
-  { id: "credentials", path: "/credentials", icon: "🔑", label: "Credentials"  },
-  { id: "schedules",   path: "/schedules",   icon: "⏰", label: "Schedules"    },
-  { id: "logs",        path: "/logs",        icon: "📋", label: "Logs"         },
-  { id: "users",       path: "/users",       icon: "👥", label: "Users"        },
-  { id: "audit",       path: "/audit",       icon: "🔍", label: "Audit Log"    },
-  { id: "settings",    path: "/settings",    icon: "⚙",  label: "Settings"     },
-  { id: "workspaces",  path: "/workspaces",  icon: "🏢", label: "Workspaces"   },
-  { id: "system",      path: "/system",      icon: "🔧", label: "System"       },
+  { path: "/",            icon: "dashboard",   label: "Dashboard" },
+  { path: "/graphs",      icon: "flows",       label: "Flows",       group: "Build" },
+  { path: "/templates",   icon: "templates",   label: "Templates" },
+  { path: "/scripts",     icon: "scripts",     label: "Scripts" },
+  { path: "/credentials", icon: "credentials", label: "Credentials" },
+  { path: "/schedules",   icon: "schedules",   label: "Schedules" },
+  { path: "/logs",        icon: "runs",        label: "Runs",        group: "Monitor" },
+  { path: "/metrics",     icon: "metrics",     label: "Metrics" },
+  { path: "/audit",       icon: "audit",       label: "Audit Log" },
+  { path: "/users",       icon: "users",       label: "Users",       group: "Manage" },
+  { path: "/workspaces",  icon: "workspaces",  label: "Workspaces" },
+  { path: "/settings",    icon: "settings",    label: "Settings" },
+  { path: "/system",      icon: "system",      label: "System" },
 ];
 
 // ── Keyboard shortcuts modal ──────────────────────────────────────────────
@@ -35,13 +36,12 @@ function AdminShortcutsModal({ onClose }) {
   const ref = useRef(null);
   useFocusTrap(ref, onClose);
   return (
-    <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}
-      aria-hidden="true">
+    <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" style={{ maxWidth: 380, padding: "18px 20px" }} ref={ref}
         role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"
         onClick={e => e.stopPropagation()}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-          <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>⌨️ Keyboard Shortcuts</span>
+          <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>Keyboard shortcuts</span>
           <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "10px 18px", alignItems: "center" }}>
@@ -96,6 +96,7 @@ export function AdminLayout({ showToast }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const themeLabel = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
   const showUpdateBanner = versionInfo?.update_available && versionInfo.latest !== updateDismissed;
 
   return (
@@ -122,11 +123,6 @@ export function AdminLayout({ showToast }) {
       {/* ── Hamburger (mobile) ──────────────────────────────────────────── */}
       <button className="hamburger" aria-label="Open navigation menu" aria-expanded={sidebarOpen}
         onClick={() => setSidebarOpen(o => !o)}>☰</button>
-      <button className="theme-fab" onClick={toggleTheme}
-        aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-        title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-        {theme === "dark" ? "☀️ Light" : "🌙 Dark"}
-      </button>
 
       {/* ── Sidebar overlay ─────────────────────────────────────────────── */}
       <div className={`sidebar-overlay${sidebarOpen ? " sidebar-open" : ""}`}
@@ -135,7 +131,10 @@ export function AdminLayout({ showToast }) {
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
       <div className={`sidebar${sidebarOpen ? " sidebar-open" : ""}`}
         role="navigation" aria-label="Main navigation">
-        <div className="logo">⚡ HiveRunr</div>
+        <div className="logo"><Icon name="logo" size={18} />HiveRunr</div>
+        <button className="sidebar-search" onClick={() => setShowPalette(true)}>
+          <Icon name="search" size={14} />Search<kbd className="theme-kbd">Ctrl+K</kbd>
+        </button>
 
         {/* Workspace selector */}
         {workspaces.length > 1 && (
@@ -144,7 +143,7 @@ export function AdminLayout({ showToast }) {
               <div className="sidebar-section-label">Workspace</div>
               {(currentUser?.role === "owner" || currentUser?.role === "admin") && (
                 <button className="sidebar-ghost-btn" onClick={() => navigate("/workspaces")}
-                  title="Workspace settings">⚙</button>
+                  title="Workspace settings" aria-label="Workspace settings"><Icon name="settings" size={13} /></button>
               )}
             </div>
             <select value={activeWorkspace?.id || ""} onChange={async e => {
@@ -165,34 +164,38 @@ export function AdminLayout({ showToast }) {
         )}
 
         {workspaces.length === 1 && activeWorkspace && (
-          <div className="sidebar-section compact">
+          <div className="sidebar-section">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 2 }}>
               <div className="sidebar-section-label">Workspace</div>
               {(currentUser?.role === "owner" || currentUser?.role === "admin") && (
                 <button className="sidebar-ghost-btn" onClick={() => navigate("/workspaces")}
-                  title="Workspace settings">⚙</button>
+                  title="Workspace settings" aria-label="Workspace settings"><Icon name="settings" size={13} /></button>
               )}
             </div>
-            <div className="workspace-title">🏢 {activeWorkspace.name}</div>
+            <div className="workspace-title">{activeWorkspace.name}</div>
           </div>
         )}
 
         {/* Nav links — scrollable so footer stays pinned */}
         <div className="sidebar-nav">
           {PAGES.map(p => (
-            <NavLink key={p.id} to={p.path} end={p.path === "/"}
-              className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
-              onClick={() => setSidebarOpen(false)}
-              role="menuitem">
-              <span className="nav-icon" aria-hidden="true">{p.icon}</span>{p.label}
-            </NavLink>
+            <Fragment key={p.path}>
+              {p.group && <div className="nav-group">{p.group}</div>}
+              <NavLink to={p.path} end={p.path === "/"}
+                className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
+                onClick={() => setSidebarOpen(false)}>
+                <Icon name={p.icon} />{p.label}
+              </NavLink>
+            </Fragment>
           ))}
         </div>
 
-        {/* Footer — pinned at bottom */}
         <div className="sidebar-footer">
-          <div className="footer-label" style={{ display: "flex", alignItems: "center", padding: "0 8px", marginBottom: 8 }}>
-            Quick links
+          <div className="sidebar-links">
+            <a href="/docs" target="_blank" rel="noopener">API docs</a>
+            {currentUser?.role !== "viewer" && (
+              <a href="/flower/" target="_blank" rel="noopener" title="Flower: tasks and workers">Workers</a>
+            )}
             {versionInfo && (
               showUpdateBanner
                 ? <a href={versionInfo.release_url || "https://github.com/TurnrIO/HiveRunr/releases"}
@@ -201,41 +204,19 @@ export function AdminLayout({ showToast }) {
                 : <span className="version-chip" title={`HiveRunr v${versionInfo.current}`}>v{versionInfo.current}</span>
             )}
           </div>
-          <a className="ext-link" href="/canvas"><span className="el-icon">🎨</span>Node Canvas</a>
-          {currentUser?.role !== "viewer" && (
-            <a className="ext-link" href="/flower/" target="_blank" rel="noopener"><span className="el-icon">🌸</span>Flower / Celery</a>
-          )}
-          <a className="ext-link" href="/docs" target="_blank" rel="noopener"><span className="el-icon">📖</span>API Docs</a>
-          <a className="ext-link" href="/health" target="_blank" rel="noopener"><span className="el-icon">💚</span>Health check</a>
-          <button className="ext-link" onClick={() => setShowPalette(true)}
-            style={{ background: "none", border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}>
-            <span className="el-icon">🔍</span>Search
-            <kbd className="theme-kbd">Ctrl+K</kbd>
-          </button>
-          <button className="ext-link" onClick={() => setShowShortcuts(true)}
-            style={{ background: "none", border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}>
-            <span className="el-icon">⌨️</span>Keyboard shortcuts
-            <kbd className="theme-kbd">?</kbd>
-          </button>
-          <button className="ext-link" onClick={toggleTheme}
-            style={{ background: "none", border: "none", width: "100%", textAlign: "left", cursor: "pointer" }}>
-            <span className="el-icon">{theme === "dark" ? "🌙" : "☀️"}</span>
-            {theme === "dark" ? "Dark theme" : "Light theme"}
-            <span style={{ marginLeft: "auto", fontSize: 10, color: "var(--text-muted-2)" }}>toggle</span>
-          </button>
-
           {currentUser && (
-            <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 8px", marginBottom: 2 }}>
-                <div className="profile-avatar">{currentUser.username[0].toUpperCase()}</div>
-                <div style={{ overflow: "hidden", flex: 1 }}>
-                  <div className="profile-name">{currentUser.username}</div>
-                  <div className="profile-role">{currentUser.role}</div>
-                </div>
+            <div className="sidebar-user">
+              <div className="profile-avatar">{currentUser.username[0].toUpperCase()}</div>
+              <div style={{ overflow: "hidden", flex: 1 }}>
+                <div className="profile-name">{currentUser.username}</div>
+                <div className="profile-role">{currentUser.role}</div>
               </div>
-              <button onClick={logout} className="signout-btn">
-                <span style={{ fontSize: 14 }}>⎋</span> Sign out
+              <button className="icon-btn" onClick={() => setShowShortcuts(true)}
+                title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><Icon name="keyboard" /></button>
+              <button className="icon-btn" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel}>
+                <Icon name={theme === "dark" ? "sun" : "moon"} />
               </button>
+              <button className="icon-btn" onClick={logout} title="Sign out" aria-label="Sign out"><Icon name="signout" /></button>
             </div>
           )}
         </div>

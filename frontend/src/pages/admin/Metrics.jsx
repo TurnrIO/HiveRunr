@@ -1,29 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "../../api/client.js";
+import { DailyChart } from "../../components/DailyChart.jsx";
+import { PageHeader } from "../../components/PageHeader.jsx";
+import { RunStatus } from "../../components/RunStatus.jsx";
 import { ScriptTag } from "../../components/ScriptTag.jsx";
+import { fmtDur, relativeTime } from "../../components/time.js";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
-
-/* ── Helpers ─────────────────────────────────────────────────────────────── */
-function fmtDur(ms) {
-  if (ms == null || ms === 0) return "—";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
-}
-
-function relativeTime(ts) {
-  if (!ts) return "—";
-  const d = Math.floor((Date.now() - new Date(ts)) / 1000);
-  if (d < 60)    return `${d}s ago`;
-  if (d < 3600)  return `${Math.floor(d / 60)}m ago`;
-  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
-  return `${Math.floor(d / 86400)}d ago`;
-}
-
-function shortDate(dayStr) {
-  const d = new Date(dayStr + "T00:00:00");
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
 
 const RANGE_OPTIONS = [
   { label: "7d",  days: 7  },
@@ -38,86 +20,11 @@ function SortIcon({ col, sortBy, dir }) {
   return <span style={{ color: "var(--accent-2)", marginLeft: 3 }}>{dir === "asc" ? "↑" : "↓"}</span>;
 }
 
-/* ── Dual-layer bar chart (volume + duration overlay) ────────────────────── */
-function DailyChart({ daily }) {
-  const maxVol = Math.max(...daily.map(d => d.total), 1);
-  const maxDur = Math.max(...daily.map(d => d.avg_ms || 0), 1);
-  const BAR_H  = 80;
-
-  return (
-    <div style={{ overflowX: "auto" }}>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 3, minWidth: daily.length * 28,
-                    height: BAR_H + 32, paddingBottom: 24, position: "relative" }}>
-        {/* Duration line (SVG overlay).
-            Uses a fixed viewBox matching the bar layout so it scales correctly
-            with the flex container — avoids the pixel/percentage mismatch. */}
-        {maxDur > 0 && (() => {
-          const W = daily.length * 28;
-          return (
-            <svg
-              viewBox={`0 0 ${W} ${BAR_H}`}
-              preserveAspectRatio="none"
-              style={{ position: "absolute", top: 0, left: 0, width: "100%", height: BAR_H,
-                       pointerEvents: "none", overflow: "visible" }}
-            >
-              <polyline
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="1.5"
-                strokeDasharray="3 2"
-                vectorEffect="non-scaling-stroke"
-                points={daily.map((d, i) => {
-                  const x = i * 28 + 14;
-                  const y = BAR_H - ((d.avg_ms || 0) / maxDur) * (BAR_H - 8);
-                  return `${x},${y}`;
-                }).join(" ")}
-              />
-              {daily.map((d, i) => d.avg_ms > 0 && (
-                <circle
-                  key={i}
-                  cx={i * 28 + 14}
-                  cy={BAR_H - (d.avg_ms / maxDur) * (BAR_H - 8)}
-                  r="2.5"
-                  fill="#38bdf8"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-            </svg>
-          );
-        })()}
-
-        {/* Volume bars */}
-        {daily.map((d, i) => {
-          const sucH  = maxVol > 0 ? (d.succeeded / maxVol) * BAR_H : 0;
-          const failH = maxVol > 0 ? (d.failed    / maxVol) * BAR_H : 0;
-          return (
-            <div key={i} title={`${shortDate(d.day)}: ${d.succeeded}✓ ${d.failed}✗  avg ${fmtDur(d.avg_ms)}`}
-              style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center",
-                       justifyContent: "flex-end", minWidth: 20, position: "relative" }}>
-              {d.succeeded > 0 && (
-                <div style={{ width: "80%", height: sucH, background: "#4ade8055",
-                              border: "1px solid #4ade8088", borderRadius: "2px 2px 0 0" }} />
-              )}
-              {d.failed > 0 && (
-                <div style={{ width: "80%", height: failH, background: "#f8717155",
-                              border: "1px solid #f8717188" }} />
-              )}
-              <div style={{ fontSize: 9, color: "var(--text-muted-2)", marginTop: 4, whiteSpace: "nowrap" }}>
-                {shortDate(d.day)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {/* Legend */}
-      <div style={{ display: "flex", gap: 16, fontSize: 10, color: "var(--text-muted-2)", marginTop: 4, flexWrap: "wrap" }}>
-        <span><span style={{ color: "#4ade80" }}>■</span> Succeeded</span>
-        <span><span style={{ color: "#f87171" }}>■</span> Failed</span>
-        <span><span style={{ color: "#38bdf8" }}>— —</span> Avg duration</span>
-      </div>
-    </div>
-  );
-}
+const RUN_SERIES = [
+  { key: "succeeded", label: "Succeeded", color: "var(--chart-ok)" },
+  { key: "failed",    label: "Failed",    color: "var(--chart-bad)" },
+];
+const DURATION_SERIES = [{ key: "avg_ms", label: "Average", color: "var(--chart-ok)" }];
 
 /* ── Per-flow performance table ─────────────────────────────────────────── */
 function FlowTable({ flows, onOpen }) {
@@ -142,9 +49,9 @@ function FlowTable({ flows, onOpen }) {
   );
 
   function errColor(rate) {
-    if (rate === 0) return "#4ade80";
-    if (rate < 10)  return "#fbbf24";
-    return "#f87171";
+    if (rate === 0) return "var(--success)";
+    if (rate < 10)  return "var(--warn)";
+    return "var(--danger)";
   }
 
   return (
@@ -233,6 +140,10 @@ export function Metrics({ showToast }) {
     window.open("/canvas", "_blank");
   }
 
+  const sum = key => daily.reduce((n, d) => n + (d[key] || 0), 0);
+  const total = sum("total");
+  const finished = sum("succeeded") + sum("failed");
+
   const tabStyle = (t) => ({
     padding: "6px 14px", borderRadius: 6, border: "none", cursor: "pointer",
     fontSize: 13, fontWeight: 500,
@@ -243,15 +154,11 @@ export function Metrics({ showToast }) {
 
   return (
     <div>
-      {/* ── Header ── */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
-                    flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
-        <h1 className="page-title" style={{ margin: 0 }}>Metrics</h1>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <PageHeader title="Metrics" desc="How often flows run, how long they take and which ones fail.">
           {/* Tab switcher */}
           <div className="theme-pill-group">
             <button style={tabStyle("overview")} onClick={() => setTab("overview")}>Overview</button>
-            <button style={tabStyle("flows")}    onClick={() => setTab("flows")}>Per-flow</button>
+            <button style={tabStyle("flows")}    onClick={() => setTab("flows")}>Per flow</button>
           </div>
           {/* Range selector */}
           <div className="theme-pill-group">
@@ -270,8 +177,7 @@ export function Metrics({ showToast }) {
           </div>
           <button className="btn btn-ghost btn-sm" onClick={() => load()} disabled={loading}
             title="Refresh">↺</button>
-        </div>
-      </div>
+      </PageHeader>
 
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && loadError && <div className="empty-state">{loadError}</div>}
@@ -279,38 +185,35 @@ export function Metrics({ showToast }) {
       {!loading && !loadError && summary && tab === "overview" && (
         <>
           {/* ── Stat cards ── */}
-          <div className="stat-cards">
-            <div className="stat-card">
-              <div className="stat-value" style={{ color: "#a78bfa" }}>{summary.total || 0}</div>
-              <div className="stat-label">Total Runs ({days}d)</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value" style={{ color: "#4ade80" }}>{summary.succeeded || 0}</div>
-              <div className="stat-label">Succeeded</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value" style={{ color: "#f87171" }}>{summary.failed || 0}</div>
-              <div className="stat-label">Failed</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value" style={{ color: "#4ade80" }}>{summary.success_rate ?? 0}%</div>
-              <div className="stat-label">Success Rate</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-value" style={{ color: "#38bdf8" }}>{fmtDur(summary.avg_ms)}</div>
-              <div className="stat-label">Avg Duration</div>
-            </div>
+          <div className="stat-grid">
+            {[
+              { label: "Runs", value: total.toLocaleString() },
+              { label: "Succeeded", value: sum("succeeded").toLocaleString(), color: "var(--success)" },
+              { label: "Failed", value: sum("failed").toLocaleString(), color: "var(--danger)" },
+              { label: "Success rate", value: finished ? `${Math.round(sum("succeeded") / finished * 1000) / 10}%` : "—" },
+              { label: "Average duration", value: fmtDur(total ? daily.reduce((n, d) => n + d.avg_ms * d.total, 0) / total : 0) },
+            ].map(s => (
+              <div key={s.label} className="stat-card">
+                <div className="stat-lbl">{s.color && <span className="dot" style={{ color: s.color }} />}{s.label}</div>
+                <div className="stat-val">{s.value}</div>
+              </div>
+            ))}
           </div>
 
-          {/* ── Daily chart ── */}
-          <div className="card">
-            <div className="card-title">
-              Daily Volume + Avg Duration
-              <span style={{ fontSize: 10, color: "var(--text-muted-2)", marginLeft: 8, fontWeight: 400 }}>
-                last {days} days
-              </span>
+          <div className="chart-pair">
+            <div className="card">
+              <div className="card-head">
+                <div className="card-title">Runs per day</div>
+                <div className="chart-legend">
+                  {RUN_SERIES.map(s => <span key={s.key}><i className="chart-key" style={{ background: s.color }} />{s.label}</span>)}
+                </div>
+              </div>
+              <DailyChart label="Runs per day" daily={daily} series={RUN_SERIES} />
             </div>
-            <DailyChart daily={daily} />
+            <div className="card">
+              <div className="card-head"><div className="card-title">Average duration per day</div></div>
+              <DailyChart label="Average duration per day" daily={daily} series={DURATION_SERIES} format={ms => ms ? fmtDur(ms) : "0"} />
+            </div>
           </div>
 
           {/* ── Flaky flows ── */}
@@ -322,7 +225,7 @@ export function Metrics({ showToast }) {
             if (!flaky.length) return null;
             return (
               <div className="card">
-                <div className="card-title">⚡ Flaky Flows
+                <div className="card-title">Flaky flows
                   <span style={{ fontSize: 10, color: "var(--text-muted-2)", fontWeight: 400, marginLeft: 8 }}>
                     intermittently failing · {days}d
                   </span>
@@ -339,7 +242,7 @@ export function Metrics({ showToast }) {
                         <td>
                           <span style={{
                             fontWeight: 600,
-                            color: f.error_rate >= 40 ? "#f87171" : "#fbbf24",
+                            color: f.error_rate >= 40 ? "var(--danger)" : "var(--warn)",
                           }}>{f.error_rate}%</span>
                         </td>
                         <td style={{ color: "var(--text-muted)" }}>{fmtDur(f.avg_ms)}</td>
@@ -355,7 +258,7 @@ export function Metrics({ showToast }) {
           {/* ── Top failing flows ── */}
           {(summary.top_failing || []).length > 0 && (
             <div className="card">
-              <div className="card-title">Top Failing Flows (30d)</div>
+              <div className="card-title">Most failures, last 30 days</div>
               <table>
                 <thead><tr><th>Flow</th><th>Failures</th></tr></thead>
                 <tbody>
@@ -373,7 +276,7 @@ export function Metrics({ showToast }) {
           {/* ── Recent runs ── */}
           {(summary.recent || []).length > 0 && (
             <div className="card">
-              <div className="card-title">Recent Runs</div>
+              <div className="card-title">Recent runs</div>
               <table>
                 <thead>
                   <tr><th>Flow</th><th>Status</th><th>Duration</th><th>Time</th></tr>
@@ -382,7 +285,7 @@ export function Metrics({ showToast }) {
                   {(summary.recent || []).map(r => (
                     <tr key={r.id}>
                       <td style={{ fontSize: 12 }}>{r.flow_name || "—"}</td>
-                      <td><span className={`badge badge-${r.status}`}>{r.status}</span></td>
+                      <td><RunStatus run={r} /></td>
                       <td style={{ fontSize: 12 }}>{fmtDur(r.duration_ms)}</td>
                       <td style={{ fontSize: 12, color: "var(--text-muted-2)" }}>{relativeTime(r.created_at)}</td>
                     </tr>
@@ -401,26 +304,13 @@ export function Metrics({ showToast }) {
           ) : (
             <div className="card">
               <div className="card-title">
-                Per-flow Performance
+                Per flow
                 <span style={{ fontSize: 10, color: "var(--text-muted-2)", marginLeft: 8, fontWeight: 400 }}>
                   {flows.length} flow{flows.length !== 1 ? "s" : ""} · last {days} days ·
                   click row to open in canvas
                 </span>
               </div>
               <FlowTable flows={flows} onOpen={openFlow} />
-            </div>
-          )}
-
-          {/* Duration chart per-flow timeframe */}
-          {daily.length > 0 && (
-            <div className="card">
-              <div className="card-title">
-                Daily Volume
-                <span style={{ fontSize: 10, color: "var(--text-muted-2)", marginLeft: 8, fontWeight: 400 }}>
-                  all flows combined · last {days} days
-                </span>
-              </div>
-              <DailyChart daily={daily} />
             </div>
           )}
         </>

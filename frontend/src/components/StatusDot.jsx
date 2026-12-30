@@ -6,10 +6,10 @@
  */
 export function StatusDot({ status }) {
   const colors = {
-    ok: "#4ade80",
-    warning: "#f59e0b",
-    error: "#f87171",
-    loading: "#64748b",
+    ok: "var(--success)",
+    warning: "var(--warn)",
+    error: "var(--danger)",
+    loading: "var(--text-muted-2)",
   };
   const labels = {
     ok: "OK",

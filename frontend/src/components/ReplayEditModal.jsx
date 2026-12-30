@@ -30,7 +30,6 @@ export function ReplayEditModal({ runId, payload: initPayload, onClose, onSubmit
     <div
       className="modal-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      aria-hidden="true"
     >
       <div
         className="modal"
@@ -48,7 +47,7 @@ export function ReplayEditModal({ runId, payload: initPayload, onClose, onSubmit
             marginBottom: 14,
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 14, color: "#e2e8f0" }}>
+          <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
             ✏ Replay Run #{runId} with Custom Payload
           </span>
           <button
@@ -60,7 +59,7 @@ export function ReplayEditModal({ runId, payload: initPayload, onClose, onSubmit
           </button>
         </div>
 
-        <p style={{ color: "#94a3b8", fontSize: 12, marginBottom: 12 }}>
+        <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 12 }}>
           Edit the trigger payload below. The run will be re-enqueued with this
           data instead of the original.
         </p>
@@ -72,11 +71,11 @@ export function ReplayEditModal({ runId, payload: initPayload, onClose, onSubmit
           style={{
             width: "100%",
             boxSizing: "border-box",
-            background: "#0f1117",
-            border: "1px solid #374151",
+            background: "var(--bg-soft)",
+            border: "1px solid var(--border-strong)",
             borderRadius: 6,
             padding: "8px 10px",
-            color: "#e2e8f0",
+            color: "var(--text)",
             fontFamily: "monospace",
             fontSize: 12,
             resize: "vertical",

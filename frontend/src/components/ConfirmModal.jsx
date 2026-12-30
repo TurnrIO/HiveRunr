@@ -20,7 +20,7 @@ export function ConfirmModal({
   useFocusTrap(ref, onCancel);
 
   return (
-    <div className="modal-overlay" onClick={onCancel} aria-hidden="true">
+    <div className="modal-overlay" onClick={onCancel}>
       <div
         className="modal"
         style={{ maxWidth: 420 }}

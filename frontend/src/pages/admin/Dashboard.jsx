@@ -1,16 +1,44 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { api, listGraphs } from "../../api/client.js";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
+import { RunStatus } from "../../components/RunStatus.jsx";
+import { ScriptTag } from "../../components/ScriptTag.jsx";
+import { TraceTable } from "../../components/TraceRow.jsx";
+import { fmtDur, relativeTime } from "../../components/time.js";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useWorkspace } from "../../contexts/WorkspaceContext.jsx";
+
+/** Input, outcome and steps of one run, shown when its row is opened. */
+function RunDetails({ run }) {
+  const block = (title, value) => (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)", marginBottom: 6 }}>{title}</div>
+      <pre className="log-content" style={{ maxHeight: 220 }}>
+        {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
+      </pre>
+    </div>
+  );
+  const payload = run.initial_payload;
+  return (
+    <>
+      {payload && Object.keys(payload).length > 0 && block("Input", payload)}
+      {run.result?.error ? block("Error", run.result.error) : run.result?.output && block("Output", run.result.output)}
+      {run.traces?.length > 0
+        ? <TraceTable traces={run.traces} />
+        : <div className="theme-subtle" style={{ fontSize: 12 }}>No steps were recorded for this run.</div>}
+    </>
+  );
+}
 
 export function Dashboard({ showToast }) {
   const { currentUser: user } = useAuth();
   const { activeWorkspace } = useWorkspace();
   const [metrics, setMetrics]       = useState(null);   // server-side accurate stats
-  const [runs, setRuns]             = useState([]);      // last 20 runs for the feed
+  const [runs, setRuns]             = useState([]);      // last 10 runs for the feed
   const [workflows, setWfs]         = useState([]);
   const [graphs, setGraphs]         = useState([]);
   const [expandedRunId, setExpanded] = useState(null);
@@ -19,7 +47,7 @@ export function Dashboard({ showToast }) {
   const fetchDashboard = useCallback(async () => {
     const [m, r, w, g] = await Promise.all([
       api("GET", "/api/metrics"),
-      api("GET", "/api/runs?page_size=20"),
+      api("GET", "/api/runs?page_size=10"),
       api("GET", "/api/workflows"),
       listGraphs(),
     ]);
@@ -61,17 +89,7 @@ export function Dashboard({ showToast }) {
     return () => { clearInterval(t1); clearInterval(t2); };
   }, [load, loadQueue]);
 
-  // Use server-side accurate counts from /api/metrics; fall back to run list while loading
   const activeCount = runs.filter(r => r.status === "running" || r.status === "queued").length;
-  const stats = metrics ? {
-    total:  metrics.total  ?? 0,
-    active: activeCount,               // live count from the feed (refreshes every 5s)
-    ok:     metrics.succeeded ?? 0,
-    failed: metrics.failed    ?? 0,
-    avg_ms: metrics.avg_ms,
-  } : {
-    total: 0, active: 0, ok: 0, failed: 0,
-  };
 
   async function toggleWf(name) {
     try { await api("POST", `/api/workflows/${name}/toggle`); await load({ silent: true }); showToast("Toggled"); }
@@ -79,10 +97,6 @@ export function Dashboard({ showToast }) {
   }
   async function runWf(name) {
     try { await api("POST", `/api/workflows/${name}/run`, { payload: {} }); await load({ silent: true }); showToast("Queued!"); }
-    catch (e) { showToast(e.message, "error"); }
-  }
-  async function deleteRun(id) {
-    try { await api("DELETE", `/api/runs/${id}`); await load({ silent: true }); }
     catch (e) { showToast(e.message, "error"); }
   }
   async function cancelRun(id) {
@@ -111,257 +125,149 @@ export function Dashboard({ showToast }) {
     } catch (e) { showToast(e.message, "error"); }
   }
 
-  async function clearAllRuns() {
-    try {
-      await api("DELETE", "/api/runs");
-      await load({ silent: true });
-      showToast("Run history cleared");
-    } catch (e) {
-      showToast(e.message, "error");
-    }
+  async function runFlow(g) {
+    try { await api("POST", `/api/graphs/${g.id}/run`, { payload: {} }); await load({ silent: true }); showToast(`Queued: ${g.name}`); }
+    catch (e) { showToast(e.message, "error"); }
   }
 
-  function fmtDur(r) {
-    if (r.status === "queued" || r.status === "running") return "—";
-    if (!r.updated_at || !r.created_at) return "—";
-    const d = new Date(r.updated_at) - new Date(r.created_at);
-    return d < 1000 ? `${d}ms` : `${(d / 1000).toFixed(1)}s`;
-  }
-
+  const runTime = r => ["queued", "running", "retrying"].includes(r.status) ? null : new Date(r.updated_at) - new Date(r.created_at);
   const ro = user?.role === "viewer";
+  // Pinned flows first, then the user's own, then the examples
+  const rank = g => g.pinned ? 0 : g.is_example ? 2 : 1;
+  const shownFlows = [...graphs].sort((a, b) => rank(a) - rank(b)).slice(0, 6);
+
+  const STATS = [
+    { label: "Runs, last 30 days", value: (metrics?.total ?? 0).toLocaleString() },
+    { label: "Active now",         value: activeCount, color: "var(--info)" },
+    { label: "Succeeded",          value: (metrics?.succeeded ?? 0).toLocaleString(), color: "var(--success)" },
+    { label: "Failed",             value: (metrics?.failed ?? 0).toLocaleString(), color: "var(--danger)" },
+    { label: "Average duration",   value: fmtDur(metrics?.avg_ms) },
+  ];
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 12px", marginBottom: 16 }}>
-        <h1 className="page-title" style={{ marginBottom: 0 }}>Dashboard</h1>
-        {activeWorkspace && (
-          <span title={`Workspace: ${activeWorkspace.name}`} style={{
-            fontSize: 11, color: "var(--accent-2)", background: "var(--accent-soft)",
-            border: "1px solid var(--accent-border)", borderRadius: 12,
-            padding: "3px 10px", display: "flex", alignItems: "center", gap: 5,
-          }}>
-            🏢 {activeWorkspace.name}
-          </span>
+      <PageHeader title="Dashboard" beside={activeWorkspace && (
+        <span className="theme-chip theme-chip-accent" title={`Workspace: ${activeWorkspace.name}`}>{activeWorkspace.name}</span>
+      )}>
+        {!ro && (
+          <>
+            <Link className="btn btn-ghost" to="/templates">From a template</Link>
+            <a className="btn btn-primary" href="/canvas">+ New flow</a>
+          </>
         )}
-      </div>
+      </PageHeader>
       {ro && <ViewerBanner />}
 
       <div className="stat-grid">
-        <div className="stat-card"><div className="stat-val">{stats.total}</div><div className="stat-lbl">Total Runs (30d)</div></div>
-        <div className="stat-card"><div className="stat-val" style={{ color: "#60a5fa" }}>{stats.active}</div><div className="stat-lbl">Active</div></div>
-        <div className="stat-card"><div className="stat-val" style={{ color: "#4ade80" }}>{stats.ok}</div><div className="stat-lbl">Succeeded</div></div>
-        <div className="stat-card"><div className="stat-val" style={{ color: "#f87171" }}>{stats.failed}</div><div className="stat-lbl">Failed</div></div>
-        {stats.avg_ms > 0 && (
-          <div className="stat-card">
-            <div className="stat-val" style={{ color: "#38bdf8" }}>
-              {stats.avg_ms < 1000 ? `${Math.round(stats.avg_ms)}ms` : `${(stats.avg_ms / 1000).toFixed(1)}s`}
-            </div>
-            <div className="stat-lbl">Avg Duration</div>
+        {STATS.map(s => (
+          <div key={s.label} className="stat-card">
+            <div className="stat-lbl">{s.color && <span className="dot" style={{ color: s.color }} />}{s.label}</div>
+            <div className="stat-val">{s.value}</div>
           </div>
-        )}
+        ))}
       </div>
 
-      {queue && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-            <div className="card-title" style={{ marginBottom: 0 }}>⚙ Worker Queue</div>
-            <span style={{ fontSize: 11, color: "#4b5563" }}>auto-refreshes every 10 s</span>
+      <div className="dash-cols">
+        <div className="card">
+          <div className="card-head">
+            <div className="card-title">Recent runs</div>
+            <Link className="link" to="/logs">All runs</Link>
           </div>
-          {!queue.ok ? (
-            <div style={{ fontSize: 12, color: "#94a3b8", fontStyle: "italic" }}>⚠ {queue.error || "Could not reach broker"}</div>
+          {loading ? (
+            <div className="empty-state">Loading…</div>
+          ) : loadError ? (
+            <div className="empty-state">{loadError}</div>
+          ) : runs.length === 0 ? (
+            <div className="empty-state">
+              <strong>Nothing has run yet</strong>
+              Start a flow from the list, or begin with a template.
+            </div>
           ) : (
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-              <div style={{ display: "flex", gap: 10 }}>
-                {[
-                  { label: "Active",    val: queue.active,       color: "#34d399" },
-                  { label: "Reserved",  val: queue.reserved,     color: "#60a5fa" },
-                  { label: "Scheduled", val: queue.scheduled,    color: "#a78bfa" },
-                  { label: "Workers",   val: queue.worker_count, color: "#fbbf24" },
-                ].map(({ label, val, color }) => (
-                  <div key={label} style={{ textAlign: "center", minWidth: 56 }}>
-                    <div style={{ fontSize: 20, fontWeight: 700, color }}>{val}</div>
-                    <div style={{ fontSize: 10, color: "#64748b" }}>{label}</div>
-                  </div>
+            <table className="recent-runs">
+              <thead><tr><th>Flow</th><th>Status</th><th>Started</th><th>Duration</th><th></th></tr></thead>
+              <tbody>
+                {runs.map(r => (
+                  <Fragment key={r.id}>
+                    <tr className="expandable-row" onClick={() => setExpanded(expandedRunId === r.id ? null : r.id)}>
+                      <td>{r.flow_name || "Deleted flow"}{!r.graph_id && <ScriptTag script={r.workflow} />}</td>
+                      <td><RunStatus run={r} /></td>
+                      <td className="theme-subtle" title={new Date(r.created_at).toLocaleString()}>{relativeTime(r.created_at)}</td>
+                      <td className="theme-subtle">{fmtDur(runTime(r))}</td>
+                      <td onClick={e => e.stopPropagation()}>
+                        <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+                          {!ro && r.graph_id && r.flow_name && (
+                            <>
+                              <button className="btn btn-ghost btn-sm" onClick={() => replayRun(r.id)} title="Run again with the same input">Replay</button>
+                              <button className="btn btn-ghost btn-sm" onClick={() => openReplayEdit(r.id)} title="Run again with changed input" aria-label="Replay with changed input">✏</button>
+                            </>
+                          )}
+                          {!ro && (r.status === "queued" || r.status === "running") && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => cancelRun(r.id)}>Cancel</button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {expandedRunId === r.id && (
+                      <tr><td colSpan={5} style={{ background: "var(--bg-soft)" }}><RunDetails run={r} /></td></tr>
+                    )}
+                  </Fragment>
                 ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div>
+          {!loading && !loadError && (
+            <div className="card">
+              <div className="card-head">
+                <div className="card-title">Flows</div>
+                <Link className="link" to="/graphs">All {graphs.length}</Link>
               </div>
-              {queue.workers.length > 0 && (
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  {queue.workers.map(w => (
-                    <div key={w.name} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 0", borderBottom: "1px solid #1e2235" }}>
-                      <span style={{ fontSize: 10, color: "#64748b", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={w.name}>{w.name}</span>
-                      <span style={{ fontSize: 10, color: "#34d399", minWidth: 28 }} title="active">{w.active}▶</span>
-                      <span style={{ fontSize: 10, color: "#60a5fa", minWidth: 30 }} title="reserved">{w.reserved}⏳</span>
+              {shownFlows.map(g => (
+                <div key={g.id} className="quick-row">
+                  <a className="quick-link" href={`/canvas#graph-${g.id}`} title={g.name}>{g.name}</a>
+                  {!g.enabled ? <span className="badge">off</span> : !ro && (
+                    <button className="btn btn-success btn-sm" aria-label={`Run ${g.name}`} onClick={() => runFlow(g)}>▶ Run</button>
+                  )}
+                </div>
+              ))}
+              {graphs.length === 0 && <div className="empty-state" style={{ padding: "12px 0" }}>No flows yet.</div>}
+            </div>
+          )}
+          {workflows.length > 0 && (
+            <div className="card">
+              <div className="card-title" style={{ marginBottom: 4 }}>Python workflows</div>
+              {workflows.map(w => (
+                <div key={w.name} className="quick-row">
+                  <span title={w.name}>{w.name}</span>
+                  {!ro && <button className="btn btn-ghost btn-sm" onClick={() => toggleWf(w.name)}>{w.enabled ? "Turn off" : "Turn on"}</button>}
+                  {!ro && w.enabled && <button className="btn btn-success btn-sm" aria-label={`Run ${w.name}`} onClick={() => runWf(w.name)}>▶ Run</button>}
+                </div>
+              ))}
+            </div>
+          )}
+          {queue && (
+            <div className="card">
+              <div className="card-title" style={{ marginBottom: 6 }}>Workers</div>
+              {!queue.ok ? (
+                <div style={{ fontSize: 12, color: "var(--warn)" }}>⚠ {queue.error || "Could not reach the queue"}</div>
+              ) : (
+                <>
+                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                    {queue.worker_count} online · {queue.active} running · {queue.reserved + queue.scheduled} waiting
+                  </div>
+                  {queue.workers.length > 1 && queue.workers.map(w => (
+                    <div key={w.name} className="quick-row" style={{ fontSize: 12 }}>
+                      <span title={w.name}>{w.name}</span>
+                      <span className="theme-subtle">{w.active} running, {w.reserved} waiting</span>
                     </div>
                   ))}
-                </div>
+                </>
               )}
             </div>
           )}
         </div>
-      )}
-
-      {(workflows.length > 0 || graphs.length > 0) && (
-        <div style={{ display: "grid", gridTemplateColumns: workflows.length > 0 && graphs.length > 0 ? "1fr 1fr" : "1fr", gap: 16, marginBottom: 24 }}>
-          {workflows.length > 0 && (
-            <div className="card" style={{ marginBottom: 0 }}>
-              <div className="card-title">Python Workflows</div>
-              {workflows.map(w => (
-                <div key={w.name} className="wf-pill">
-                  <div>
-                    <div className="wf-name">{w.name}</div>
-                    <div className={w.enabled ? "wf-enabled" : "wf-disabled"}>{w.enabled ? "● enabled" : "○ disabled"}</div>
-                  </div>
-                  {!ro && (
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button className="btn btn-ghost" onClick={() => toggleWf(w.name)}>Toggle</button>
-                      <button className="btn btn-success" disabled={!w.enabled} onClick={() => runWf(w.name)}>▶ Run</button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {graphs.length > 0 && (
-            <div className="card" style={{ marginBottom: 0 }}>
-              <div className="card-title">Canvas Flows</div>
-              {graphs.map(g => (
-                <div key={g.id} className="wf-pill">
-                  <div>
-                    <div className="wf-name">{g.name}</div>
-                    <div className={g.enabled ? "wf-enabled" : "wf-disabled"}>{g.enabled ? "● enabled" : "○ disabled"}</div>
-                  </div>
-                  {!ro && (
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <a className="btn btn-ghost" href={`/canvas#graph-${g.id}`}>✏️ Edit</a>
-                      <button className="btn btn-success" disabled={!g.enabled}
-                        onClick={async () => {
-                          try { await api("POST", `/api/graphs/${g.id}/run`, { payload: {} }); await load({ silent: true }); showToast("Queued!"); }
-                          catch (e) { showToast(e.message, "error"); }
-                        }}>▶ Run</button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="card">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-          <div className="card-title" style={{ marginBottom: 0 }}>Recent Runs</div>
-          {!ro && runs.length > 0 && (
-            <button className="btn btn-ghost" onClick={clearAllRuns}>Clear all</button>
-          )}
-        </div>
-
-        {loading ? (
-          <div className="empty-state">Loading…</div>
-        ) : loadError ? (
-          <div className="empty-state">{loadError}</div>
-        ) : runs.length === 0 ? (
-          <div className="empty-state">No runs yet. Trigger a workflow to get started.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr><th>#</th><th>Workflow</th><th>Status</th><th>Started</th><th>Duration</th><th></th></tr>
-            </thead>
-            <tbody>
-              {runs.map(r => (
-                <Fragment key={r.id}>
-                  <tr key={r.id} className="expandable-row"
-                    onClick={() => setExpanded(expandedRunId === r.id ? null : r.id)}
-                    style={{ cursor: "pointer" }}>
-                    <td style={{ color: "#4b5563" }}>{r.id}</td>
-                    <td>{r.flow_name || "—"}</td>
-                    <td><span className={`badge badge-${r.status}`}>{r.status}</span></td>
-                    <td style={{ color: "#64748b" }}>{r.created_at ? new Date(r.created_at).toLocaleString() : "—"}</td>
-                    <td style={{ color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{fmtDur(r)}</td>
-                    <td style={{ whiteSpace: "nowrap" }}>
-                      <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-                        {r.graph_id && (
-                          <>
-                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); replayRun(r.id); }} title="Replay with original payload">▶ Replay</button>
-                            <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); openReplayEdit(r.id); }} title="Replay with custom payload">✏ Replay…</button>
-                          </>
-                        )}
-                        {(r.status === "queued" || r.status === "running") && (
-                          <button className="btn btn-ghost btn-sm" style={{ color: "#fbbf24" }} onClick={e => { e.stopPropagation(); cancelRun(r.id); }}>Cancel</button>
-                        )}
-                        <button className="btn btn-ghost btn-sm" style={{ color: "#f87171" }} title="Delete run" aria-label="Delete run"
-                          onClick={e => { e.stopPropagation(); deleteRun(r.id); }}>✕</button>
-                      </div>
-                    </td>
-                  </tr>
-                  {expandedRunId === r.id && (
-                    <tr key={`${r.id}-expand`} style={{ background: "#0f1117" }}>
-                      <td colSpan="6" style={{ padding: "12px" }}>
-                        {r.initial_payload && Object.keys(r.initial_payload).length > 0 && (
-                          <div style={{ marginBottom: 12 }}>
-                            <div style={{ fontSize: 11, fontWeight: 600, color: "#94a3b8", marginBottom: 6 }}>Initial Payload</div>
-                            <div style={{ background: "#0a0c14", border: "1px solid #2a2d3e", borderRadius: 6, padding: 10, fontFamily: "monospace", fontSize: 11, color: "#94a3b8", maxHeight: 200, overflowY: "auto" }}>
-                              {JSON.stringify(r.initial_payload, null, 2)}
-                            </div>
-                          </div>
-                        )}
-                        {r.result && (r.result.output || r.result.error) && (
-                          <div style={{ marginBottom: 12 }}>
-                            <div style={{ fontSize: 11, fontWeight: 600, color: r.result.error ? "#f87171" : "#4ade80", marginBottom: 6 }}>
-                              {r.result.error ? "❌ Error" : "✅ Output"}
-                            </div>
-                            <div style={{
-                              background: "#0a0c14", border: `1px solid ${r.result.error ? "#7f1d1d" : "#14532d"}`,
-                              borderRadius: 6, padding: 10, fontFamily: "monospace", fontSize: 11,
-                              color: r.result.error ? "#fca5a5" : "#86efac",
-                              maxHeight: 300, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word",
-                            }}>
-                              {r.result.error || r.result.output}
-                            </div>
-                          </div>
-                        )}
-                        {r.traces && r.traces.length > 0 ? (
-                          <div>
-                            <div style={{ fontSize: 11, fontWeight: 600, color: "#94a3b8", marginBottom: 6 }}>Trace</div>
-                            <div className="trace-table">
-                              <table>
-                                <thead><tr><th>Node</th><th>Type</th><th>Status</th><th>Duration (ms)</th><th>Attempts</th><th>Output/Error</th></tr></thead>
-                                <tbody>
-                                  {r.traces.map((t, idx) => (
-                                    <tr key={idx}>
-                                      <td style={{ fontFamily: "monospace", fontSize: 11 }}>{t.node_id}</td>
-                                      <td style={{ fontSize: 11 }}>{t.type}</td>
-                                      <td>
-                                        <span className={`trace-status-dot ${t.status === undefined || t.status === "ok" ? "ok" : t.status === "error" ? "err" : "skipped"}`} />
-                                        {t.status === undefined || t.status === "ok" ? "ok" : t.status === "error" ? "error" : "skipped"}
-                                      </td>
-                                      <td>{t.duration_ms ?? "—"}</td>
-                                      <td>{t.attempts ?? 1}</td>
-                                      <td>
-                                        <div style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11 }}>
-                                          {t.error
-                                            ? <span style={{ color: "#f87171" }}>{String(t.error).slice(0, 50)}</span>
-                                            : t.output
-                                            ? <span style={{ color: "#94a3b8" }}>{typeof t.output === "string" ? t.output : JSON.stringify(t.output).slice(0, 50)}</span>
-                                            : "—"}
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        ) : (
-                          <div style={{ color: "#4b5563", fontSize: 12 }}>No trace data available</div>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        )}
       </div>
 
       {replayEdit && (

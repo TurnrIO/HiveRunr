@@ -86,7 +86,6 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
     <>
       <div
         className="modal-overlay"
-        aria-hidden="true"
         onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
       >
         <div
@@ -101,19 +100,19 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
 
             {/* ── Left: version list ── */}
             <div style={{
-              width: 230, flexShrink: 0, borderRight: "1px solid #1e2130",
+              width: 230, flexShrink: 0, borderRight: "1px solid var(--border)",
               overflowY: "auto", display: "flex", flexDirection: "column",
             }}>
-              <div style={{ padding: "16px 16px 10px", borderBottom: "1px solid #1e2130" }}>
+              <div style={{ padding: "16px 16px 10px", borderBottom: "1px solid var(--border)" }}>
                 <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>📜 Version History</h2>
               </div>
 
               {loading ? (
-                <div style={{ padding: 20, textAlign: "center", color: "#64748b", fontSize: 13 }}>
+                <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted-2)", fontSize: 13 }}>
                   Loading…
                 </div>
               ) : versions.length === 0 ? (
-                <div style={{ padding: 20, textAlign: "center", color: "#64748b", fontSize: 13 }}>
+                <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted-2)", fontSize: 13 }}>
                   No versions yet.
                 </div>
               ) : (
@@ -127,26 +126,26 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
                         onClick={() => selectVersion(v)}
                         style={{
                           padding: "10px 14px", cursor: "pointer",
-                          borderBottom: "1px solid #1e2130",
-                          background:   isSel ? "#1e1b4b" : "transparent",
-                          borderLeft:   isSel ? "3px solid #7c3aed" : "3px solid transparent",
+                          borderBottom: "1px solid var(--border)",
+                          background:   isSel ? "var(--accent-soft)" : "transparent",
+                          borderLeft:   isSel ? "3px solid var(--accent)" : "3px solid transparent",
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                          <span style={{ fontSize: 12, fontWeight: 600, color: isSel ? "#a78bfa" : "#e2e8f0" }}>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: isSel ? "var(--accent-2)" : "var(--text)" }}>
                             v{v.version}
                           </span>
                           {isCurrent && (
                             <span style={{
-                              fontSize: 10, background: "#14532d", color: "#4ade80",
+                              fontSize: 10, background: "var(--success-soft)", color: "var(--success)",
                               padding: "1px 5px", borderRadius: 3, fontWeight: 600,
                             }}>CURRENT</span>
                           )}
                         </div>
-                        <div style={{ fontSize: 11, color: "#64748b" }}>{fmtDate(v.saved_at)}</div>
+                        <div style={{ fontSize: 11, color: "var(--text-muted-2)" }}>{fmtDate(v.saved_at)}</div>
                         {v.note && (
                           <div style={{
-                            fontSize: 11, color: "#94a3b8", marginTop: 2,
+                            fontSize: 11, color: "var(--text-muted)", marginTop: 2,
                             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                           }}>{v.note}</div>
                         )}
@@ -162,60 +161,60 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
               {!selected ? (
                 <div style={{
                   flex: 1, display: "flex", alignItems: "center",
-                  justifyContent: "center", color: "#475569", fontSize: 13,
+                  justifyContent: "center", color: "var(--text-muted-3)", fontSize: 13,
                 }}>
                   ← Select a version to preview
                 </div>
               ) : (
                 <>
-                  <div style={{ padding: "16px 18px 10px", borderBottom: "1px solid #1e2130" }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: "#e2e8f0", marginBottom: 2 }}>
+                  <div style={{ padding: "16px 18px 10px", borderBottom: "1px solid var(--border)" }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)", marginBottom: 2 }}>
                       Version {selected.version}
                     </div>
-                    <div style={{ fontSize: 12, color: "#64748b" }}>{fmtDate(selected.saved_at)}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-muted-2)" }}>{fmtDate(selected.saved_at)}</div>
                     {selected.note && (
-                      <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 4 }}>{selected.note}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>{selected.note}</div>
                     )}
                   </div>
 
                   <div style={{ flex: 1, overflowY: "auto", padding: "12px 18px" }}>
                     {!preview ? (
-                      <div style={{ color: "#64748b", fontSize: 12 }}>Loading preview…</div>
+                      <div style={{ color: "var(--text-muted-2)", fontSize: 12 }}>Loading preview…</div>
                     ) : (
                       <>
                         <div style={{ display: "flex", gap: 16, marginBottom: 12 }}>
-                          <div style={{ background: "#0f1117", borderRadius: 6, padding: "8px 14px", fontSize: 12 }}>
-                            <span style={{ color: "#64748b" }}>Nodes </span>
-                            <span style={{ color: "#e2e8f0", fontWeight: 600 }}>{nonNoteNodes.length}</span>
+                          <div style={{ background: "var(--bg-soft)", borderRadius: 6, padding: "8px 14px", fontSize: 12 }}>
+                            <span style={{ color: "var(--text-muted-2)" }}>Nodes </span>
+                            <span style={{ color: "var(--text)", fontWeight: 600 }}>{nonNoteNodes.length}</span>
                           </div>
-                          <div style={{ background: "#0f1117", borderRadius: 6, padding: "8px 14px", fontSize: 12 }}>
-                            <span style={{ color: "#64748b" }}>Edges </span>
-                            <span style={{ color: "#e2e8f0", fontWeight: 600 }}>{preview.edges.length}</span>
+                          <div style={{ background: "var(--bg-soft)", borderRadius: 6, padding: "8px 14px", fontSize: 12 }}>
+                            <span style={{ color: "var(--text-muted-2)" }}>Edges </span>
+                            <span style={{ color: "var(--text)", fontWeight: 600 }}>{preview.edges.length}</span>
                           </div>
                         </div>
                         <div style={{
-                          fontSize: 11, color: "#64748b", marginBottom: 6,
+                          fontSize: 11, color: "var(--text-muted-2)", marginBottom: 6,
                           textTransform: "uppercase", letterSpacing: "0.5px",
                         }}>Nodes in this version</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                           {nonNoteNodes.map(n => (
                             <div key={n.id} style={{
                               display: "flex", alignItems: "center", gap: 8,
-                              padding: "5px 8px", background: "#0f1117", borderRadius: 5,
+                              padding: "5px 8px", background: "var(--bg-soft)", borderRadius: 5,
                             }}>
                               <span style={{
-                                fontSize: 11, color: "#7c3aed", fontFamily: "monospace",
+                                fontSize: 11, color: "var(--accent)", fontFamily: "monospace",
                                 minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                               }}>
                                 {n.data?.label || n.type}
                               </span>
-                              <span style={{ fontSize: 10, color: "#475569", marginLeft: "auto", whiteSpace: "nowrap" }}>
+                              <span style={{ fontSize: 10, color: "var(--text-muted-3)", marginLeft: "auto", whiteSpace: "nowrap" }}>
                                 {n.type}
                               </span>
                             </div>
                           ))}
                           {nonNoteNodes.length === 0 && (
-                            <div style={{ color: "#475569", fontSize: 12 }}>No nodes</div>
+                            <div style={{ color: "var(--text-muted-3)", fontSize: 12 }}>No nodes</div>
                           )}
                         </div>
                       </>
@@ -223,7 +222,7 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
                   </div>
 
                   <div style={{
-                    padding: "12px 18px", borderTop: "1px solid #1e2130",
+                    padding: "12px 18px", borderTop: "1px solid var(--border)",
                     display: "flex", gap: 8, justifyContent: "flex-end",
                   }}>
                     <button className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
@@ -242,7 +241,7 @@ export function HistoryModal({ isOpen, onClose, graphId, showToast, onRestored }
           </div>
 
           {!selected && (
-            <div style={{ padding: "10px 16px", borderTop: "1px solid #1e2130", textAlign: "right" }}>
+            <div style={{ padding: "10px 16px", borderTop: "1px solid var(--border)", textAlign: "right" }}>
               <button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button>
             </div>
           )}

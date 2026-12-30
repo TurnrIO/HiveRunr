@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
@@ -14,7 +15,6 @@ function TokenRevealModal({ token, onCopy, onClose }) {
     <div
       className="modal-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      aria-hidden="true"
     >
       <div
         ref={ref}
@@ -289,8 +289,8 @@ export function Settings({ showToast }) {
   const statusOf = s => loadingSt ? "loading" : (s.status || "error");
 
   return (
-    <div style={{ maxWidth: 820 }}>
-      <h1 className="page-title">Settings</h1>
+    <div>
+      <PageHeader title="Settings" desc="How this installation behaves: run history, limits, tokens and maintenance." />
       {ro && <ViewerBanner />}
 
       {/* ── System Health ── */}
@@ -368,7 +368,7 @@ export function Settings({ showToast }) {
                 {tokens.map(t => {
                   const expired = t.expires_at && new Date(t.expires_at) < new Date();
                   const expiryLabel = !t.expires_at ? "Never"
-                    : expired ? <span style={{ color: "#f87171" }}>Expired</span>
+                    : expired ? <span style={{ color: "var(--danger)" }}>Expired</span>
                     : new Date(t.expires_at).toLocaleDateString();
                   return (
                     <tr key={t.id} style={{ opacity: expired ? 0.5 : 1 }}>
@@ -415,17 +415,8 @@ export function Settings({ showToast }) {
         </div>
       </div>
 
-      {/* ── Quick Links ── */}
-      <div className="card">
-        <div className="card-title">Quick Links</div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="btn btn-primary btn-sm" onClick={() => window.open("/canvas")}>⚡ Open Canvas →</button>
-          {!ro && <a href="/flower/" target="_blank" className="btn btn-ghost btn-sm">🌸 Flower monitor ↗</a>}
-          <a href="/docs" target="_blank" className="btn btn-ghost btn-sm">📖 API docs ↗</a>
-        </div>
-      </div>
-
       <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+
       {/* ── Node Registry ── */}
       <div className="card">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>

@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
 
 const STATUS_ICON   = { ok: "✓", warning: "⚠", error: "✕" };
-const STATUS_COLOR  = { ok: "#4ade80", warning: "#fbbf24", error: "#f87171" };
+const STATUS_COLOR  = { ok: "var(--success)", warning: "var(--warn)", error: "var(--danger)" };
 const STATUS_BG     = { ok: "var(--success-soft)", warning: "var(--warn-soft)", error: "var(--danger-soft)" };
 const STATUS_BORDER = { ok: "var(--success-border)", warning: "var(--warn-border)", error: "var(--danger-border)" };
 
@@ -25,8 +26,8 @@ function Check({ id, title, check }) {
   const s = check.status || "ok";
   return (
     <div style={{
-      background: STATUS_BG[s] || "#1e223533",
-      border: `1px solid ${STATUS_BORDER[s] || "#2a2d3e"}`,
+      background: STATUS_BG[s] || "var(--bg-soft)",
+      border: `1px solid ${STATUS_BORDER[s] || "var(--border)"}`,
       borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 8,
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -36,7 +37,7 @@ function Check({ id, title, check }) {
           fontWeight: 700, flexShrink: 0,
           color: STATUS_COLOR[s] || "var(--text-muted)",
           background: "var(--bg-elev)",
-          border: `1px solid ${STATUS_BORDER[s] || "#2a2d3e"}`,
+          border: `1px solid ${STATUS_BORDER[s] || "var(--border)"}`,
         }}>{STATUS_ICON[s] || "?"}</span>
         <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text)" }}>{title}</span>
         <span className={`theme-chip ${s === "ok" ? "theme-chip-success" : s === "warning" ? "theme-chip-warn" : "theme-chip-danger"}`} style={{ marginLeft: "auto", fontWeight: 700, textTransform: "uppercase" }}>{s}</span>
@@ -130,11 +131,11 @@ export function System({ showToast }) {
     : CHECKS.some(c => data[c.id]?.status === "warning") ? "warning"
     : "ok";
 
-  const overallColor = { ok: "#4ade80", warning: "#fbbf24", error: "#f87171", unknown: "#64748b" }[overallStatus];
+  const overallColor = { ok: "var(--success)", warning: "var(--warn)", error: "var(--danger)", unknown: "var(--text-muted-2)" }[overallStatus];
 
   return (
     <div>
-      <h1 className="page-title">System Diagnostics</h1>
+      <PageHeader title="System" desc="Health of the services HiveRunr depends on. Refreshes every 30 seconds." />
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
         <div style={{
           fontSize: 13, fontWeight: 600, color: overallColor,
@@ -146,7 +147,7 @@ export function System({ showToast }) {
            : overallStatus === "error"   ? "✕ System issue detected"
            : "Checking…"}
         </div>
-        {lastFetch && <span style={{ fontSize: 11, color: "var(--text-muted-2)" }}>Last checked {lastFetch.toLocaleTimeString()} · auto-refreshes every 30 s</span>}
+        {lastFetch && <span style={{ fontSize: 11, color: "var(--text-muted-2)" }}>Last checked {lastFetch.toLocaleTimeString()}</span>}
         <button className="btn btn-ghost" style={{ marginLeft: "auto" }} onClick={() => load()} disabled={loading}>
           {loading ? "…" : "↻ Refresh"}
         </button>

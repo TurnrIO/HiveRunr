@@ -213,7 +213,8 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
-- **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
+- **Colours** — use the CSS variables in `admin.css` / `canvas.css`, never a fixed hex value: it will be wrong in one of the two themes. Start every admin page with `<PageHeader>`, and show a run's status with `<RunStatus>`.
+- **New admin page** — add it to `PAGES` in `AdminLayout.jsx`, to `STATIC_PAGES` in `CommandPalette.jsx` and to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
   `frontend/src/pages/canvas/nodeDefs.js`. If the node needs richer help or
@@ -355,6 +356,7 @@ OWNER_EMAIL=
 | Templates | Templates and example flows are one set of files (`app/templates/*.json`, format in `app/core/flow_templates.py`). A dialog asks for what a template needs; a flow with something missing starts switched off and the canvas lists what is left (`SetupBanner.jsx`). Examples are marked by `graph_workflows.is_example` (migration 0021). `tests/test_templates.py` runs every template |
 | Expressions | List comprehensions, f-strings and `json.dumps()`/`json.loads()` work in Transform, Condition, Filter and Switch; an invalid Transform expression fails the run. `{{step.a.b}}` and `{{step.items[0].name}}` are filled in |
 | Switched-off flows | A schedule no longer starts a flow that is switched off |
+| Interface | Grouped sidebar with line icons (`components/Icon.jsx`), one page header (`PageHeader.jsx`, also names the browser tab), recent runs first on the Dashboard, lists before forms, two readable charts on Metrics (`DailyChart.jsx`), theme colours instead of fixed dark ones, dialogs readable by screen readers |
 | Webhook tokens | A flow's webhook token is only sent to people and API tokens that may run the flow |
 
 ---

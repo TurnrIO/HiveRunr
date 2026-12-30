@@ -66,13 +66,13 @@ function AdminRoutes({ showToast }) {
     <Routes key={workspaceKey}>
       <Route element={<AdminLayout showToast={showToast} />}>
         <Route index             element={page("Dashboard",   <Dashboard   showToast={showToast} />)} />
-        <Route path="graphs"     element={page("Canvas Flows",<Flows       showToast={showToast} />)} />
+        <Route path="graphs"     element={page("Flows",       <Flows       showToast={showToast} />)} />
         <Route path="templates"  element={page("Templates",   <Templates   showToast={showToast} />)} />
         <Route path="metrics"    element={page("Metrics",     <Metrics     showToast={showToast} />)} />
         <Route path="scripts"    element={page("Scripts",     <Scripts     showToast={showToast} />)} />
         <Route path="credentials" element={page("Credentials",<Credentials showToast={showToast} />)} />
         <Route path="schedules"  element={page("Schedules",   <Schedules   showToast={showToast} />)} />
-        <Route path="logs"       element={page("Logs",        <Logs        showToast={showToast} />)} />
+        <Route path="logs"       element={page("Runs",        <Logs        showToast={showToast} />)} />
         <Route path="users"      element={page("Users",       <Users       showToast={showToast} />)} />
         <Route path="audit"      element={page("Audit Log",   <AuditLog    showToast={showToast} />)} />
         <Route path="settings"   element={page("Settings",    <Settings    showToast={showToast} />)} />

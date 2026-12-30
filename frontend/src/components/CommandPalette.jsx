@@ -11,21 +11,23 @@
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { api, listGraphs } from "../api/client.js";
+import { Icon } from "./Icon.jsx";
 import { useFocusTrap } from "./useFocusTrap.js";
 
 const STATIC_PAGES = [
-  { type: "page", label: "Dashboard",      icon: "🏠", path: "/" },
-  { type: "page", label: "Canvas Flows",   icon: "🔄", path: "/graphs" },
-  { type: "page", label: "Metrics",        icon: "📊", path: "/metrics" },
-  { type: "page", label: "Run Logs",       icon: "📋", path: "/logs" },
-  { type: "page", label: "Credentials",    icon: "🔑", path: "/credentials" },
-  { type: "page", label: "Schedules",      icon: "⏰", path: "/schedules" },
-  { type: "page", label: "Templates",      icon: "📦", path: "/templates" },
-  { type: "page", label: "Users",          icon: "👥", path: "/users" },
-  { type: "page", label: "Audit Log",      icon: "🔍", path: "/audit" },
-  { type: "page", label: "Settings",       icon: "⚙",  path: "/settings" },
-  { type: "page", label: "Workspaces",     icon: "🏢", path: "/workspaces" },
-  { type: "page", label: "System",         icon: "🖥",  path: "/system" },
+  { type: "page", label: "Dashboard",      icon: "dashboard", path: "/" },
+  { type: "page", label: "Flows",          icon: "flows", path: "/graphs" },
+  { type: "page", label: "Metrics",        icon: "metrics", path: "/metrics" },
+  { type: "page", label: "Runs",           icon: "runs", path: "/logs" },
+  { type: "page", label: "Credentials",    icon: "credentials", path: "/credentials" },
+  { type: "page", label: "Schedules",      icon: "schedules", path: "/schedules" },
+  { type: "page", label: "Scripts",        icon: "scripts", path: "/scripts" },
+  { type: "page", label: "Templates",      icon: "templates", path: "/templates" },
+  { type: "page", label: "Users",          icon: "users", path: "/users" },
+  { type: "page", label: "Audit Log",      icon: "audit", path: "/audit" },
+  { type: "page", label: "Settings",       icon: "settings",  path: "/settings" },
+  { type: "page", label: "Workspaces",     icon: "workspaces", path: "/workspaces" },
+  { type: "page", label: "System",         icon: "system",  path: "/system" },
 ];
 
 const TYPE_COLOR = {
@@ -42,7 +44,7 @@ function highlight(text, q) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark style={{ background: "#4338ca44", color: "#a5b4fc", borderRadius: 2 }}>
+      <mark style={{ background: "var(--accent-soft)", color: "var(--accent-2)", borderRadius: 2 }}>
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -136,7 +138,7 @@ export function CommandPalette({ open, onClose, navigate }) {
             type: "flow",
             label: g.name,
             sub: g.description || `#${g.id} · ${g.enabled ? "enabled" : "disabled"}`,
-            icon: "🔄",
+            icon: "flows",
             path: `/graphs`,
             hash: `graph-${g.id}`,
             canvasHref: `/canvas#graph-${g.id}`,
@@ -154,7 +156,7 @@ export function CommandPalette({ open, onClose, navigate }) {
             runId: r.id || r.task_id,
             label: `Run #${r.id} — ${r.flow_name || r.workflow || "unknown"}`,
             sub: `${r.status} · ${r.created_at ? new Date(r.created_at).toLocaleString() : ""}`,
-            icon: "▶",
+            icon: "runs",
             path: "/logs",
           });
         });
@@ -167,7 +169,7 @@ export function CommandPalette({ open, onClose, navigate }) {
             type: "credential",
             label: c.name,
             sub: c.type || "credential",
-            icon: "🔑",
+            icon: "credentials",
             path: "/credentials",
           });
         }
@@ -221,14 +223,14 @@ export function CommandPalette({ open, onClose, navigate }) {
       ref={dialogRef}
     >
       <div style={{
-        width: "min(580px, 94vw)", background: "#13152a",
-        border: "1px solid #3730a3", borderRadius: 12,
+        width: "min(580px, 94vw)", background: "var(--bg-elev)",
+        border: "1px solid var(--accent-border)", borderRadius: 12,
         boxShadow: "0 24px 60px #0008",
         overflow: "hidden",
       }}>
         {/* Search input */}
-        <div style={{ display: "flex", alignItems: "center", padding: "10px 14px", borderBottom: "1px solid #1e2235", gap: 10 }}>
-          <span style={{ color: "#64748b", fontSize: 16 }}>🔍</span>
+        <div style={{ display: "flex", alignItems: "center", padding: "10px 14px", borderBottom: "1px solid var(--border)", gap: 10 }}>
+          <Icon name="search" />
           <input
             ref={inputRef}
             value={query}
@@ -237,17 +239,17 @@ export function CommandPalette({ open, onClose, navigate }) {
             placeholder="Search flows, runs, credentials, pages…"
             style={{
               flex: 1, background: "none", border: "none", outline: "none",
-              color: "#e2e8f0", fontSize: 15,
+              color: "var(--text)", fontSize: 15,
             }}
           />
-          {loading && <span style={{ color: "#4b5563", fontSize: 11 }}>…</span>}
-          <kbd style={{ fontSize: 10, color: "#4b5563", background: "#1e2235", borderRadius: 4, padding: "2px 6px", border: "1px solid #2a2d3e" }}>Esc</kbd>
+          {loading && <span style={{ color: "var(--text-muted-3)", fontSize: 11 }}>…</span>}
+          <kbd style={{ fontSize: 10, color: "var(--text-muted-3)", background: "var(--bg-hover)", borderRadius: 4, padding: "2px 6px", border: "1px solid var(--border)" }}>Esc</kbd>
         </div>
 
         {/* Results */}
         <div ref={listRef} style={{ maxHeight: 380, overflowY: "auto" }}>
           {results.length === 0 && !loading && (
-            <div style={{ padding: "24px 16px", textAlign: "center", color: "#4b5563", fontSize: 13 }}>
+            <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--text-muted-3)", fontSize: 13 }}>
               No results for "{query}"
             </div>
           )}
@@ -258,19 +260,19 @@ export function CommandPalette({ open, onClose, navigate }) {
               style={{
                 display: "flex", alignItems: "center", gap: 10,
                 padding: "9px 14px", cursor: "pointer",
-                background: cursor === i ? "#1e1b4b" : "transparent",
-                borderBottom: "1px solid #1a1d2e",
+                background: cursor === i ? "var(--accent-soft)" : "transparent",
+                borderBottom: "1px solid var(--border)",
                 transition: "background .08s",
               }}
               onMouseEnter={() => setCursor(i)}
             >
-              <span style={{ fontSize: 16, flexShrink: 0 }}>{item.icon}</span>
+              <Icon name={item.icon} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: "#e2e8f0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div style={{ fontSize: 13, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {highlight(item.label, query)}
                 </div>
                 {item.sub && (
-                  <div style={{ fontSize: 11, color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ fontSize: 11, color: "var(--text-muted-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {item.sub}
                   </div>
                 )}
@@ -283,17 +285,17 @@ export function CommandPalette({ open, onClose, navigate }) {
                 flexShrink: 0,
               }}>{item.type}</span>
               {cursor === i && (
-                <kbd style={{ fontSize: 9, color: "#64748b", background: "#1e2235", borderRadius: 3, padding: "1px 5px", border: "1px solid #2a2d3e", flexShrink: 0 }}>↵</kbd>
+                <kbd style={{ fontSize: 9, color: "var(--text-muted-2)", background: "var(--bg-hover)", borderRadius: 3, padding: "1px 5px", border: "1px solid var(--border)", flexShrink: 0 }}>↵</kbd>
               )}
             </div>
           ))}
         </div>
 
         {/* Footer hint */}
-        <div style={{ padding: "6px 14px", borderTop: "1px solid #1e2235", display: "flex", gap: 14, fontSize: 10, color: "#334155" }}>
-          <span><kbd style={{ background: "#1e2235", borderRadius: 3, padding: "1px 4px", border: "1px solid #2a2d3e" }}>↑↓</kbd> navigate</span>
-          <span><kbd style={{ background: "#1e2235", borderRadius: 3, padding: "1px 4px", border: "1px solid #2a2d3e" }}>↵</kbd> open</span>
-          <span><kbd style={{ background: "#1e2235", borderRadius: 3, padding: "1px 4px", border: "1px solid #2a2d3e" }}>Esc</kbd> close</span>
+        <div style={{ padding: "6px 14px", borderTop: "1px solid var(--border)", display: "flex", gap: 14, fontSize: 10, color: "var(--text-muted-3)" }}>
+          <span><kbd style={{ background: "var(--bg-hover)", borderRadius: 3, padding: "1px 4px", border: "1px solid var(--border)" }}>↑↓</kbd> navigate</span>
+          <span><kbd style={{ background: "var(--bg-hover)", borderRadius: 3, padding: "1px 4px", border: "1px solid var(--border)" }}>↵</kbd> open</span>
+          <span><kbd style={{ background: "var(--bg-hover)", borderRadius: 3, padding: "1px 4px", border: "1px solid var(--border)" }}>Esc</kbd> close</span>
         </div>
       </div>
     </div>

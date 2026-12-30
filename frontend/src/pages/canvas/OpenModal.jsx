@@ -81,12 +81,12 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
                 {g.description.slice(0, 60)}{g.description.length > 60 ? "…" : ""}
               </div>
             )}
-            <span style={{ fontSize: 10, color: "#4b5563", flexShrink: 0 }}>
+            <span style={{ fontSize: 10, color: "var(--text-muted-3)", flexShrink: 0 }}>
               {nc} node{nc !== 1 ? "s" : ""}
             </span>
           </div>
         </div>
-        <span className="graph-row-badge" style={{ color: g.enabled ? "#4ade80" : "#f87171", marginRight: 6 }}>
+        <span className="graph-row-badge" style={{ color: g.enabled ? "var(--success)" : "var(--danger)", marginRight: 6 }}>
           {g.enabled ? "●" : "○"}
         </span>
         <div className="graph-row-actions">
@@ -102,14 +102,13 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
     <>
       <div
         className="modal-overlay"
-        aria-hidden="true"
         onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
       >
         <div className="modal" role="dialog" aria-modal="true" aria-label="Flows" style={{ maxWidth: tab === "templates" ? 760 : 580 }} ref={dialogRef}>
           <h2>📂 Flows</h2>
 
           {/* Tab bar */}
-          <div style={{ display: "flex", gap: 0, marginBottom: 14, borderBottom: "1px solid #2a2d3e" }}>
+          <div style={{ display: "flex", gap: 0, marginBottom: 14, borderBottom: "1px solid var(--border)" }}>
             {[["flows", "⚡ My Flows"], ["templates", "📦 Templates"]].map(([t, l]) => (
               <button
                 key={t}
@@ -117,7 +116,7 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
                 style={{
                   padding: "6px 16px", border: "none",
                   borderBottom: tab === t ? "2px solid #6366f1" : "2px solid transparent",
-                  background: "none", color: tab === t ? "#a78bfa" : "#64748b",
+                  background: "none", color: tab === t ? "var(--accent-2)" : "var(--text-muted-2)",
                   cursor: "pointer", fontSize: 12,
                   fontWeight: tab === t ? 700 : 400, fontFamily: "inherit", marginBottom: -1,
                 }}
@@ -177,7 +176,7 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
                   <div className="modal-section templates">
                     📚 Examples{templates.length > 0 ? ` (${templates.length})` : ""}
                   </div>
-                  <div style={{ fontSize: 11, color: "#64748b", marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, color: "var(--text-muted-2)", marginBottom: 8 }}>
                     Click to open, ✏ rename, or 📋 duplicate to make your own copy.
                   </div>
                   {templates.map(g => renderRow(g, true))}

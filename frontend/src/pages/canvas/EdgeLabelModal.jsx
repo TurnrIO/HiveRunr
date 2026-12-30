@@ -6,7 +6,6 @@ export function EdgeLabelModal({ edge, value, onChange, onConfirm, onClose }) {
   return (
     <div
       className="modal-overlay"
-      aria-hidden="true"
       onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
     >
       <div

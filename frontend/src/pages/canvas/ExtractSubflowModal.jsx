@@ -39,7 +39,6 @@ export function ExtractSubflowModal({ isOpen, nodeCount, onConfirm, onClose }) {
     <div
       className="modal-overlay"
       onClick={e => e.target === e.currentTarget && !busy && onClose()}
-      aria-hidden="true"
     >
       <div
         ref={ref}
@@ -56,8 +55,8 @@ export function ExtractSubflowModal({ isOpen, nodeCount, onConfirm, onClose }) {
         </div>
 
         <div style={{ padding: "16px 20px" }}>
-          <p style={{ fontSize: 12, color: "#94a3b8", marginBottom: 16, lineHeight: 1.6 }}>
-            The <strong style={{ color: "#a78bfa" }}>{nodeCount} selected node{nodeCount !== 1 ? "s" : ""}</strong> will
+          <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16, lineHeight: 1.6 }}>
+            The <strong style={{ color: "var(--accent-2)" }}>{nodeCount} selected node{nodeCount !== 1 ? "s" : ""}</strong> will
             be moved into a new flow. A <strong style={{ color: "#6366f1" }}>Call Sub-flow</strong> node will replace
             them in the current flow.
           </p>

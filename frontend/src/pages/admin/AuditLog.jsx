@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 
 const ACTION_COLORS = {
-  "graph.create":          "#34d399",
-  "graph.update":          "#60a5fa",
-  "graph.delete":          "#f87171",
-  "graph.run":             "#a78bfa",
-  "graph.duplicate":       "#60a5fa",
-  "graph.restore_version": "#fbbf24",
-  "run.delete":            "#f87171",
-  "run.clear_all":         "#ef4444",
-  "run.trim":              "#fb923c",
-  "run.cancel":            "#f87171",
-  "run.replay":            "#a78bfa",
-  "settings.retention":    "#fbbf24",
-  "token.create":          "#34d399",
-  "token.delete":          "#f87171",
-  "user.create":           "#34d399",
-  "user.update_role":      "#fbbf24",
-  "user.reset_password":   "#fb923c",
-  "user.delete":           "#f87171",
+  "graph.create":          "var(--success)",
+  "graph.update":          "var(--info)",
+  "graph.delete":          "var(--danger)",
+  "graph.run":             "var(--accent-2)",
+  "graph.duplicate":       "var(--info)",
+  "graph.restore_version": "var(--warn)",
+  "run.delete":            "var(--danger)",
+  "run.clear_all":         "var(--danger)",
+  "run.trim":              "var(--warn)",
+  "run.cancel":            "var(--danger)",
+  "run.replay":            "var(--accent-2)",
+  "settings.retention":    "var(--warn)",
+  "token.create":          "var(--success)",
+  "token.delete":          "var(--danger)",
+  "user.create":           "var(--success)",
+  "user.update_role":      "var(--warn)",
+  "user.reset_password":   "var(--warn)",
+  "user.delete":           "var(--danger)",
 };
 
 const ACTION_GROUPS = [
@@ -98,7 +99,7 @@ export function AuditLog({ showToast }) {
 
   return (
     <div className="page">
-      <h1 className="page-title">Audit Log</h1>
+      <PageHeader title="Audit Log" desc="Who changed what, and when." />
 
       {/* Filter bar */}
       <form onSubmit={handleSearch} style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
@@ -160,7 +161,7 @@ export function AuditLog({ showToast }) {
                     display: "inline-block", padding: "2px 8px", borderRadius: 4, fontSize: 11,
                     fontFamily: "monospace", fontWeight: 600, letterSpacing: "0.3px",
                     background: `color-mix(in srgb, ${ACTION_COLORS[r.action] || "var(--bg-soft)"} 12%, transparent)`,
-                    color: ACTION_COLORS[r.action] || "#94a3b8",
+                    color: ACTION_COLORS[r.action] || "var(--text-muted)",
                     border: `1px solid color-mix(in srgb, ${ACTION_COLORS[r.action] || "var(--border)"} 26%, transparent)`,
                   }}>{r.action}</span>
                 </td>

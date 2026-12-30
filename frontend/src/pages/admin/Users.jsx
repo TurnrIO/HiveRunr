@@ -1,15 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
-import { RoleBadge } from "../../components/RoleBadge.jsx";
+import { RoleBadge, ROLE_META } from "../../components/RoleBadge.jsx";
 import { useFocusTrap } from "../../components/useFocusTrap.js";
-
-const ROLE_META = {
-  owner:  { label: "Owner",  color: "#f59e0b", bg: "#f59e0b14", desc: "Full access to everything, including user management and danger-zone actions. Only one owner account exists." },
-  admin:  { label: "Admin",  color: "#a78bfa", bg: "#7c3aed14", desc: "Full access to flows, schedules, credentials, scripts, and settings. Can manage viewer accounts." },
-  viewer: { label: "Viewer", color: "#64748b", bg: "#64748b14", desc: "Read-only access. Can view flows, runs, metrics, and logs but cannot create, edit, delete, or trigger anything." },
-};
 
 function ResetPasswordModal({ username, newPw, setNewPw, resetting, onSubmit, onClose }) {
   const ref = useRef(null);
@@ -19,7 +14,6 @@ function ResetPasswordModal({ username, newPw, setNewPw, resetting, onSubmit, on
     <div
       className="modal-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      aria-hidden="true"
     >
       <div
         className="card"
@@ -55,6 +49,7 @@ export function Users({ showToast }) {
   const [users,        setUsers]        = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [form,         setForm]         = useState({ username: "", email: "", password: "", role: "viewer" });
+  const [adding,       setAdding]       = useState(false);
   const [creating,     setCreating]     = useState(false);
   const [resetModal,   setResetModal]   = useState(null);
   const [newPw,        setNewPw]        = useState("");
@@ -86,6 +81,7 @@ export function Users({ showToast }) {
     try {
       await api("POST", "/api/users", form);
       setForm({ username: "", email: "", password: "", role: "viewer" });
+      setAdding(false);
       await load({ silent: true });
       showToast("User created");
     } catch (err) {
@@ -134,37 +130,19 @@ export function Users({ showToast }) {
 
   return (
     <div>
-      <h1 className="page-title">Users &amp; Permissions</h1>
-
-      {/* ── Role documentation ── */}
-      <div className="card">
-        <div className="card-title">Roles &amp; Permissions</div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginBottom: 4 }}>
-          {Object.entries(ROLE_META).map(([role, m]) => (
-            <div key={role} style={{ background: m.bg, border: `1px solid ${m.color}33`, borderRadius: 10, padding: "12px 14px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span style={{ fontSize: 18 }}>{role === "owner" ? "👑" : role === "admin" ? "🛡" : "👁"}</span>
-                <span style={{ fontWeight: 700, color: m.color, fontSize: 13 }}>{m.label}</span>
-              </div>
-              <p style={{ fontSize: 12, color: "#94a3b8", lineHeight: 1.55, margin: 0 }}>{m.desc}</p>
-            </div>
-          ))}
-        </div>
-        <p style={{ fontSize: 12, color: "#475569", marginTop: 10 }}>
-          Roles are enforced on both the API and UI layers. The owner account cannot be deleted or demoted.
-          Password resets for any user can be performed by the owner; admins can reset viewer passwords.
-        </p>
-      </div>
+      <PageHeader title="Users" desc="People who can sign in, and what they may do.">
+        {isAdmin && <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={adding}>+ New user</button>}
+      </PageHeader>
 
       {/* ── Create user ── */}
-      {isAdmin && (
+      {adding && (
         <div className="card">
-          <div className="card-title">Create User</div>
+          <div className="card-title">New user</div>
           <form onSubmit={create}>
             <div className="form-row">
               <div className="form-group">
                 <label>Username</label>
-                <input required value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} placeholder="jsmith" />
+                <input required autoFocus value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} placeholder="jsmith" />
               </div>
               <div className="form-group">
                 <label>Email</label>
@@ -184,16 +162,19 @@ export function Users({ showToast }) {
                 </select>
               </div>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? "Creating…" : "+ Create User"}</button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="submit" className="btn btn-primary" disabled={creating}>{creating ? "Creating…" : "Create user"}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+            </div>
           </form>
         </div>
       )}
 
       {/* ── Users table ── */}
       <div className="card">
-        <div className="card-title">All Users</div>
+        <div className="card-title">All users</div>
         {loading ? <div className="empty-state">Loading…</div> : loadError ? <div className="empty-state">{loadError}</div> : users.length === 0 ? <div className="empty-state">No users found.</div> : (
-          <table>
+          <table className="mobile-cards">
             <thead>
               <tr><th>User</th><th>Email</th><th>Role</th><th>Joined</th>{isAdmin && <th></th>}</tr>
             </thead>
@@ -203,36 +184,29 @@ export function Users({ showToast }) {
                 const canEdit = isOwner || (isAdmin && u.role !== "owner" && u.role !== "admin");
                 return (
                   <tr key={u.id}>
-                    <td>
+                    <td data-label="User">
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <div style={{
-                          width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
-                          background: u.role === "owner" ? "#f59e0b22" : u.role === "admin" ? "#7c3aed22" : "#64748b22",
-                          border: `1px solid ${u.role === "owner" ? "#f59e0b55" : u.role === "admin" ? "#7c3aed55" : "#64748b55"}`,
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 11, fontWeight: 700,
-                          color: u.role === "owner" ? "#f59e0b" : u.role === "admin" ? "#a78bfa" : "#64748b",
-                        }}>
+                        <div className="profile-avatar">
                           {u.username[0].toUpperCase()}
                         </div>
                         <span style={{ fontWeight: 500 }}>{u.username}
-                          {isMe && <span style={{ fontSize: 10, color: "#475569", marginLeft: 5 }}>(you)</span>}
+                          {isMe && <span style={{ fontSize: 10, color: "var(--text-muted-3)", marginLeft: 5 }}>(you)</span>}
                         </span>
                       </div>
                     </td>
-                    <td style={{ fontSize: 12, color: "#64748b" }}>{u.email}</td>
-                    <td>
+                    <td data-label="Email" style={{ fontSize: 12, color: "var(--text-muted-2)" }}>{u.email}</td>
+                    <td data-label="Role">
                       {(isOwner && u.role !== "owner") ? (
                         <select value={u.role} onChange={e => changeRole(u.id, e.target.value)}
-                          style={{ fontSize: 11, padding: "2px 6px", background: "#0d0f1a", border: "1px solid #2a2d3e", color: "#e2e8f0", borderRadius: 4 }}>
+                          style={{ fontSize: 11, padding: "2px 6px", background: "var(--bg-soft)", border: "1px solid var(--border)", color: "var(--text)", borderRadius: 4 }}>
                           <option value="viewer">Viewer</option>
                           <option value="admin">Admin</option>
                         </select>
                       ) : <RoleBadge role={u.role} />}
                     </td>
-                    <td style={{ fontSize: 12, color: "#64748b" }}>{new Date(u.created_at).toLocaleDateString()}</td>
+                    <td data-label="Joined" style={{ fontSize: 12, color: "var(--text-muted-2)" }}>{new Date(u.created_at).toLocaleDateString()}</td>
                     {isAdmin && (
-                      <td>
+                      <td data-label="">
                         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                           {canEdit && (
                             <button className="btn btn-ghost btn-sm" onClick={() => { setResetModal({ id: u.id, username: u.username }); setNewPw(""); }}>
@@ -240,7 +214,7 @@ export function Users({ showToast }) {
                             </button>
                           )}
                           {canEdit && !isMe && (
-                            <button className="btn btn-ghost btn-sm" style={{ color: "#f87171" }}
+                            <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }}
                               onClick={() => deleteUser(u.id, u.username)}>✕</button>
                           )}
                         </div>
@@ -253,6 +227,20 @@ export function Users({ showToast }) {
           </table>
         )}
       </div>
+
+      <details className="card">
+        <summary className="card-title" style={{ margin: 0, cursor: "pointer" }}>What each role may do</summary>
+        <table style={{ marginTop: 10 }}>
+          <tbody>
+            {Object.entries(ROLE_META).map(([role, m]) => (
+              <tr key={role}><td><RoleBadge role={role} /></td><td>{m.desc}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="page-desc">
+          The owner account cannot be deleted or demoted. The owner can reset any password; admins can reset those of viewers.
+        </p>
+      </details>
 
       {/* ── Reset password modal ── */}
       {resetModal && (

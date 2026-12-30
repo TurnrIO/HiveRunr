@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
@@ -109,6 +110,7 @@ export function Credentials({ showToast }) {
   const { currentUser: user, encryptionOk } = useAuth();
   const [credentials, setCredentials]   = useState([]);
   const [form, setForm]                 = useState({ name: "", type: "generic", note: "", sub: blankSubFields("generic") });
+  const [adding, setAdding]             = useState(false);
   const [loading, setLoading]           = useState(true);
   const [confirmState, setConfirmState] = useState(null);
   const [editingId, setEditingId]       = useState(null);
@@ -153,6 +155,7 @@ export function Credentials({ showToast }) {
     try {
       await api("POST", "/api/credentials", { name: form.name, type: form.type, secret, note: form.note });
       setForm({ name: "", type: "generic", note: "", sub: blankSubFields("generic") });
+      setAdding(false);
       await load({ silent: true });
       showToast("Credential created");
     } catch (err) { showToast(err.message, "error"); }
@@ -210,29 +213,20 @@ export function Credentials({ showToast }) {
           </div>
         </div>
       )}
-      {encryptionOk === true && (
-        <div style={{ background: "color-mix(in srgb, var(--success) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--success) 35%, transparent)", borderRadius: 8, padding: "8px 14px", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 14 }}>🔒</span>
-          <span style={{ fontSize: 12, color: "var(--success)" }}>Credentials are encrypted at rest (AES-128-CBC via Fernet)</span>
-        </div>
-      )}
-
-      <h1 className="page-title">Credentials</h1>
+      <PageHeader title="Credentials" desc="Passwords, keys and addresses your steps use. They are never part of exported flows or logs.">
+        {!ro && <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={adding}>+ New credential</button>}
+      </PageHeader>
       {ro && <ViewerBanner />}
 
-      <div className="info-box">
-        🔑 Secrets are never exposed in flow exports or logs.&nbsp;
-        {USAGE_HINTS[form.type] || USAGE_HINTS.generic}
-      </div>
-
-      {!ro && (
+      {adding && (
         <div className="card">
-          <div className="card-title">New Credential</div>
+          <div className="card-title">New credential</div>
+          <p className="page-desc" style={{ margin: "-8px 0 14px" }}>{USAGE_HINTS[form.type] || USAGE_HINTS.generic}</p>
           <form onSubmit={create}>
             <div className="form-row">
               <div className="form-group">
                 <label>Name <span style={MUTED_HELP_STYLE}>(unique · letters, numbers, hyphens, underscores)</span></label>
-                <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="my-smtp-server" />
+                <input required autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="my-smtp-server" />
               </div>
               <div className="form-group">
                 <label>Type</label>
@@ -288,7 +282,10 @@ export function Credentials({ showToast }) {
               <label>Note <span style={MUTED_HELP_STYLE}>(optional)</span></label>
               <input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="e.g. Production server · rotates monthly" />
             </div>
-            <button type="submit" className="btn btn-primary">+ Create</button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="submit" className="btn btn-primary">Create</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+            </div>
           </form>
         </div>
       )}
@@ -316,11 +313,14 @@ export function Credentials({ showToast }) {
       )}
 
       <div className="card">
-        <div className="card-title">Your Credentials</div>
+        <div className="card-head">
+          <div className="card-title">Your credentials</div>
+          {encryptionOk && <span className="theme-chip theme-chip-success">Stored encrypted</span>}
+        </div>
         {loading ? (
           <div className="empty-state">Loading…</div>
         ) : credentials.length === 0 ? (
-          <div className="empty-state">No credentials yet. Create one above to get started.</div>
+          <div className="empty-state"><strong>No credentials yet</strong>Add one when a step needs to sign in somewhere, such as Slack or a mail server.</div>
         ) : (
           <table className="mobile-cards">
             <thead>

@@ -5,7 +5,7 @@
 export const ROLE_META = {
   owner: {
     label: "Owner",
-    color: "#f59e0b",
+    color: "var(--warn)",
     bg: "#f59e0b14",
     desc:
       "Full access to everything, including user management and danger-zone actions. " +
@@ -13,7 +13,7 @@ export const ROLE_META = {
   },
   admin: {
     label: "Admin",
-    color: "#a78bfa",
+    color: "var(--accent-2)",
     bg: "#7c3aed14",
     desc:
       "Full access to flows, schedules, credentials, scripts, and settings. " +
@@ -21,7 +21,7 @@ export const ROLE_META = {
   },
   viewer: {
     label: "Viewer",
-    color: "#64748b",
+    color: "var(--text-muted-2)",
     bg: "#64748b14",
     desc:
       "Read-only access. Can view flows, runs, metrics, and logs but cannot " +
