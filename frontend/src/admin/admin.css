@@ -235,7 +235,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .script-item{padding:10px 14px;cursor:pointer;border-bottom:1px solid color-mix(in srgb, var(--border) 80%, transparent);transition:background .12s,border-color .12s}
 .script-item:hover{background:var(--bg-hover)}
 .script-item.active{background:var(--bg-hover);border-left:2px solid var(--accent)}
-.script-item-name{font-size:13px;color:var(--text);font-weight:500}
+.script-item-name{font-size:13px;color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .script-item-meta{font-size:10px;color:var(--text-muted-3);margin-top:2px}
 .scripts-split{display:flex;flex:1;overflow:hidden;margin:-8px -32px -32px}
 .editor-wrap{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;height:calc(100vh - 160px)}

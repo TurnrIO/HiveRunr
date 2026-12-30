@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "../../api/client.js";
+import { ScriptTag } from "../../components/ScriptTag.jsx";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
@@ -162,12 +163,12 @@ function FlowTable({ flows, onOpen }) {
         </thead>
         <tbody>
           {sorted.map(f => (
-            <tr key={f.graph_id ?? f.flow_name}
+            <tr key={f.graph_id ?? `script:${f.script}`}
                 style={{ cursor: f.graph_id ? "pointer" : "default" }}
                 onClick={() => f.graph_id && onOpen && onOpen(f.graph_id)}>
               <td style={{ fontWeight: 500, maxWidth: 200, overflow: "hidden",
                            textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {f.flow_name}
+                {f.flow_name}<ScriptTag script={f.script} />
               </td>
               <td>
                 <span style={{ color: "var(--accent-2)" }}>{f.total}</span>
@@ -330,10 +331,10 @@ export function Metrics({ showToast }) {
                   <thead><tr><th>Flow</th><th>Runs</th><th>Error %</th><th>Avg duration</th><th>Last run</th></tr></thead>
                   <tbody>
                     {flaky.map(f => (
-                      <tr key={f.graph_id ?? f.flow_name}
+                      <tr key={f.graph_id ?? `script:${f.script}`}
                           style={{ cursor: f.graph_id ? "pointer" : "default" }}
                           onClick={() => f.graph_id && openFlow(f.graph_id)}>
-                        <td style={{ fontWeight: 500 }}>{f.flow_name}</td>
+                        <td style={{ fontWeight: 500 }}>{f.flow_name}<ScriptTag script={f.script} /></td>
                         <td style={{ color: "var(--accent-2)" }}>{f.total}</td>
                         <td>
                           <span style={{
@@ -358,9 +359,9 @@ export function Metrics({ showToast }) {
               <table>
                 <thead><tr><th>Flow</th><th>Failures</th></tr></thead>
                 <tbody>
-                  {(summary.top_failing || []).map(f => (
-                    <tr key={f.name}>
-                      <td>{f.name}</td>
+                  {(summary.top_failing || []).map((f, i) => (
+                    <tr key={i}>
+                      <td>{f.name}<ScriptTag script={f.script} /></td>
                       <td><span className="badge badge-failed">{f.failures}</span></td>
                     </tr>
                   ))}

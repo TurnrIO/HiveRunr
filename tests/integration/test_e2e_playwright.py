@@ -241,6 +241,22 @@ def test_script_can_be_edited_and_saved(page):
         page.request.delete("/api/scripts/e2e_script")
 
 
+def test_script_run_has_a_readable_name_in_the_logs(page):
+    r = page.request.post("/api/scripts", data={"name": "nightly_e2eReport", "content": "x = 1"})
+    assert r.ok, r.text()
+    try:
+        r = page.request.post("/api/scripts/nightly_e2eReport/run", data={})
+        assert r.ok, r.text()
+        page.goto("/logs")
+        search = page.get_by_placeholder("Search by flow, script or run ID")
+        search.fill("nightly e2e report")  # the name as shown, not the file name
+        search.press("Enter")
+        expect(page.get_by_text("Nightly E2e Report", exact=True).first).to_be_visible()
+        expect(page.get_by_title("nightly_e2eReport.py").first).to_have_text("script")
+    finally:
+        page.request.delete("/api/scripts/nightly_e2eReport")
+
+
 # ── canvas ────────────────────────────────────────────────────────────────────
 
 def test_canvas_shows_the_status_of_each_step(page, make_flow):

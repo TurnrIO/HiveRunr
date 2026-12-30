@@ -34,12 +34,14 @@ def api_runs(
     page_size: int            = Query(50,  ge=1, le=200, description="Rows per page"),
     status:    Optional[str]  = Query(None, description="Filter by status"),
     flow_id:   Optional[int]  = Query(None, description="Filter by graph_workflows.id"),
-    q:         Optional[str]  = Query(None, description="Search flow name / task_id"),
+    q:         Optional[str]  = Query(None, description="Search flow name / script name / task_id"),
+    script:    Optional[str]  = Query(None, description="Only runs of this script"),
 ):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
     reconcile_runs()
-    return list_runs(page=page, page_size=page_size, status=status, flow_id=flow_id, q=q, workspace_id=workspace_id)
+    return list_runs(page=page, page_size=page_size, status=status, flow_id=flow_id, q=q,
+                     workspace_id=workspace_id, script=script)
 
 
 @router.get("/api/runs/by-task/{task_id}")

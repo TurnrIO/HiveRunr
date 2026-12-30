@@ -324,9 +324,19 @@ def _init_db_legacy():
         """)
 
 # ── runs ──────────────────────────────────────────────────────────────────
+# Display name of a run: the flow's name, or for a script run its file name made
+# readable ("cleanup_oldRuns.py" → "Cleanup Old Runs"). Needs the aliases
+# r = runs and g = graph_workflows.
+_RUN_NAME_SQL = r"""COALESCE(g.name, INITCAP(TRIM(
+    REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(r.workflow,
+        '\.py$', ''), '([a-z])([A-Z])', '\1 \2', 'g'), '[-_/ ]+', ' ', 'g'))))"""
+# File name of the script a run belongs to; NULL for flow runs.
+_RUN_SCRIPT_SQL = "CASE WHEN r.graph_id IS NULL THEN r.workflow END"
+
+
 def list_runs(page: int = 1, page_size: int = 50,
               status: str = None, flow_id: int = None, q: str = None,
-              workspace_id: int | None = None):
+              workspace_id: int | None = None, script: str = None):
     """Return a page of runs with optional filtering.
 
     Args:
@@ -334,7 +344,9 @@ def list_runs(page: int = 1, page_size: int = 50,
         page_size: rows per page (max 200).
         status:    filter to a single status string (e.g. "failed").
         flow_id:   filter to a specific graph_workflows.id.
-        q:         case-insensitive substring match on flow name or task_id.
+        q:         case-insensitive substring match on flow name, script name
+                   (as shown or as stored) or task_id.
+        script:    filter to the runs of exactly this script.
 
     Returns:
         dict with keys: runs (list), total (int), page (int), pages (int).
@@ -352,12 +364,16 @@ def list_runs(page: int = 1, page_size: int = 50,
     if flow_id:
         conditions.append("r.graph_id = %s")
         params.append(int(flow_id))
+    if script:
+        conditions.append(f"{_RUN_SCRIPT_SQL} = %s")
+        params.append(script)
     if q:
         conditions.append(
-            "(COALESCE(g.name, r.workflow) ILIKE %s OR r.task_id ILIKE %s OR CAST(r.id AS TEXT) = %s)"
+            f"({_RUN_NAME_SQL} ILIKE %s OR {_RUN_SCRIPT_SQL} ILIKE %s"
+            " OR r.task_id ILIKE %s OR CAST(r.id AS TEXT) = %s)"
         )
         like = f"%{q}%"
-        params.extend([like, like, q.strip()])
+        params.extend([like, like, like, q.strip()])
     if workspace_id is not None:
         # Include runs with NULL workspace_id so pre-workspace-migration data
         # (scripts, replays, webhooks created before the workspace_id fix)
@@ -381,12 +397,7 @@ def list_runs(page: int = 1, page_size: int = 50,
 
         cur.execute(
             f"""SELECT r.*,
-                    COALESCE(
-                        g.name,
-                        INITCAP(REPLACE(REPLACE(REPLACE(REPLACE(
-                            r.workflow,
-                            '_', ' '), '__', ' '), '/', ' '), '.py', ''))
-                    ) AS flow_name
+                    {_RUN_NAME_SQL} AS flow_name
                 {base_query}
                 ORDER BY r.id DESC
                 LIMIT %s OFFSET %s""",
@@ -403,13 +414,8 @@ def get_run_by_task(task_id):
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(
-            """SELECT r.*,
-                    COALESCE(
-                        g.name,
-                        INITCAP(REPLACE(REPLACE(REPLACE(REPLACE(
-                            r.workflow,
-                            '_', ' '), '__', ' '), '/', ' '), '.py', ''))
-                    ) AS flow_name
+            f"""SELECT r.*,
+                    {_RUN_NAME_SQL} AS flow_name
                FROM runs r
                LEFT JOIN graph_workflows g ON r.graph_id = g.id
                WHERE r.task_id=%s""",
@@ -961,24 +967,25 @@ def get_run_metrics(workspace_id: int | None = None):
 
         # Top 5 failing flows (last 30 days)
         cur.execute(f"""
-            SELECT COALESCE(g.name, 'legacy:' || r.workflow) AS name,
+            SELECT COALESCE({_RUN_NAME_SQL}, 'unknown') AS name,
+                   {_RUN_SCRIPT_SQL} AS script,
                    COUNT(*) AS failures
             FROM runs r
             LEFT JOIN graph_workflows g ON r.graph_id = g.id
             WHERE r.status = 'failed'
               AND r.created_at >= NOW() - INTERVAL '30 days'
               AND {ws_filter}
-            GROUP BY 1
-            ORDER BY 2 DESC
+            GROUP BY r.graph_id, 1, 2
+            ORDER BY failures DESC
             LIMIT 5
         """, ws_params)
-        top_failing = [{'name': r['name'], 'failures': int(r['failures'])} for r in cur.fetchall()]
+        top_failing = [{'name': r['name'], 'script': r['script'], 'failures': int(r['failures'])} for r in cur.fetchall()]
 
         # Last 10 runs for the activity feed
         cur.execute(f"""
             SELECT r.id, r.status,
                    r.created_at::text AS created_at,
-                   COALESCE(g.name, INITCAP(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(r.workflow, '_', ' '), '/', ' '), '.py', ''), '([a-z])([A-Z])', '\\1 \\2', 'g')), 'unknown') AS flow_name,
+                   COALESCE({_RUN_NAME_SQL}, 'unknown') AS flow_name,
                    GREATEST(ROUND(EXTRACT(EPOCH FROM (r.updated_at - r.created_at))*1000), 0)::int AS duration_ms
             FROM runs r
             LEFT JOIN graph_workflows g ON r.graph_id = g.id
@@ -1006,15 +1013,16 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
     """Per-flow performance stats for the last N days.
 
     Returns a list of dicts ordered by total runs descending:
-        graph_id, flow_name, total, succeeded, failed, error_rate,
+        graph_id, flow_name, script (file name, scripts only), total, succeeded, failed, error_rate,
         avg_ms, p95_ms, p99_ms, last_run
     """
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("""
+        cur.execute(f"""
             SELECT
                 r.graph_id,
-                COALESCE(g.name, 'legacy: ' || INITCAP(REGEXP_REPLACE(REPLACE(REPLACE(REPLACE(r.workflow, '_', ' '), '/', ' '), '.py', ''), '([a-z])([A-Z])', '\\1 \\2', 'g')), 'unknown') AS flow_name,
+                COALESCE({_RUN_NAME_SQL}, 'unknown') AS flow_name,
+                {_RUN_SCRIPT_SQL} AS script,
                 COUNT(*)                                               AS total,
                 SUM(CASE WHEN r.status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
                 SUM(CASE WHEN r.status = 'failed'    THEN 1 ELSE 0 END) AS failed,
@@ -1037,7 +1045,7 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
             WHERE r.created_at >= NOW() - (%(days)s || ' days')::interval
               AND r.status IN ('succeeded', 'failed')
               AND (%(ws)s::int IS NULL OR r.workspace_id = %(ws)s OR r.workspace_id IS NULL)
-            GROUP BY r.graph_id, flow_name
+            GROUP BY r.graph_id, flow_name, script
             ORDER BY total DESC
             LIMIT 50
         """, {"days": days, "ws": workspace_id})
@@ -1046,6 +1054,7 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
             {
                 "graph_id":   r["graph_id"],
                 "flow_name":  r["flow_name"],
+                "script":     r["script"],
                 "total":      int(r["total"]),
                 "succeeded":  int(r["succeeded"] or 0),
                 "failed":     int(r["failed"] or 0),
