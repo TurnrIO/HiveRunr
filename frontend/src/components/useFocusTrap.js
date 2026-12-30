@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const FOCUSABLE =
   'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),' +
@@ -16,10 +16,14 @@ const FOCUSABLE =
  * @param {function}        [onEscape] — callback fired on Escape key
  */
 export function useFocusTrap(ref, onEscape) {
+  // The callback is often a new function on every render. Keep it out of the effect's
+  // dependencies, or each render would move the cursor back to the first field.
+  const escapeRef = useRef(onEscape);
+  useEffect(() => { escapeRef.current = onEscape; });
+
   useEffect(() => {
     const el = ref?.current;
     if (!el) return;
-    const escapeHandler = typeof onEscape === "function" ? onEscape : null;
 
     const first = () => el.querySelectorAll(FOCUSABLE)[0];
     const last  = () => {
@@ -29,14 +33,13 @@ export function useFocusTrap(ref, onEscape) {
 
     // Auto-focus first focusable element
     const prev = document.activeElement;
-    requestAnimationFrame(() => {
-      const f = first();
-      if (f) f.focus();
+    const frame = requestAnimationFrame(() => {
+      if (!el.contains(document.activeElement)) first()?.focus();
     });
 
     const trap = (e) => {
       if (e.key === "Escape") {
-        escapeHandler?.();
+        escapeRef.current?.();
         return;
       }
       if (e.key !== "Tab") return;
@@ -58,8 +61,9 @@ export function useFocusTrap(ref, onEscape) {
 
     el.addEventListener("keydown", trap);
     return () => {
+      cancelAnimationFrame(frame);
       el.removeEventListener("keydown", trap);
       prev?.focus?.();
     };
-  }, [ref, onEscape]);
+  }, [ref]);
 }
