@@ -23,7 +23,7 @@ import base64
 import io
 import re
 from pathlib import Path
-from app.nodes._utils import _render
+from app.nodes._utils import StepError, _render
 
 NODE_TYPE = "action.pdf"
 LABEL = "PDF Generate"
@@ -66,8 +66,12 @@ logger = logging.getLogger(__name__)
 
 def run(config, inp, context, logger, creds=None, **kwargs):
     """Render HTML to PDF and return base64-encoded bytes."""
-    from xhtml2pdf import pisa
-    from xhtml2pdf.config.resources import ResourceAccessPolicy
+    try:
+        from xhtml2pdf import pisa
+        from xhtml2pdf.config.resources import ResourceAccessPolicy
+    except ImportError:
+        raise StepError("The PDF step is not available yet: HiveRunr leaves out a package it needs, "
+                        "until a known security problem in it is fixed") from None
 
     # ── Config ────────────────────────────────────────────────────────────────
     html_src    = _render(config.get("html", ""), context, creds)

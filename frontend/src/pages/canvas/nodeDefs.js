@@ -116,7 +116,7 @@ export const NODE_DEFS = {
     {k:"view",l:"View name (list / search)",ph:"Grid view"},
     {k:"max_records",l:"Max records (list / search)",ph:"100"},
   ]},
-  "action.pdf":          { label:"PDF Generate",      icon:"📋", color:"#b91c1c", group:"action", fields:[
+  "action.pdf":          { label:"PDF Generate (not available yet)",      icon:"📋", color:"#b91c1c", group:"action", fields:[
     {k:"html",l:"HTML source (supports {{templates}})",ph:"<h1>Report for {{input.name}}</h1><p>Generated: {{input.date}}</p>",textarea:true,mono:true},
     {k:"filename",l:"Filename",ph:"report.pdf"},
     {k:"page_size",l:"Page size",type:"select",options:["a4","letter","legal"]},
@@ -206,7 +206,7 @@ export const NODE_DEFS = {
     {k:"bucket",l:"Bucket",ph:"my-bucket"},
     {k:"key",l:"Key / path",ph:"folder/file.txt",mono:true},
     {k:"content",l:"Content (put only)",ph:"{{upstream.body}}",textarea:true},
-    {k:"content_encoding",l:"Content is (put only — base64 for a PDF or other file)",type:"select",options:["text","base64"]},
+    {k:"content_encoding",l:"Content is (put only — base64 for a file that is not text)",type:"select",options:["text","base64"]},
     {k:"content_type",l:"Content type (put only)",ph:"text/plain"},
     {k:"prefix",l:"Prefix (list only)",ph:"folder/"},
     {k:"source_key",l:"Source key (copy only)",ph:"original/file.txt",mono:true},

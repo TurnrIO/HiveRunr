@@ -206,7 +206,7 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 | `action.mongodb` | MongoDB find, insert, update, delete, aggregate |
 | `action.s3` | S3-compatible storage — get, put, list, delete, presign |
 | `action.graphql` | GraphQL query or mutation |
-| `action.pdf` | Render HTML to PDF |
+| `action.pdf` | Render HTML to PDF (not available yet: a package it needs has a known security problem) |
 | `action.hubspot` | HubSpot CRM v3 — contacts, deals, search, associate |
 | `action.jira` | Jira REST API v3 — issues, comments, transitions, JQL |
 | `action.twilio` | Twilio SMS, WhatsApp, and voice calls |
