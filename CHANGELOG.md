@@ -40,6 +40,9 @@ All notable changes are documented here, newest first.
 - **Redirects** — a redirect to another site no longer takes tokens and other headers along. The Jira, Linear, Twilio and OpenAI Assistant steps refuse such a redirect. After a redirect, POST becomes GET as in a browser, and more than 10 redirects fail the run
 - **Credentials** — the types *API Key* (with its header name) and *HTTP Basic Auth* work. A credential that does not exist fails the run instead of being left out
 
+### Installing
+- **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
+
 ---
 
 ## [0.4.0] — 2026-12-30 — Results You Can Trust
