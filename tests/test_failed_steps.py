@@ -141,3 +141,19 @@ def test_failed_run_is_saved_with_its_steps(step, monkeypatch):
     assert saved.call_args.args[1] == "failed"
     assert [t["node_id"] for t in saved.call_args.kwargs["traces"]] == ["slack"]
     assert alert.call_args.kwargs["status"] == "failed"
+
+
+@pytest.mark.parametrize("name, config", [
+    ("slack", {"webhook_url": "https://hooks.slack.com/services/T0/B0/sekret", "message": "hi"}),
+    ("discord", {"webhook_url": "https://discord.com/api/webhooks/1/sekret", "message": "hi"}),
+    ("telegram", {"bot_token": "123:sekret", "chat_id": "1", "text": "hi"}),
+])
+def test_errors_do_not_show_the_secret_address(name, config, monkeypatch):
+    import importlib
+    step = importlib.import_module(f"app.nodes.action_{name}")
+    monkeypatch.setattr(step, "_check_url_ssrf", lambda url: None, raising=False)
+    monkeypatch.setattr(httpx, "post", lambda url, **k: httpx.Response(403, request=httpx.Request("POST", url)))
+    log = mock.Mock()
+    error = step.run(config, {}, {}, log)["__error"]
+    assert "403" in error and "https://" in error
+    assert "sekret" not in error + str(log.mock_calls)

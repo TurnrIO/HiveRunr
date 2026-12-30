@@ -5,7 +5,7 @@ import logging
 import socket
 import urllib.parse
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, hide_address
 
 NODE_TYPE = "action.discord"
 LABEL = "Discord"
@@ -89,7 +89,10 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     if not webhook_url:
         raise ValueError("Discord: no webhook_url configured")
-    _check_url_ssrf(webhook_url)
+    try:
+        _check_url_ssrf(webhook_url)
+    except ValueError as exc:
+        raise ValueError(hide_address(exc)) from None
     if not message:
         raise ValueError("Discord: no message configured")
 
@@ -103,11 +106,11 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         r = httpx.post(webhook_url, json=body, timeout=10)
         r.raise_for_status()
     except httpx.HTTPError as exc:
-        logger.warning("Discord: HTTP error — %s", exc)
-        return {"__error": f"Discord HTTP error: {exc}", "sent": False}
+        logger.warning("Discord: HTTP error — %s", hide_address(exc))
+        return {"__error": f"Discord HTTP error: {hide_address(exc)}", "sent": False}
     except OSError as exc:
-        logger.warning("Discord: connection error — %s", exc)
-        return {"__error": f"Discord connection error: {exc}", "sent": False}
+        logger.warning("Discord: connection error — %s", hide_address(exc))
+        return {"__error": f"Discord connection error: {hide_address(exc)}", "sent": False}
 
     logger.info("Discord: sent message", extra={"chars": len(message)})
     logger.info("Discord: completion")

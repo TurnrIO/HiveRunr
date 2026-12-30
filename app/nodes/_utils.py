@@ -277,3 +277,11 @@ def _render(text: str, ctx: dict, creds: dict = None, predecessor_ids=None) -> s
 
     return _TMPL.sub(replace, text)
 
+
+def hide_address(text) -> str:
+    """Shorten web addresses to the site's name.
+
+    For services whose address holds the secret itself (webhooks, bot tokens):
+    error messages are stored with the run and sent in alerts.
+    """
+    return re.sub(r"(https?://[^/\s'\"]+)/[^\s'\"]*", r"\1/…", str(text))
