@@ -213,6 +213,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Pages viewers can't use** — add `staff: true` to the page in `AdminLayout.jsx` and `CommandPalette.jsx`, and use `_require_writer(request, "read")` for its GET endpoints.
 - **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
 - **A step that fails** — raise an exception, or return `{"__error": "message", …}`; both fail the run unless the step's `fail_mode` is `continue`. Never report a failure under another key, such as `error` or `ok: false` alone.
+- **Loops** — `_LoopPlan` in `app/core/executor.py` decides which steps run per item: everything behind `body`, up to an Aggregate step or a step that also waits for `done`. They run through `_run_sequential` like any other step, and get one trace with `runs`. Never rely on a step in a loop running outside it.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
@@ -363,6 +364,7 @@ OWNER_EMAIL=
 | Webhook tokens | A flow's webhook token is only sent to people and API tokens that may run the flow |
 | Scripts and schedules | Only admins and owners can see scripts and Python workflows; a schedule only starts flows of its own workspace |
 | Failed steps | A returned `__error` counts as a failure (`_returned_error()` in `executor.py`), also inside loops; failed runs keep their traces |
+| Loops | Every step in a loop runs exactly once per item (`_LoopPlan`), with its own conditions, retries and inner loops; Aggregate gets every item; `tests/test_loops.py` |
 
 ---
 

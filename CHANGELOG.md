@@ -6,6 +6,15 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased] — 2026-04-29 — Workspace UX, Setup Recovery & Admin Polish
 
+### Loops
+- **Every step in a loop runs exactly once per item** — before, only the first two steps ran per item, and all steps ran one extra time after the last item, so a loop that sends messages sent one too many
+- **A loop ends at an Aggregate step**, or at a step that is also connected to "Done". Everything after that runs once
+- **Aggregate** collects the results of all items; it only got the last one
+- **Conditions, retries and loops inside a loop** work for each item
+- **An empty list** runs none of the steps in the loop
+- **The loop example** handles its items; it never found any. To get the new version, delete the old example and use Restore examples
+- **Runs page** — one line per step in a loop, with how often it ran
+
 ### Failed steps
 - **A step that fails makes the run fail** — steps such as Slack, Google Sheets, Airtable, Redis, S3 and SSH reported some errors only in their output, and the run still counted as succeeded. To let a run go on, set "On failure" to "continue" in the step
 - **Loops** — every item is still tried; if any failed, the run fails and says how many

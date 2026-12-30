@@ -107,9 +107,9 @@ function NodeHints({ type, currentGraph, nodeConfig }) {
   );
   if (type === "action.loop") return (
     <div style={{ ...hintBox }}>
-      <div style={{ color: "#7e22ce", marginBottom: 3 }}>● Body → runs per item</div>
-      <div style={{ color: "var(--text-muted-2)", marginBottom: 4 }}>● Done → after all iterations</div>
-      Each body node receives the current item as input.
+      <div style={{ color: "#7e22ce", marginBottom: 3 }}>● Body → these steps run once per item</div>
+      <div style={{ color: "var(--text-muted-2)", marginBottom: 4 }}>● Done → runs once, after the last item</div>
+      Use <code>{"{{item.name}}"}</code> for a field of the current item. An Aggregate step ends the body and collects the results.
     </div>
   );
   if (type === "action.transform") return (

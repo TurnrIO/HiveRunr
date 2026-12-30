@@ -75,7 +75,7 @@ def test_loop_tries_every_item_and_then_fails(step):
         return FAILED if inp == 2 else {"sent": True}
     step.side_effect = send
     events = []
-    with pytest.raises(RuntimeError, match="1 of 3 items failed. Item 2: service said no") as e:
+    with pytest.raises(RuntimeError, match="1 of 3 items failed. Item 2: .*service said no") as e:
         run_graph(loop(), node_callback=events.append)
     assert seen == [1, 2, 3]
     assert (e.value.traces[-1]["node_id"], e.value.traces[-1]["input"]) == ("send", 2)
@@ -86,11 +86,6 @@ def test_loop_step_that_may_fail(step):
     step.side_effect = lambda config, inp, *a, **k: FAILED if inp == 2 else {"sent": True}
     result = run_graph(loop(fail_mode="continue"))
     assert [r["sent"] for r in result["context"]["loop"]["loop_results"]] == [True, False, True]
-
-
-def test_loop_does_not_fail_on_the_extra_pass_after_the_last_item(step):
-    step.side_effect = lambda config, inp, *a, **k: {"sent": True} if isinstance(inp, int) else FAILED
-    assert run_graph(loop())["context"]["loop"]["count"] == 3
 
 
 def test_loop_skips_a_disabled_step(step):

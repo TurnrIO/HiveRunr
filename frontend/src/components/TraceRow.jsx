@@ -22,7 +22,8 @@ export function TraceTable({ traces }) {
  *
  * Props:
  *   t      {object}   — trace object { node_id, label, type, status, duration_ms,
- *                        attempts, input, output, error }
+ *                        attempts, input, output, error, runs }; a step in a loop has
+ *                        one trace, and runs says how often it ran
  */
 function TraceRow({ t }) {
   const [open, setOpen] = useState(false);
@@ -43,6 +44,9 @@ function TraceRow({ t }) {
         </td>
         <td style={{ color: "var(--text)", fontWeight: 500 }}>
           {t.label || t.node_id}
+          {t.runs > 0 && (
+            <span title="Times this step ran in the loop" style={{ color: "var(--text-muted)", fontWeight: 400 }}> ×{t.runs}</span>
+          )}
         </td>
         <td style={{ fontFamily: "monospace", fontSize: 11, color: "var(--text-muted)" }}>
           {t.type}

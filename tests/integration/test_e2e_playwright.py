@@ -501,6 +501,24 @@ def test_run_with_a_failed_step_shows_which_one(page, make_flow):
     expect(details.get_by_text("step 2")).to_have_count(0)
 
 
+def test_loop_runs_each_step_once_per_item(page, make_flow):
+    name = f"e2e loop {uuid.uuid4().hex[:6]}"
+    graph_id = make_flow(name, ("action.transform", {"expression": "['a', 'b', 'c']"}), ("action.loop", {}),
+                         ("action.log", {"message": "{{item}}"}), ("action.transform", {"expression": "input"}),
+                         ("action.log", {"message": "third"}), ("action.aggregate", {}))
+    graph = page.request.get(f"/api/graphs/{graph_id}").json()
+    data = graph["graph_data"]
+    data["edges"][1]["sourceHandle"] = "body"
+    assert page.request.put(f"/api/graphs/{graph_id}", data={"graph_data": data}).ok
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(6)
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.locator(".node-status-badge")).to_have_text([re.compile("✓")] * 6, timeout=30_000)
+    page.goto("/logs")
+    page.get_by_text(name).first.click()
+    expect(page.locator("table").get_by_text("×3")).to_have_count(3)
+
+
 def test_canvas_save_button_saves_changes(page, make_flow):
     graph_id = make_flow("e2e before", ("trigger.manual", {}))
     page.goto(f"/canvas#graph-{graph_id}")

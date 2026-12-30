@@ -46,6 +46,7 @@
         "data": {
           "label": "Filter Incomplete",
           "config": {
+            "field": "body",
             "expression": "not item.get('completed', True)"
           }
         }
