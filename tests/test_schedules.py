@@ -1,5 +1,7 @@
 """Cron parsing and the scheduler's job list."""
 import datetime
+import sys
+from unittest import mock
 
 import pytest
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -65,3 +67,13 @@ def test_edited_schedule_replaces_the_job(sync):
     assert sync({"id": 1, "cron": "oops"}) == {}          # the old time must not keep running
     assert "hour='7'" in sync({"id": 1, "cron": "0 7 * * *"})["1"]
     assert sync({"id": 1, "cron": "0 7 * * *", "enabled": False}) == {}
+
+
+@pytest.mark.parametrize("graph, started", [({"enabled": True, "priority": 5}, 1), ({"enabled": False, "priority": 5}, 0), (None, 0)])
+def test_schedule_does_not_start_a_flow_that_is_off(monkeypatch, graph, started):
+    calls = []
+    monkeypatch.setitem(sys.modules, "app.worker", mock.MagicMock())
+    monkeypatch.setattr("app.core.db.get_graph", lambda graph_id: graph)
+    monkeypatch.setattr("app.core.dispatch.dispatch_graph", lambda *a, **k: calls.append(a))
+    sched._make_job({"id": 1, "graph_id": 3, "payload": {}})()
+    assert len(calls) == started

@@ -19,6 +19,8 @@ import { NodeEditorModal }  from "./NodeEditorModal.jsx";
 import { OpenModal }        from "./OpenModal.jsx";
 import { TestPayloadModal } from "./TestPayloadModal.jsx";
 import { ValidationModal }  from "./ValidationModal.jsx";
+import { SetupBanner }      from "./SetupBanner.jsx";
+import { TemplateDialog }   from "../../components/TemplateDialog.jsx";
 import { HistoryModal }     from "./HistoryModal.jsx";
 import { PermissionsModal } from "./PermissionsModal.jsx";
 import { ShortcutsModal }     from "./ShortcutsModal.jsx";
@@ -32,12 +34,7 @@ import { useTheme } from "../../contexts/ThemeContext.jsx";
 /** Per-node validation issues — Map<nodeId, {level,msg}[]> */
 export const ValidationContext = createContext(new Map());
 
-const QUICK_START_TEMPLATES = [
-  { slug: "email_to_slack", icon: "📧", label: "Email → Slack" },
-  { slug: "webhook_to_notion", icon: "🔗", label: "Webhook → Notion" },
-  { slug: "sheets_to_slack_report", icon: "⏰", label: "Sheets report" },
-  { slug: "csv_to_db", icon: "🔄", label: "CSV → Database" },
-];
+const QUICK_START_TEMPLATES = ["daily_health_check", "github_issue_to_slack", "llm_summarizer", "example_transform"];
 
 /* ── RFC 4122 v4 UUID ──────────────────────────────────────────────────── */
 function uid() {
@@ -243,7 +240,8 @@ function CanvasApp() {
   const [replayEdit,      setReplayEdit]      = useState(null);
   const [hoveredNodeId,   setHoveredNodeId]   = useState(null);
   const [spacePanning,    setSpacePanning]    = useState(false); // Space-to-pan mode
-  const [quickTemplateBusy, setQuickTemplateBusy] = useState(null);
+  const [quickTemplates, setQuickTemplates] = useState([]);
+  const [chosenTemplate, setChosenTemplate] = useState(null);
 
   // Dependency highlight — compute upstream (blue) + downstream (green) sets when hovering
   const { upstreamIds, downstreamIds } = useMemo(() => {
@@ -371,7 +369,11 @@ function CanvasApp() {
   /* ── Startup effects ─────────────────────────────────────────────────── */
   useEffect(() => {
     loadGraphList();
-    api("GET", "/api/credentials").then(setCredentials).catch(() => {});
+    const loadCredentials = () => api("GET", "/api/credentials").then(setCredentials).catch(() => {});
+    loadCredentials();
+    window.addEventListener("focus", loadCredentials);   // back from adding one in another tab
+    api("GET", "/api/templates").then(list => setQuickTemplates(
+      QUICK_START_TEMPLATES.map(slug => (list || []).find(t => t.slug === slug)).filter(Boolean))).catch(() => {});
     api("GET", "/api/auth/me").then(setCurrentUser).catch(() => {});
     api("GET", "/api/workspaces/my/list").then(list => {
       setWorkspaces(list || []);
@@ -379,6 +381,7 @@ function CanvasApp() {
       const active = wid ? (list || []).find(w => String(w.id) === String(wid)) : null;
       setActiveWorkspace(active || (list && list[0]) || null);
     }).catch(() => {});
+    return () => window.removeEventListener("focus", loadCredentials);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Auto-open from sessionStorage or URL hash ───────────────────────── */
@@ -1180,29 +1183,21 @@ function CanvasApp() {
 
   async function onFromTemplate(created) {
     try {
-      await loadGraphList();
-      showToast(`Created "${created.name}" from template`);
-      setShowModal(false);
-      const full = await api("GET", `/api/graphs/${created.id}`);
-      onSelectGraph(full);
+      setChosenTemplate(null);
+      setCredentials(await api("GET", "/api/credentials") || []);
+      await Promise.all([loadGraphList(), onSelectGraph(created)]);
+      showToast(`Created "${created.name}"`);
     } catch (e) { showToast(e.message, "error"); }
   }
 
-  async function startFromQuickTemplate(slug) {
-    setQuickTemplateBusy(slug);
+  async function switchFlowOn() {
     try {
-      const tpl = await api("GET", `/api/templates/${slug}`);
-      const created = await api("POST", "/api/graphs/import", {
-        name: tpl.name,
-        description: tpl.description || "",
-        graph_data: tpl.graph_data,
-      });
-      await onFromTemplate(created);
-    } catch (e) {
-      showToast(`Template import failed: ${e.message}`, "error");
-    } finally {
-      setQuickTemplateBusy(null);
-    }
+      if (isDirty) await api("PUT", `/api/graphs/${currentGraph.id}`, { name: graphName, graph_data: buildGraphData() });
+      await api("PUT", `/api/graphs/${currentGraph.id}`, { enabled: true });
+      setCurrentGraph(g => ({ ...g, enabled: true }));
+      setIsDirty(false);
+      showToast("Switched on");
+    } catch (e) { showToast(e.message, "error"); }
   }
 
   async function duplicateGraph(g) {
@@ -1423,6 +1418,15 @@ function CanvasApp() {
             nodes={nodes}
             onClear={() => loadInspectorRun(null)}
           />
+          <SetupBanner
+            graph={currentGraph}
+            nodes={nodes}
+            edges={edges}
+            credentials={credentials}
+            readOnly={currentUser?.role === "viewer"}
+            onOpenNode={setSelectedNode}
+            onSwitchOn={switchFlowOn}
+          />
           {/* ── Alignment toolbar (shown when ≥2 nodes selected) ── */}
           <AlignmentToolbar
             nodes={nodes}
@@ -1464,14 +1468,13 @@ function CanvasApp() {
                   </button>
                 </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                  {QUICK_START_TEMPLATES.map(t => (
+                  {quickTemplates.map(t => (
                     <button key={t.slug} className="btn btn-ghost"
                       style={{ fontSize: 11, padding: "4px 10px", color: "var(--text-muted)" }}
-                      onClick={() => startFromQuickTemplate(t.slug)}
-                      disabled={quickTemplateBusy != null}
-                      title={`Start from the ${t.label} template`}
+                      onClick={() => setChosenTemplate(t)}
+                      title={t.description}
                     >
-                      {quickTemplateBusy === t.slug ? "⟳ Creating…" : `${t.icon} ${t.label}`}
+                      {t.name}
                     </button>
                   ))}
                 </div>
@@ -1555,7 +1558,7 @@ function CanvasApp() {
           onDuplicate={duplicateGraph}
           onDelete={deleteGraph}
           onRename={renameGraph}
-          onFromTemplate={onFromTemplate}
+          onTemplate={t => { setShowModal(false); setChosenTemplate(t); }}
           showToast={showToast}
         />
       )}
@@ -1590,6 +1593,15 @@ function CanvasApp() {
           onChange={setEdgeLabelInput}
           onConfirm={updateEdgeLabel}
           onClose={() => setSelectedEdge(null)}
+        />
+      )}
+
+      {chosenTemplate && (
+        <TemplateDialog
+          template={chosenTemplate}
+          onClose={() => setChosenTemplate(null)}
+          onCreated={onFromTemplate}
+          showToast={showToast}
         />
       )}
 

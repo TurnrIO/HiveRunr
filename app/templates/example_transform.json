@@ -1,0 +1,100 @@
+{
+  "name": "🐍 Python Data Transform",
+  "description": "Fetches a list of people and picks out their email addresses with a Python expression.",
+  "category": "Learn",
+  "tags": [
+    "python",
+    "transform"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex5_n1",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 200
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex5_n2",
+        "type": "action.http_request",
+        "position": {
+          "x": 280,
+          "y": 200
+        },
+        "data": {
+          "label": "Fetch Users",
+          "config": {
+            "url": "https://jsonplaceholder.typicode.com/users?_limit=5",
+            "method": "GET"
+          }
+        }
+      },
+      {
+        "id": "ex5_n3",
+        "type": "action.transform",
+        "position": {
+          "x": 520,
+          "y": 200
+        },
+        "data": {
+          "label": "Extract Emails",
+          "config": {
+            "expression": "{'emails': ', '.join(u['email'] for u in input['body']), 'count': len(input['body'])}"
+          }
+        }
+      },
+      {
+        "id": "ex5_n4",
+        "type": "action.log",
+        "position": {
+          "x": 760,
+          "y": 200
+        },
+        "data": {
+          "label": "Log Emails",
+          "config": {
+            "message": "Found {{ex5_n3.count}} users: {{ex5_n3.emails}}"
+          }
+        }
+      },
+      {
+        "id": "ex5_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 360
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "The Transform step takes one Python expression.\n'input' is the output of the step before it."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex5_e1",
+        "source": "ex5_n1",
+        "target": "ex5_n2"
+      },
+      {
+        "id": "ex5_e2",
+        "source": "ex5_n2",
+        "target": "ex5_n3"
+      },
+      {
+        "id": "ex5_e3",
+        "source": "ex5_n3",
+        "target": "ex5_n4"
+      }
+    ]
+  }
+}

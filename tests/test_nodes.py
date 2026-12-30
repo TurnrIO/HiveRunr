@@ -45,9 +45,8 @@ def test_transform_context_access():
 def test_transform_invalid_expression_raises():
     from app.nodes.action_transform import run
     log, _ = make_logger()
-    out = run({"expression": "this is not python &&"}, {}, {}, log)
-    assert isinstance(out, dict)
-    assert "__error" in out
+    with pytest.raises(ValueError, match="invalid expression"):
+        run({"expression": "import os"}, {}, {}, log)
 
 
 def test_transform_missing_expression_returns_empty():

@@ -1,14 +1,48 @@
 {
   "name": "LLM Summarizer",
-  "description": "Fetches content from a URL, passes it to an LLM for summarization, then sends the result via Slack.",
+  "description": "Fetches a web page, has an AI model summarise it and posts the result to Slack.",
   "category": "AI",
-  "tags": ["llm", "openai", "slack", "summarize", "http"],
+  "tags": [
+    "llm",
+    "openai",
+    "slack",
+    "summarize",
+    "http"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_URL",
+      "kind": "text",
+      "label": "Page to summarise",
+      "placeholder": "https://example.com/article"
+    },
+    {
+      "key": "my-openai",
+      "kind": "credential",
+      "label": "OpenAI key",
+      "types": [
+        "openai_api"
+      ]
+    },
+    {
+      "key": "my-slack",
+      "kind": "credential",
+      "label": "Slack webhook",
+      "types": [
+        "slack",
+        "webhook"
+      ]
+    }
+  ],
   "graph_data": {
     "nodes": [
       {
         "id": "trigger1",
         "type": "trigger.manual",
-        "position": {"x": 60, "y": 200},
+        "position": {
+          "x": 60,
+          "y": 200
+        },
         "data": {
           "label": "Manual trigger",
           "config": {},
@@ -20,11 +54,14 @@
       {
         "id": "http1",
         "type": "action.http_request",
-        "position": {"x": 325, "y": 200},
+        "position": {
+          "x": 325,
+          "y": 200
+        },
         "data": {
           "label": "Fetch content",
           "config": {
-            "url": "https://your-content-source.example.com/latest",
+            "url": "YOUR_URL",
             "method": "GET"
           },
           "disabled": false,
@@ -35,13 +72,17 @@
       {
         "id": "llm1",
         "type": "action.llm_call",
-        "position": {"x": 590, "y": 200},
+        "position": {
+          "x": 590,
+          "y": 200
+        },
         "data": {
           "label": "Summarize with LLM",
           "config": {
             "model": "gpt-4o-mini",
             "system": "You are a concise summarizer. Keep summaries under 3 sentences.",
-            "prompt": "Please summarize the following content:\n\n{{http1.body}}"
+            "prompt": "Please summarize the following content:\n\n{{http1.body}}",
+            "api_key": "{{creds.my-openai}}"
           },
           "disabled": false,
           "retry_max": 1,
@@ -51,7 +92,10 @@
       {
         "id": "slack1",
         "type": "action.slack",
-        "position": {"x": 855, "y": 200},
+        "position": {
+          "x": 855,
+          "y": 200
+        },
         "data": {
           "label": "Post summary",
           "config": {
@@ -65,9 +109,27 @@
       }
     ],
     "edges": [
-      {"id": "e1", "source": "trigger1", "target": "http1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e2", "source": "http1", "target": "llm1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e3", "source": "llm1", "target": "slack1", "sourceHandle": null, "targetHandle": null}
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "http1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e2",
+        "source": "http1",
+        "target": "llm1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e3",
+        "source": "llm1",
+        "target": "slack1",
+        "sourceHandle": null,
+        "targetHandle": null
+      }
     ]
   }
 }

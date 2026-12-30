@@ -1,0 +1,127 @@
+{
+  "name": "🔄 Loop + Notify Per Item",
+  "description": "Fetches a to-do list, keeps the open items and handles them one by one.",
+  "category": "Learn",
+  "tags": [
+    "loop",
+    "filter"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex3_n1",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 220
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex3_n2",
+        "type": "action.http_request",
+        "position": {
+          "x": 280,
+          "y": 220
+        },
+        "data": {
+          "label": "Fetch Todos",
+          "config": {
+            "url": "https://jsonplaceholder.typicode.com/todos?_limit=10",
+            "method": "GET"
+          }
+        }
+      },
+      {
+        "id": "ex3_n3",
+        "type": "action.filter",
+        "position": {
+          "x": 500,
+          "y": 220
+        },
+        "data": {
+          "label": "Filter Incomplete",
+          "config": {
+            "expression": "not item.get('completed', True)"
+          }
+        }
+      },
+      {
+        "id": "ex3_n4",
+        "type": "action.loop",
+        "position": {
+          "x": 720,
+          "y": 220
+        },
+        "data": {
+          "label": "Loop Items",
+          "config": {
+            "field": "items",
+            "max_items": "20"
+          }
+        }
+      },
+      {
+        "id": "ex3_n5",
+        "type": "action.log",
+        "position": {
+          "x": 960,
+          "y": 140
+        },
+        "data": {
+          "label": "Log Item",
+          "config": {
+            "message": "Todo: {{item.title}}"
+          }
+        }
+      },
+      {
+        "id": "ex3_n6",
+        "type": "action.log",
+        "position": {
+          "x": 720,
+          "y": 400
+        },
+        "data": {
+          "label": "Done",
+          "config": {
+            "message": "Loop complete"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex3_e1",
+        "source": "ex3_n1",
+        "target": "ex3_n2"
+      },
+      {
+        "id": "ex3_e2",
+        "source": "ex3_n2",
+        "target": "ex3_n3"
+      },
+      {
+        "id": "ex3_e3",
+        "source": "ex3_n3",
+        "target": "ex3_n4"
+      },
+      {
+        "id": "ex3_e4",
+        "source": "ex3_n4",
+        "target": "ex3_n5",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "ex3_e5",
+        "source": "ex3_n4",
+        "target": "ex3_n6",
+        "sourceHandle": "done"
+      }
+    ]
+  }
+}

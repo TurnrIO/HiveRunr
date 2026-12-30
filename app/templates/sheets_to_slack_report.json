@@ -1,17 +1,56 @@
 {
   "name": "Google Sheets → Slack Report",
-  "description": "Reads rows from a Google Sheet and sends a formatted summary to Slack on a schedule.",
+  "description": "Counts the rows in a Google Sheet and posts the number to Slack every Friday.",
   "category": "Reporting",
-  "tags": ["google_sheets", "slack", "report", "cron"],
+  "tags": [
+    "google_sheets",
+    "slack",
+    "report",
+    "cron"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_SPREADSHEET_ID",
+      "kind": "text",
+      "label": "Google Sheet ID",
+      "placeholder": "the long code in the sheet's address"
+    },
+    {
+      "key": "my-google-sa",
+      "kind": "credential",
+      "label": "Google service account",
+      "types": [
+        "google_oauth",
+        "generic"
+      ],
+      "hint": "The JSON key of a service account, saved as Generic Secret"
+    },
+    {
+      "key": "my-slack",
+      "kind": "credential",
+      "label": "Slack webhook",
+      "types": [
+        "slack",
+        "webhook"
+      ]
+    }
+  ],
   "graph_data": {
     "nodes": [
       {
         "id": "trigger1",
         "type": "trigger.cron",
-        "position": {"x": 60, "y": 200},
+        "position": {
+          "x": 60,
+          "y": 200
+        },
         "data": {
           "label": "Every Friday 4pm",
-          "config": {"cron": "0 16 * * 5", "timezone": "UTC", "description": "Fridays at 4pm"},
+          "config": {
+            "cron": "0 16 * * 5",
+            "timezone": "UTC",
+            "description": "Fridays at 4pm"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -20,7 +59,10 @@
       {
         "id": "sheets1",
         "type": "action.google_sheets",
-        "position": {"x": 325, "y": 200},
+        "position": {
+          "x": 325,
+          "y": 200
+        },
         "data": {
           "label": "Read sheet data",
           "config": {
@@ -38,7 +80,10 @@
       {
         "id": "transform1",
         "type": "action.transform",
-        "position": {"x": 590, "y": 200},
+        "position": {
+          "x": 590,
+          "y": 200
+        },
         "data": {
           "label": "Summarise rows",
           "config": {
@@ -52,7 +97,10 @@
       {
         "id": "slack1",
         "type": "action.slack",
-        "position": {"x": 855, "y": 200},
+        "position": {
+          "x": 855,
+          "y": 200
+        },
         "data": {
           "label": "Send weekly report",
           "config": {
@@ -66,9 +114,27 @@
       }
     ],
     "edges": [
-      {"id": "e1", "source": "trigger1", "target": "sheets1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e2", "source": "sheets1", "target": "transform1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e3", "source": "transform1", "target": "slack1", "sourceHandle": null, "targetHandle": null}
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "sheets1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e2",
+        "source": "sheets1",
+        "target": "transform1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e3",
+        "source": "transform1",
+        "target": "slack1",
+        "sourceHandle": null,
+        "targetHandle": null
+      }
     ]
   }
 }

@@ -140,16 +140,16 @@ def test_example_flows_are_visible_and_stay_deleted(db, monkeypatch):
     for name in ("create_graph", "get_default_workspace", "get_graph_by_name", "get_setting", "set_setting"):
         monkeypatch.setattr(seeds, name, getattr(db, name))
     ws = db.get_default_workspace()["id"]
-    names = {eg["name"] for eg in seeds.EXAMPLE_GRAPHS}
+    names = {t["name"] for t in seeds.example_templates()}
 
     def examples():
-        return {g["name"]: g["id"] for g in db.list_graphs(ws, page_size=100) if g["name"] in names}
+        return {g["name"]: g["id"] for g in db.list_graphs(ws, page_size=100) if g["is_example"]}
 
     try:
         db.set_setting("examples_seeded", "")
         seeds.seed_new_install()
         assert set(examples()) == names
-        gone = "🤖 LLM Summariser"
+        gone = "🐍 Python Data Transform"
         db.delete_graph(examples()[gone])
         seeds.seed_new_install()                     # the next start
         assert set(examples()) == names - {gone}

@@ -1,0 +1,84 @@
+{
+  "name": "⏰ Scheduled Cron Flow",
+  "description": "Runs every day at a set time. Edit the Cron step to change when.",
+  "category": "Learn",
+  "tags": [
+    "cron"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex6_n1",
+        "type": "trigger.cron",
+        "position": {
+          "x": 60,
+          "y": 200
+        },
+        "data": {
+          "label": "Every day at 9am",
+          "config": {
+            "cron": "0 9 * * *",
+            "timezone": "UTC",
+            "description": "Daily at 9am UTC"
+          }
+        }
+      },
+      {
+        "id": "ex6_n2",
+        "type": "action.http_request",
+        "position": {
+          "x": 320,
+          "y": 200
+        },
+        "data": {
+          "label": "Fetch Data",
+          "config": {
+            "url": "https://hacker-news.firebaseio.com/v0/topstories.json",
+            "method": "GET"
+          }
+        }
+      },
+      {
+        "id": "ex6_n3",
+        "type": "action.log",
+        "position": {
+          "x": 580,
+          "y": 200
+        },
+        "data": {
+          "label": "Log Result",
+          "config": {
+            "message": "Scheduled run complete. First story ID: {{ex6_n2.body.0}}"
+          }
+        }
+      },
+      {
+        "id": "ex6_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 360
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Save this flow to start the schedule.\nEdit the Cron step to change the time.\nTime zones look like UTC, Europe/London or US/Eastern."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex6_e1",
+        "source": "ex6_n1",
+        "target": "ex6_n2"
+      },
+      {
+        "id": "ex6_e2",
+        "source": "ex6_n2",
+        "target": "ex6_n3"
+      }
+    ]
+  }
+}

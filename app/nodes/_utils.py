@@ -1,6 +1,7 @@
 """Shared utilities for node modules."""
 import ast
 import re
+import string
 import json
 from json import JSONDecodeError
 
@@ -9,6 +10,25 @@ SAFE_BUILTINS = {'len': len, 'str': str, 'int': int, 'float': float,
                    'range': range, 'abs': abs, 'min': min, 'max': max, 'round': round,
                    'sum': sum, 'any': any, 'all': all, 'sorted': sorted,
                    'isinstance': isinstance, 'issubclass': issubclass}
+
+
+# What an expression may call on a module
+MODULE_FUNCTIONS = {
+    'json': ('dumps', 'loads'),
+    're': ('search', 'match', 'fullmatch', 'findall', 'sub', 'split'),
+}
+RE_FLAGS = ('I', 'IGNORECASE', 'M', 'MULTILINE', 'S', 'DOTALL')
+
+
+def _is_plain_format(node) -> bool:
+    """Whether node is a literal text whose {fields} are only names or numbers."""
+    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return False
+    try:
+        return all('{' not in spec and (not field or field.replace('_', '').isalnum())
+                   for _, field, spec, _ in string.Formatter().parse(node.value) if field is not None)
+    except ValueError:
+        return False
 
 
 def _safe_eval(expr: str, local_vars: dict) -> bool:
@@ -47,11 +67,33 @@ def _safe_eval(expr: str, local_vars: dict) -> bool:
         # Other
         ast.IfExp,  # ternary  x if cond else y
         ast.Starred,
+        # Comprehensions and f-strings
+        ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.comprehension,
+        ast.JoinedStr, ast.FormattedValue,
+        ast.keyword,
         # Contexts (yielded by ast.walk())
         ast.Load, ast.Store, ast.Del,
         # Calls — validated more precisely in _check below
         ast.Call,
     }
+
+    # Modules may only be used to call these functions, e.g. json.dumps(x): passed
+    # around as a value, a module would give access to other modules.
+    modules = {m: f for m, f in MODULE_FUNCTIONS.items() if m == 'json' or m in local_vars}
+    module_uses = set()
+
+    def _module_attribute(node, names):
+        return (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                and node.value.id in modules and node.attr in names(node.value.id))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _module_attribute(node.func, lambda m: modules[m]):
+            if any(k.arg not in ('indent', 'ensure_ascii', 'sort_keys', 'flags', 'count', 'maxsplit') for k in node.keywords):
+                raise ValueError(f"{node.func.value.id}.{node.func.attr}() has an option that is not allowed")
+            module_uses |= {node.func, node.func.value}
+            for arg in ast.walk(ast.Tuple([*node.args, *(k.value for k in node.keywords)])):
+                if _module_attribute(arg, lambda m: RE_FLAGS if m == 're' else ()):
+                    module_uses |= {arg, arg.value}
 
     # Builtin names that are NOT allowed (too powerful)
     FORBIDDEN_BUILTINS = {
@@ -68,10 +110,22 @@ def _safe_eval(expr: str, local_vars: dict) -> bool:
         node_type = type(node)
         if node_type not in ALLOWED_AST_NODES:
             raise ValueError(f"Unsafe or unsupported expression element: {node_type.__name__}")
+        if node in module_uses:
+            return True
         if node_type is ast.Name:
+            if node.id in modules:
+                raise ValueError(f"'{node.id}' can only be used to call: "
+                                 + ", ".join(f"{node.id}.{f}()" for f in modules[node.id]))
             if node.id in FORBIDDEN_BUILTINS:
                 raise ValueError(f"Forbidden builtin: {node.id}")
         if node_type is ast.Attribute:
+            # Python internals, wherever they appear: a comprehension can call what it finds in a list
+            if node.attr.startswith(('_', 'gi_', 'cr_', 'ag_', 'tb_', 'f_', 'co_', 'func_')):
+                raise ValueError(f"Forbidden attribute/method: {node.attr}")
+            # format() can read attributes by itself, unseen by these checks
+            if node.attr in ('format', 'format_map') and not _is_plain_format(node.value):
+                raise ValueError("format() only works on a text with plain fields such as {} or {name}; "
+                                 "use an f-string instead: f\"{input['name']}\"")
             # Disallow attribute access on the 'json' module or other suspicious globals
             if isinstance(node.value, ast.Name) and node.value.id in ('json', 'os', 'sys', 'subprocess', 'builtins'):
                 raise ValueError(f"Attribute access on '{node.value.id}' is not allowed")
@@ -113,7 +167,7 @@ def _safe_eval(expr: str, local_vars: dict) -> bool:
 
     try:
         code = compile(tree, '<expr>', 'eval')
-        return eval(code, {"__builtins__": SAFE_BUILTINS}, local_vars)
+        return eval(code, {"__builtins__": SAFE_BUILTINS, "json": json, **local_vars})
     except (TypeError, NameError, KeyError, IndexError, AttributeError, ValueError):
         # Re-raise our own ValueErrors from the check above
         raise
@@ -145,11 +199,29 @@ def _resolve_cred_raw(cred_name: str, creds: dict):
     return raw
 
 
+_MISSING = object()
+
+
+def _lookup(value, path: str):
+    """Follow a path such as "body.items[0].title". Returns _MISSING when it leads nowhere."""
+    if isinstance(value, dict) and path in value:   # a key that itself contains a dot
+        return value[path]
+    for part in path.replace("[", ".").replace("]", "").strip(".").split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return _MISSING
+    return value
+
+
 def _render(text: str, ctx: dict, creds: dict = None, predecessor_ids=None) -> str:
     """
     Render template variables in text.
     Supports:
-    - {{node_id.field}} — reference output of a previous node
+    - {{node_id.field}} — reference output of a previous node, also deeper:
+      {{node_id.body.user.name}}, {{node_id.items[0].title}} or {{node_id.items.0.title}}
     - {{creds.name}} or {{creds.name.field}} — credential vault access
 
     Args:
@@ -198,9 +270,8 @@ def _render(text: str, ctx: dict, creds: dict = None, predecessor_ids=None) -> s
         if val is None:
             return m.group(0)
         if field:
-            if isinstance(val, dict):
-                val = val.get(field, m.group(0))
-            else:
+            val = _lookup(val, field)
+            if val is _MISSING:
                 return m.group(0)
         return str(val) if not isinstance(val, str) else val
 

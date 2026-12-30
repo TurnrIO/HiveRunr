@@ -33,7 +33,7 @@ app/
   main.py             — FastAPI app + middleware
   nodes/              — built-in node modules (one file per node type)
   nodes/custom/       — hot-reloadable custom nodes (no restart needed)
-migrations/versions/  — Alembic migration files (0001 … 0020)
+migrations/versions/  — Alembic migration files (0001 … 0021)
 frontend/             — Vite + React source (see Frontend architecture below)
 install.sh            — curl | bash one-liner installer
 setup.sh              — interactive first-run configurator
@@ -210,6 +210,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
+- **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
@@ -350,6 +351,9 @@ OWNER_EMAIL=
 | Settings check | `app/core/settings.py` checks `.env` when the API, worker or scheduler starts: missing required settings stop the start with a full list, other mistakes are logged and shown on the System page |
 | Webhook address | The flow list shows and copies the address that works; every page builds it with `webhookUrl()` in `api/client.js` |
 | API docs | `/docs` works: Swagger UI is bundled (`frontend/docs.html`) instead of loaded from a CDN, and endpoints are grouped; `/redoc` redirects to it. New routers need `tags=[…]` in `main.py` |
+| Templates | Templates and example flows are one set of files (`app/templates/*.json`, format in `app/core/flow_templates.py`). A dialog asks for what a template needs; a flow with something missing starts switched off and the canvas lists what is left (`SetupBanner.jsx`). Examples are marked by `graph_workflows.is_example` (migration 0021). `tests/test_templates.py` runs every template |
+| Expressions | List comprehensions, f-strings and `json.dumps()`/`json.loads()` work in Transform, Condition, Filter and Switch; an invalid Transform expression fails the run. `{{step.a.b}}` and `{{step.items[0].name}}` are filled in |
+| Switched-off flows | A schedule no longer starts a flow that is switched off |
 
 ---
 

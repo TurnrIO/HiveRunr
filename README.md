@@ -130,7 +130,7 @@ That keeps the same service topology but publishes Caddy on `http://localhost:99
 |---|---|
 | **Dashboard** | Live run feed, workflow toggle, manual triggers, run replay |
 | **Canvas Flows** | List and manage visual graph flows |
-| **Templates** | One-click flow templates by category |
+| **Templates** | Ready-made flows; a short form asks for what each one needs |
 | **Metrics** | Run volume charts, success/failure rates, top failing flows |
 | **Scripts** | Manage and edit Python scripts executed by `action.run_script` |
 | **Credentials** | Credential store for nodes (SMTP, SSH, Telegram, etc.) |
@@ -214,7 +214,7 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 - **Retry policy** — configurable max attempts + delay per node
 - **Fail mode** — `abort` (default) or `continue` (stores error in context, keeps flow running)
 - **Disable/enable** per node without deleting it
-- **Quick-start templates** — the empty canvas view can create starter flows directly from built-in templates like Email → Slack, Webhook → Notion, Sheets report, and CSV → Database
+- **Quick-start templates** — the empty canvas view can create starter flows directly from built-in templates such as Daily Health Check or GitHub Issue → Slack
 - **Live data inspector** — overlay run input/output on any node from a past run
 - **Real-time streaming** — nodes colour in as they execute via SSE
 - **Undo/redo** — full history within a session

@@ -12,11 +12,9 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     logger.info("Transform: evaluating expression")
     expr = _render(config.get('expression') or 'input', context, creds)
     try:
-        result = _safe_eval(expr, {'input': inp, 'context': context, 'json': __import__('json')})
+        result = _safe_eval(expr, {'input': inp, 'context': context})
     except ValueError as exc:
-        return {
-            '__error': f"Unsafe or invalid expression: {exc}"
-        }
+        raise ValueError(f"Unsafe or invalid expression: {exc}") from exc
     except (SyntaxError, NameError, TypeError, ZeroDivisionError, KeyError, AttributeError) as e:
         e_args = getattr(e, 'args', ())
         if isinstance(e, KeyError) and e_args and isinstance(e_args[0], slice):

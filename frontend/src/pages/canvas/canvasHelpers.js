@@ -4,12 +4,6 @@
  * No React imports — safe to import anywhere.
  */
 
-// ── Template-name detection ────────────────────────────────────────────────────
-const TEMPLATE_EMOJIS = /^[📧🤖🔄⚠🔍📊⚡🧪🐍⏰💻📁]/u;
-export function isTemplate(name) {
-  return TEMPLATE_EMOJIS.test(name);
-}
-
 // ── Auto-layout (BFS column assignment) ───────────────────────────────────────
 export function computeAutoLayout(nodes, edges) {
   const ids  = nodes.map(n => n.id);
@@ -118,15 +112,19 @@ export function nodeIssues(node, edges, credNames) {
   // Credential field by name (when a "credential" field is used)
   const credField = cfg.credential;
   if (credField && credField.trim() && !creds.has(credField.trim()))
-    issues.push({ level: "warning", msg: `Credential "${credField}" not found` });
+    issues.push({ level: "warning", msg: `credential "${credField}" does not exist`, setup: true, credential: true });
 
   // Inline {{creds.name}} references
   const configStr = JSON.stringify(cfg);
-  [...configStr.matchAll(/\{\{creds\.([^.}]+)\.[^}]*\}\}/g)].forEach(m => {
+  [...configStr.matchAll(/\{\{creds\.([^.}]+)/g)].forEach(m => {
     const name = m[1].trim();
     if (!creds.has(name))
-      issues.push({ level: "warning", msg: `Credential "{{creds.${name}…}}" not found` });
+      issues.push({ level: "warning", msg: `credential "${name}" does not exist`, setup: true, credential: true });
   });
+
+  // Placeholders left over from a template, such as YOUR_URL
+  new Set(configStr.match(/\bYOUR_[A-Z_]+/g)).forEach(p =>
+    issues.push({ level: "warning", msg: `replace ${p}`, setup: true }));
 
   return issues;
 }

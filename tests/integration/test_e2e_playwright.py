@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(not BASE_URL, reason="HIVERUNR_BASE_URL not set"
 PAGES = {
     "/": "Dashboard",
     "/graphs": "Canvas Flows",
-    "/templates": "Workflow Templates",
+    "/templates": "Templates",
     "/metrics": "Metrics",
     "/scripts": "Scripts",
     "/credentials": "Credentials",
@@ -236,9 +236,47 @@ def test_search_opens_the_matching_page(page):
 
 # ── flows ─────────────────────────────────────────────────────────────────────
 
+def test_template_is_filled_in_and_then_switched_on(page):
+    page.goto("/templates")
+    page.locator("article", has_text="Daily Health Check").get_by_role("button", name="Use template").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Name of your flow").fill("e2e from template")
+    dialog.get_by_label("Address to check").fill("https://example.org/health")
+    expect(dialog).to_contain_text("stays switched off")
+    dialog.get_by_role("button", name="Create flow").click()
+
+    # It opens in the canvas, which lists what is missing
+    expect(page).to_have_url(re.compile("/canvas#flow-"))
+    banner = page.locator(".setup-banner")
+    expect(banner).to_contain_text('credential "my-slack" does not exist')
+    expect(banner).to_contain_text("Switched off")
+    flow = next(g for g in page.request.get("/api/graphs").json()["graphs"] if g["name"] == "e2e from template")
+    assert not flow["enabled"] and "https://example.org/health" in str(flow["graph_data"])
+    cred = page.request.post("/api/credentials", data={"name": "my-slack", "type": "slack", "secret": "{}"}).json()
+    try:
+        page.evaluate("window.dispatchEvent(new Event('focus'))")   # back from another tab
+        banner.get_by_role("button", name="Switch on").click()
+        expect(banner).to_have_count(0)
+        assert page.request.get(f"/api/graphs/{flow['id']}").json()["enabled"]
+    finally:
+        page.request.delete(f"/api/graphs/{flow['id']}")
+        page.request.delete(f"/api/credentials/{cred['id']}")
+
+
+def test_canvas_offers_templates(page):
+    page.goto("/canvas")
+    page.get_by_role("button", name="Python Data Transform").click()
+    page.get_by_role("dialog").get_by_role("button", name="Create flow").click()
+    expect(page.locator(".react-flow__node").first).to_be_visible()
+    expect(page.locator(".setup-banner")).to_have_count(0)   # works right away
+    page.wait_for_url(re.compile("#flow-"))
+    slug = page.url.split("#flow-")[1]
+    page.request.delete(f"/api/graphs/{page.request.get(f'/api/graphs/by-slug/{slug}').json()['id']}")
+
+
 def test_new_install_lists_the_example_flows(page):
     page.goto("/graphs")
-    expect(page.get_by_text("Example Flows")).to_contain_text("(6)")
+    expect(page.get_by_text("Example Flows")).to_contain_text("(4)")
     expect(page.get_by_text("Scheduled Cron Flow")).to_be_visible()
 
 

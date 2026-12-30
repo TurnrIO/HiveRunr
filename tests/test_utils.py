@@ -63,3 +63,16 @@ class TestRenderCreds:
 
     def test_cred_no_creds_dict_unchanged(self):
         assert _render("{{creds.token}}", {}, None) == "{{creds.token}}"
+
+
+@pytest.mark.parametrize("path, expected", [
+    ("n.body.user.name", "Ann"),
+    ("n.items[1].title", "b"),
+    ("n.items.0.title", "a"),
+    ("n.a.b", "dotted key"),
+    ("n.items[5].title", "{{n.items[5].title}}"),
+    ("n.body.nobody", "{{n.body.nobody}}"),
+])
+def test_deeper_paths(path, expected):
+    ctx = {"n": {"body": {"user": {"name": "Ann"}}, "items": [{"title": "a"}, {"title": "b"}], "a.b": "dotted key"}}
+    assert _render("{{" + path + "}}", ctx) == expected
