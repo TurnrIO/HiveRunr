@@ -377,6 +377,7 @@ OWNER_EMAIL=
 | Copies and webhooks | Copied flows start switched off; the settings of the Webhook Trigger step (`_webhook_config()` in `webhooks.py`) are read from `graph_json`, and a disabled step refuses calls; `tests/test_webhook_settings.py` |
 | V4 | Release v0.5.0 — covers PRs 35 to 41; upgrade notes are in the changelog |
 | Token workspace | API tokens only work in their own workspace; `tests/test_token_workspace.py` tries every route |
+| First steps | Checklist on the Dashboard (`FirstSteps.jsx`, `GET /api/first-steps`): ticks come from what is in the workspace; `first_steps_hidden:<workspace>` in `app_settings` keeps it away |
 
 ---
 

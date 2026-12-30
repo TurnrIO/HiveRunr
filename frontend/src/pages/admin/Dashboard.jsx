@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { api, listGraphs } from "../../api/client.js";
+import { FirstSteps } from "../../components/FirstSteps.jsx";
 import { PageHeader } from "../../components/PageHeader.jsx";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
@@ -166,6 +167,7 @@ export function Dashboard({ showToast }) {
         )}
       </PageHeader>
       {ro && <ViewerBanner />}
+      {user && !ro && metrics && <FirstSteps progress={`${metrics.succeeded}/${graphs.length}`} showToast={showToast} />}
 
       <div className="stat-grid">
         {STATS.map(s => (

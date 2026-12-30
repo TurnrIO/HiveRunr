@@ -12,21 +12,20 @@ HiveRunr should be a tool you can install in ten minutes and then trust: a flow 
 
 | | What | Why |
 |---|---|---|
-| 1 | **First steps for a new install** | A short checklist on the Dashboard: set up email, add a credential, run an example, build a flow |
-| 2 | **Help inside the step editor** | Help texts exist for most steps, but the editor does not show them |
-| 3 | **Execution timeline** | After a run, show under each step how long it took compared to the others |
+| 1 | **Help inside the step editor** | Help texts exist for most steps, but the editor does not show them |
+| 2 | **Execution timeline** | After a run, show under each step how long it took compared to the others |
 
 ## Next: a more complete product
 
 | | What | Why |
 |---|---|---|
-| 4 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
-| 5 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
-| 6 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
-| 7 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
-| 8 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
-| 9 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
-| 10 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
+| 3 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
+| 4 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
+| 5 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
+| 6 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
+| 7 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
+| 8 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
+| 9 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
 
 ## Later: ideas, not promises
 
