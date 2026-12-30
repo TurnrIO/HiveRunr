@@ -7,7 +7,8 @@ from pydantic import BaseModel
 from typing import Optional
 
 from app.deps import _check_admin, _resolve_workspace
-from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule, update_run
+from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule
+from app.core.cron import cron_trigger
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,10 +41,37 @@ class ScheduleUpdate(BaseModel):
     run_at: Optional[str] = None
 
 
+def _get_own_schedule(sid: int, request: Request) -> dict:
+    """The schedule, if it exists and belongs to the caller's workspace."""
+    user = _check_admin(request)
+    workspace_id = _resolve_workspace(request, user)
+    s = get_schedule(sid)
+    if not s:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    if workspace_id is not None and s.get("workspace_id") != workspace_id:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return s
+
+
+def _reject_canvas_schedule(s: dict):
+    if s.get("node_id"):
+        raise HTTPException(409, "This schedule comes from a Cron Schedule step. Change it in the flow's canvas.")
+
+
+def _check_cron(body):
+    if body.run_at:
+        return
+    try:
+        cron_trigger(body.cron, body.timezone)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(422, f"Invalid schedule: {exc}")
+
+
 @router.post("/api/schedules")
 def api_create_schedule(body: ScheduleCreate, request: Request):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
+    _check_cron(body)
     return create_schedule(
         body.name, body.workflow, body.graph_id,
         body.cron, body.payload, body.timezone, body.run_at,
@@ -53,59 +81,24 @@ def api_create_schedule(body: ScheduleCreate, request: Request):
 
 @router.put("/api/schedules/{sid}")
 def api_update_schedule(sid: int, body: ScheduleUpdate, request: Request):
-    user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    row = update_schedule(
+    _reject_canvas_schedule(_get_own_schedule(sid, request))
+    _check_cron(body)
+    return update_schedule(
         sid, body.name, body.workflow, body.graph_id,
         body.cron, body.payload, body.timezone, body.run_at,
-        workspace_id=workspace_id
     )
-    if not row:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    if workspace_id is not None and row.get("workspace_id") != workspace_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    return row
 
 
 @router.post("/api/schedules/{sid}/toggle")
 def api_toggle_schedule(sid: int, request: Request):
-    user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    from app.core.db import get_conn
-    try:
-        with get_conn() as conn:
-            cur = conn.cursor()
-            cur.execute("SELECT workspace_id FROM schedules WHERE id=%s", (sid,))
-            row = cur.fetchone()
-    except (AttributeError, RuntimeError):
-        row = None
-    if not row:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    if workspace_id is not None and row.get("workspace_id") != workspace_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    result = toggle_schedule(sid)
-    if not result:
-        raise HTTPException(status_code=404, detail="Schedule not found")
+    _get_own_schedule(sid, request)
+    toggle_schedule(sid)
     return {"id": sid}
-
 
 
 @router.delete("/api/schedules/{sid}")
 def api_delete_schedule(sid: int, request: Request):
-    user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    from app.core.db import get_conn
-    try:
-        with get_conn() as conn:
-            cur = conn.cursor()
-            cur.execute("SELECT workspace_id FROM schedules WHERE id=%s", (sid,))
-            row = cur.fetchone()
-    except (AttributeError, RuntimeError):
-        row = None
-    if not row:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    if workspace_id is not None and row.get("workspace_id") != workspace_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
+    _reject_canvas_schedule(_get_own_schedule(sid, request))
     delete_schedule(sid)
     return {"deleted": True}
 
@@ -113,13 +106,7 @@ def api_delete_schedule(sid: int, request: Request):
 @router.post("/api/schedules/{sid}/run-now")
 def api_run_schedule_now(sid: int, request: Request):
     """"Manually trigger a schedule immediately, using its stored payload."""
-    user = _check_admin(request)
-    workspace_id = _resolve_workspace(request, user)
-    s = get_schedule(sid)
-    if not s:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    if workspace_id is not None and s.get("workspace_id") != workspace_id:
-        raise HTTPException(status_code=403, detail="Forbidden")
+    s = _get_own_schedule(sid, request)
     if not s.get("graph_id"):
         raise HTTPException(status_code=400, detail="Schedule has no graph_id — cannot trigger manually")
 
@@ -155,7 +142,6 @@ def api_cron_next_run(
 ):
     """Validate a cron expression and return the next N fire times."""
     try:
-        from apscheduler.triggers.cron import CronTrigger
         import datetime as _dt
         import pytz
 
@@ -164,7 +150,7 @@ def api_cron_next_run(
         except pytz.UnknownTimeZoneError:
             return {"valid": False, "error": f"Unknown timezone: {timezone}"}
 
-        trigger = CronTrigger.from_crontab(cron, timezone=tz)
+        trigger = cron_trigger(cron, tz)
         now = _dt.datetime.now(_dt.timezone.utc)
         next_times = []
         t = now

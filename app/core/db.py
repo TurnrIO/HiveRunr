@@ -584,24 +584,14 @@ def create_schedule(
         )
         return dict(cur.fetchone())
 
-def update_schedule(
-    sid,
-    name,
-    workflow,
-    graph_id,
-    cron,
-    payload,
-    timezone,
-    run_at=None,
-    workspace_id: int | None = None,
-):
+def update_schedule(sid, name, workflow, graph_id, cron, payload, timezone, run_at=None):
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(
             "UPDATE schedules SET "
-            "name=%s,workspace=%s,graph_id=%s,cron=%s,payload=%s,timezone=%s,run_at=%s,workspace_id=%s "
+            "name=%s,workflow=%s,graph_id=%s,cron=%s,payload=%s,timezone=%s,run_at=%s "
             "WHERE id=%s RETURNING *",
-            (name, workflow, graph_id, cron, json.dumps(payload or {}), timezone, run_at, workspace_id, sid),
+            (name, workflow, graph_id, cron, json.dumps(payload or {}), timezone, run_at, sid),
         )
         row = cur.fetchone()
         return dict(row) if row else None
@@ -617,19 +607,35 @@ def delete_schedule(sid):
     with get_conn() as conn:
         conn.cursor().execute("DELETE FROM schedules WHERE id=%s", (sid,))
 
-def sync_graph_schedules(graph_id: int, cron_nodes: list):
+def sync_graph_schedules(graph_id: int, nodes: list):
+    """Make a flow's canvas schedules match the trigger.cron steps in its nodes.
+
+    Only touches schedules that came from a step (node_id is set). A step that
+    is still there keeps its row, so a paused schedule stays paused.
+    """
     with get_conn() as conn:
-        cur = conn.cursor()
-        cur.execute("DELETE FROM schedules WHERE graph_id=%s", (graph_id,))
-        for node in cron_nodes:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT id, node_id FROM schedules WHERE graph_id=%s AND node_id IS NOT NULL", (graph_id,))
+        existing = {r["node_id"]: r["id"] for r in cur.fetchall()}
+        for i, node in enumerate(nodes):
+            if node.get('type') != 'trigger.cron':
+                continue
+            node_id = str(node.get('id') or f'node-{i}')
             cfg  = node.get('data', {}).get('config', {})
             cron = (cfg.get('cron') or '0 9 * * *').strip()
             tz   = (cfg.get('timezone') or 'UTC').strip() or 'UTC'
             name = (node.get('data', {}).get('label') or 'Cron Trigger').strip()
-            cur.execute(
-                "INSERT INTO schedules(name,graph_id,cron,timezone,payload,enabled) VALUES(%s,%s,%s,%s,%s,%s)",
-                (name, graph_id, cron, tz, json.dumps({}), True)
-            )
+            sid = existing.pop(node_id, None)
+            if sid:
+                cur.execute("UPDATE schedules SET name=%s, cron=%s, timezone=%s WHERE id=%s", (name, cron, tz, sid))
+            else:
+                cur.execute(
+                    "INSERT INTO schedules(name,graph_id,node_id,cron,timezone,payload,enabled,workspace_id) "
+                    "SELECT %s,id,%s,%s,%s,%s,TRUE,workspace_id FROM graph_workflows WHERE id=%s",
+                    (name, node_id, cron, tz, json.dumps({}), graph_id)
+                )
+        if existing:
+            cur.execute("DELETE FROM schedules WHERE id = ANY(%s)", (list(existing.values()),))
 
 # ── graph_workflows ───────────────────────────────────────────────────────
 def list_graphs(workspace_id: int | None = None, page: int = 1, page_size: int = 50):

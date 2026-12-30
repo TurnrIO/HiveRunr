@@ -247,7 +247,13 @@ export function Schedules({ showToast }) {
                 return (
                   <Fragment key={s.id}>
                     <tr key={s.id}>
-                      <td data-label="Name" style={{ fontWeight: 500 }}>{s.name}</td>
+                      <td data-label="Name" style={{ fontWeight: 500 }}>
+                        {s.name}
+                        {s.node_id && (
+                          <span className="theme-chip theme-chip-info" style={{ fontSize: 10, marginLeft: 6, whiteSpace: "nowrap" }}
+                            title="Set by a Cron Schedule step in the flow">canvas</span>
+                        )}
+                      </td>
                       <td data-label="Flow" style={{ fontSize: 12 }}>
                         {s.graph_name
                           ? <span style={{ color: "var(--accent-2)" }}>{s.graph_name}</span>
@@ -274,11 +280,15 @@ export function Schedules({ showToast }) {
                                 {runningNow[s.id] ? "…" : "▶"}
                               </button>
                             )}
-                            <button className="btn btn-ghost" onClick={() => startEdit(s)} title="Edit" aria-label="Edit schedule">✏️</button>
+                            {s.node_id
+                              ? <a className="btn btn-ghost" href={`/canvas#graph-${s.graph_id}`} title="Change this schedule in the canvas">Open flow</a>
+                              : <button className="btn btn-ghost" onClick={() => startEdit(s)} title="Edit" aria-label="Edit schedule">✏️</button>}
                             {!s.run_at && (
                               <button className="btn btn-ghost" onClick={() => toggle(s.id)}>{s.enabled ? "Pause" : "Resume"}</button>
                             )}
-                            <button className="btn btn-danger btn-sm" onClick={() => confirmDel(s.id, s.name)} title="Delete" aria-label="Delete schedule">✕</button>
+                            {!s.node_id && (
+                              <button className="btn btn-danger btn-sm" onClick={() => confirmDel(s.id, s.name)} title="Delete" aria-label="Delete schedule">✕</button>
+                            )}
                           </div>
                         </td>
                       )}

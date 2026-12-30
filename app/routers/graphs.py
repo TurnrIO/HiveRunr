@@ -40,7 +40,7 @@ def _graph_with_data(g):
 def _sync_cron_triggers(graph_id: int, graph_data: dict):
     try:
         nodes = (graph_data or {}).get('nodes', [])
-        sync_graph_schedules(graph_id, [n for n in nodes if n.get('type') == 'trigger.cron'])
+        sync_graph_schedules(graph_id, nodes)
     except (AttributeError, RuntimeError, OSError) as exc:
         log.warning(f"Could not sync schedules for graph {graph_id}: {exc}")
 
