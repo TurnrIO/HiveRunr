@@ -208,6 +208,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
+- **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -342,6 +343,7 @@ OWNER_EMAIL=
 | Schedules | Canvas schedules are listed, and saving a flow only changes its own: `schedules.node_id` (migration 0019) links a schedule to its Cron step, NULL means made on the Schedules page; editing, pausing and deleting work; weekday numbers count from Sunday; one invalid schedule no longer stops the scheduler |
 | Permissions | Viewers and limited API tokens are refused on every endpoint that changes something. `tests/test_endpoint_permissions.py` walks all routes |
 | Live feed | Run events go to a short-lived Redis stream (`run:<task_id>:stream`) instead of pub/sub, so a canvas that connects after a run started still gets every step |
+| Viewer data | Viewers only see runs, metrics and schedules of flows they were given access to, and no script runs |
 
 ---
 

@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 
 from app.core.db import (
     users_exist, get_api_token_by_hash, touch_api_token,
-    get_flow_permission, FLOW_ROLE_LEVELS,
+    get_flow_permission, get_permitted_graph_ids, FLOW_ROLE_LEVELS,
     get_workspace, get_workspace_member,
     list_user_workspaces, get_default_workspace,
 )
@@ -218,6 +218,17 @@ def _check_flow_access(user_or_request, graph_id: int, required_role: str = "vie
             f"(you have '{fp['role']}')",
         )
     return user
+
+
+def _visible_graph_ids(user: dict) -> list[int] | None:
+    """The flows whose data this user may see, or None for all of them.
+
+    Viewers only see flows they were given access to. That leaves out script
+    runs, which belong to no flow.
+    """
+    if ROLE_LEVELS.get(user.get("role", "viewer"), 0) >= 1:
+        return None
+    return get_permitted_graph_ids(user["id"])
 
 
 WORKSPACE_COOKIE = "hr_workspace"

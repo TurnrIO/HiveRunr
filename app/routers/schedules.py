@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _require_writer, _resolve_workspace
+from app.deps import _check_admin, _require_writer, _resolve_workspace, _visible_graph_ids
 from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule
 from app.core.cron import cron_trigger
 
@@ -18,7 +18,7 @@ router = APIRouter()
 def api_schedules(request: Request):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
-    return list_schedules(workspace_id=workspace_id)
+    return list_schedules(workspace_id=workspace_id, graph_ids=_visible_graph_ids(user))
 
 
 class ScheduleCreate(BaseModel):

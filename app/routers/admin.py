@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from typing import Optional
 
-from app.deps import _check_admin, _require_owner, _require_writer
+from app.deps import _check_admin, _require_owner, _require_writer, _visible_graph_ids
 from app.core.dispatch import BROKER_ERRORS
 from app.core.db import log_audit, get_audit_log
 from app._version import __version__
@@ -355,7 +355,7 @@ def api_metrics(request: Request):
     from app.deps import _resolve_workspace
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
-    return get_run_metrics(workspace_id=workspace_id)
+    return get_run_metrics(workspace_id=workspace_id, graph_ids=_visible_graph_ids(user))
 
 
 @router.get("/api/analytics/flows")
@@ -366,7 +366,7 @@ def api_analytics_flows(request: Request, days: int = 30):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
     days = max(1, min(days, 365))
-    return get_flow_analytics(days, workspace_id=workspace_id)
+    return get_flow_analytics(days, workspace_id=workspace_id, graph_ids=_visible_graph_ids(user))
 
 
 @router.get("/api/analytics/daily")
@@ -377,7 +377,7 @@ def api_analytics_daily(request: Request, days: int = 30):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
     days = max(1, min(days, 365))
-    return get_daily_analytics(days, workspace_id=workspace_id)
+    return get_daily_analytics(days, workspace_id=workspace_id, graph_ids=_visible_graph_ids(user))
 
 
 # ── Run logs ──────────────────────────────────────────────────────────────────
@@ -386,7 +386,7 @@ RUNLOGS_DIR = Path("/app/runlogs")
 
 @router.get("/api/runlogs")
 def api_runlogs(request: Request):
-    _check_admin(request)
+    _require_writer(request, "read")
     if not RUNLOGS_DIR.exists():
         return []
     return sorted([f.name for f in RUNLOGS_DIR.glob("*.log")], reverse=True)[:50]
@@ -394,7 +394,7 @@ def api_runlogs(request: Request):
 
 @router.get("/api/runlogs/{filename}")
 def api_runlog_file(filename: str, request: Request):
-    _check_admin(request)
+    _require_writer(request, "read")
     p = (RUNLOGS_DIR / filename).resolve()
     try:
         p.relative_to(RUNLOGS_DIR.resolve())

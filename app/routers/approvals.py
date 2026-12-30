@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.db import get_conn
-from app.deps import _check_admin
+from app.deps import _require_writer
 
 log    = logging.getLogger(__name__)
 router = APIRouter()
@@ -182,7 +182,7 @@ def list_approvals(request: Request, status: str = "", limit: int = 50):
     user = get_current_user(request)
     if not user:
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
-    _check_admin(request)
+    _require_writer(user)   # each row holds the token that approves or rejects it
     workspace_id = _resolve_workspace(request, user)
     with get_conn() as conn:
         cur = conn.cursor()
