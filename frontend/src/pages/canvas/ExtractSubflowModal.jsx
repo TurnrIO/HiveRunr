@@ -3,26 +3,19 @@
  * selected nodes into a new subflow.
  *
  * Props:
- *   isOpen       {bool}
  *   nodeCount    {number}   number of selected nodes being extracted
  *   onConfirm    {(name, description) => void}
  *   onClose      {() => void}
  */
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { useFocusTrap } from "../../components/useFocusTrap.js";
 
-export function ExtractSubflowModal({ isOpen, nodeCount, onConfirm, onClose }) {
+export function ExtractSubflowModal({ nodeCount, onConfirm, onClose }) {
   const [name, setName]   = useState("New Subflow");
   const [desc, setDesc]   = useState("");
   const [busy, setBusy]   = useState(false);
   const ref               = useRef(null);
   useFocusTrap(ref, onClose);
-
-  useEffect(() => {
-    if (isOpen) { setName("New Subflow"); setDesc(""); setBusy(false); }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
 
   async function handleConfirm(e) {
     e.preventDefault();

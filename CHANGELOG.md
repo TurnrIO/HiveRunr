@@ -15,6 +15,11 @@ All notable changes are documented here, newest first.
 - **Email Trigger** works with a saved credential
 - **Set Variable** also works in flows that run steps at the same time
 
+### Sub-flows and HubSpot work
+- **Call Sub-flow** — runs the flow whose ID is set in the canvas; it always failed before. Its output has the fields of the last step, and every step under its own ID. The flow must be switched on and in the same workspace
+- **Extract to subflow** — is in the menu when you right-click a selection, the new flow runs, keeps its connections, and placeholders are adjusted. If a selection cannot be split off without changing what the flow does, a message says why
+- **HubSpot** — uses the credential chosen in the step, *associate* works, and an error from HubSpot fails the run instead of being taken for a result
+
 ---
 
 ## [0.4.0] — 2026-12-30 — Results You Can Trust

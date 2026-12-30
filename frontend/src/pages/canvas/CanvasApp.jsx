@@ -27,7 +27,7 @@ import { NodeSearchBar }      from "./NodeSearchBar.jsx";
 import { AlignmentToolbar }     from "./AlignmentToolbar.jsx";
 import { ExtractSubflowModal }  from "./ExtractSubflowModal.jsx";
 import { EdgeLabelModal }   from "./EdgeLabelModal.jsx";
-import { validateFlow, computeAutoLayout, nodeIssues } from "./canvasHelpers.js";
+import { validateFlow, computeAutoLayout, extractSubflow, nodeIssues, serialiseGraph } from "./canvasHelpers.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 /** Per-node validation issues — Map<nodeId, {level,msg}[]> */
@@ -600,25 +600,17 @@ function CanvasApp() {
     const selected = nodes.filter(n => n.selected);
     if (selected.length < 1) return;
 
-    const selIds  = new Set(selected.map(n => n.id));
-    // Edges fully within the selection
-    const selEdges = edges.filter(e => selIds.has(e.source) && selIds.has(e.target));
-
-    // Reposition extracted nodes to start near origin
-    const minX = Math.min(...selected.map(n => n.position.x));
-    const minY = Math.min(...selected.map(n => n.position.y));
-    const extractedNodes = selected.map(n => ({
-      ...n,
-      position: { x: n.position.x - minX + 60, y: n.position.y - minY + 60 },
-      selected: false,
-      data: { ...n.data, _runStatus: undefined, _runOutput: undefined, _runInput: undefined },
-    }));
+    const callId = uid();
+    const result = extractSubflow(nodes, edges, callId);
+    if (result.error) {
+      showToast(result.error, "error");
+      return;
+    }
 
     // Create new flow via API
-    const graph_data = { nodes: extractedNodes, edges: selEdges };
     let newGraph;
     try {
-      newGraph = await api("POST", "/api/graphs", { name, description, graph_data });
+      newGraph = await api("POST", "/api/graphs", { name, description, graph_data: serialiseGraph(result.subNodes, result.subEdges) });
     } catch (err) {
       showToast("Extract failed: " + err.message, "error");
       return;
@@ -630,7 +622,7 @@ function CanvasApp() {
 
     // Replace selected nodes with a single call_graph node
     const callNode = {
-      id:       uid(),
+      id:       callId,
       type:     "custom",
       position: { x: cx - 90, y: cy - 25 },
       selected: true,
@@ -642,13 +634,11 @@ function CanvasApp() {
       },
     };
 
-    setNodes(ns => {
-      const kept    = ns.filter(n => !selIds.has(n.id));
-      const updated = [...kept, callNode];
-      saveSnap(updated, edges.filter(e => !selIds.has(e.source) && !selIds.has(e.target)));
-      return updated;
-    });
-    setEdges(es => es.filter(e => !selIds.has(e.source) && !selIds.has(e.target)));
+    const updated = [...result.nodes, callNode];
+    setNodes(updated);
+    setEdges(result.edges);
+    setSelectedNode(null);
+    saveSnap(updated, result.edges);
 
     await loadGraphList();
     setShowExtractModal(false);
@@ -719,6 +709,13 @@ function CanvasApp() {
   /* ── Node events ─────────────────────────────────────────────────────── */
   function onNodeClick(e, node) { setSelectedNode(node); setContextMenu(null); }
   function onPaneClick() { setSelectedNode(null); setContextMenu(null); setSelectedEdge(null); }
+
+  /** Several steps are selected: open only the menu, not the editor of one of them. */
+  function onSelectionContextMenu(e, selected) {
+    e.preventDefault();
+    setSelectedNode(null);
+    setContextMenu({ x: e.clientX, y: e.clientY, node: selected[0] });
+  }
 
   function onNodeContextMenu(e, node) {
     e.preventDefault();
@@ -796,27 +793,7 @@ function CanvasApp() {
   }
 
   /* ── Build serialised graph_data ─────────────────────────────────────── */
-  function buildGraphData() {
-    return {
-      nodes: nodes.map(n => ({
-        id: n.id, type: n.data.type, position: n.position,
-        data: {
-          label:       n.data.label    || "",
-          config:      n.data.config   || {},
-          disabled:    !!n.data.disabled,
-          retry_max:   n.data.retry_max   || 0,
-          retry_delay: n.data.retry_delay || 5,
-          fail_mode:   n.data.fail_mode   || "abort",
-        },
-      })),
-      edges: edges.map(e => ({
-        id: e.id, source: e.source, target: e.target,
-        sourceHandle: e.sourceHandle || null,
-        targetHandle: e.targetHandle || null,
-        label: e.label,
-      })),
-    };
-  }
+  const buildGraphData = () => serialiseGraph(nodes, edges);
 
   /* ── Auto-layout ─────────────────────────────────────────────────────── */
   function doAutoLayout() {
@@ -1493,6 +1470,7 @@ function CanvasApp() {
             onNodeClick={onNodeClick}
             onPaneClick={() => { onPaneClick(); setHoveredNodeId(null); }}
             onNodeContextMenu={onNodeContextMenu}
+            onSelectionContextMenu={onSelectionContextMenu}
             onEdgeClick={onEdgeClick}
             onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
             onNodeMouseLeave={() => setHoveredNodeId(null)}
@@ -1639,12 +1617,13 @@ function CanvasApp() {
 
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)}/>}
 
-      <ExtractSubflowModal
-        isOpen={showExtractModal}
-        nodeCount={nodes.filter(n => n.selected).length}
-        onConfirm={doExtractSubflow}
-        onClose={() => setShowExtractModal(false)}
-      />
+      {showExtractModal && (
+        <ExtractSubflowModal
+          nodeCount={nodes.filter(n => n.selected).length}
+          onConfirm={doExtractSubflow}
+          onClose={() => setShowExtractModal(false)}
+        />
+      )}
 
       {showSearch && (
         <NodeSearchBar

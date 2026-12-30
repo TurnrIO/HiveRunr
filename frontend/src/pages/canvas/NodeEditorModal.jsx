@@ -140,7 +140,7 @@ function NodeHints({ type, currentGraph, nodeConfig }) {
   );
   if (type === "action.call_graph") return (
     <div style={{ ...hintBox }}>
-      Runs another flow as a sub-routine.<br />Output: the sub-flow's final context dict.<br />
+      Runs another flow of this workspace and waits for it. It starts with the output of the step before this one, plus the payload.<br />Output: the fields of its last step. Each step is also there under its own ID.<br />
       Max nesting depth: <code style={{ color: "var(--accent-2)" }}>5</code> levels.
     </div>
   );

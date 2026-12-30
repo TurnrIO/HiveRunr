@@ -21,6 +21,7 @@ from app.core.db import (
     create_invite_token,
 )
 from app.core.dispatch import dispatch_graph
+from app.nodes.action_call_graph import sub_flow_id
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -66,6 +67,25 @@ def _get_flow(graph_id: int, request: Request, user: dict, role: str = "viewer")
         raise HTTPException(404, "Graph not found")
     _check_flow_access(user, graph_id, role)
     return g
+
+
+def _check_sub_flows(user: dict, new: dict, old_json: str | None):
+    """A step that calls another flow may only be added by someone who may run that flow."""
+    if _is_admin_or_owner(user) or user.get("id") == 0:
+        return
+
+    def called(graph_data):
+        nodes = (graph_data or {}).get("nodes") or []
+        return {sub_flow_id(n.get("data", {}).get("config") or {}) for n in nodes
+                if "action.call_graph" in (n.get("type"), n.get("data", {}).get("type"))} - {""}
+
+    try:
+        before = called(json.loads(old_json or "{}"))
+    except JSONDecodeError:
+        before = set()
+    for target in called(new) - before:
+        if not target.isdecimal() or not _may_run_flow(user, int(target)):
+            raise HTTPException(403, f"You need access to run flow {target} before you can call it from here")
 
 
 # ── Graph CRUD ────────────────────────────────────────────────────────────────
@@ -190,6 +210,8 @@ def api_graph_get(graph_id: int, request: Request):
 def api_graph_update(graph_id: int, body: GraphUpdate, request: Request):
     user = _check_admin(request)
     g = _get_flow(graph_id, request, user, "editor")
+    if body.graph_data is not None:
+        _check_sub_flows(user, body.graph_data, g.get("graph_json"))
     update_graph(graph_id, name=body.name, description=body.description,
                  graph_json=json.dumps(body.graph_data) if body.graph_data is not None else None,
                  enabled=body.enabled, tags=body.tags,
@@ -278,6 +300,7 @@ def api_test_node(graph_id: int, node_id: str, body: NodeTestBody, request: Requ
         logger=messages.append,
         edges=edges,
         nodes_map=nodes_map,
+        workspace_id=g.get("workspace_id"),
     )
     result["node_id"]   = node_id
     result["node_type"] = ntype
@@ -357,11 +380,12 @@ def api_restore_version(graph_id: int, version_id: int, request: Request):
     v = get_graph_version(version_id)
     if not v or v['graph_id'] != graph_id:
         raise HTTPException(404, "Version not found")
-    update_graph(graph_id, graph_json=v['graph_json'])
     try:
         gd = json.loads(v['graph_json'])
     except JSONDecodeError:
         gd = {}
+    _check_sub_flows(user, gd, g.get("graph_json"))
+    update_graph(graph_id, graph_json=v['graph_json'])
     _sync_cron_triggers(graph_id, gd)
     save_graph_version(graph_id, g['name'], v['graph_json'], note=f"Restored from v{v['version']}")
     log_audit(user["username"], "graph.restore_version", "graph", graph_id,
