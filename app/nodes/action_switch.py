@@ -4,21 +4,47 @@ Like `action.condition` but supports N branches instead of two.
 Each case is matched in order; the first match wins.
 
 Canvas wiring:
-  Connect the downstream edge from the Switch node and label it with the
-  case name (or index).  The executor skips nodes that are only reachable
-  from un-matched cases, the same way it handles the false-branch of a
-  Condition node.
+  Every case has its own path (see path_of), and there is one for no match.
+  The executor skips the steps behind the other paths, the same way it handles
+  the paths of a Condition. A connection without a path runs for every case.
 
 Output:
   { value, matched_case, matched_index, no_match: bool }
 """
+import json
 import logging
 
 logger = logging.getLogger(__name__)
-from app.nodes._utils import _json_setting, _render, _safe_eval
+from app.nodes._utils import StepError, _json_setting, _render, _safe_eval
 
 NODE_TYPE = "action.switch"
 LABEL = "Switch / Router"
+
+NO_MATCH = "else"   # the path taken when no case matches
+
+
+def path_of(name) -> str:
+    """The path (sourceHandle) of the case with this name. switchPaths() in canvasHelpers.js does the same."""
+    if isinstance(name, float) and name.is_integer():
+        name = int(name)   # as JavaScript writes it
+    return "case:" + (name if isinstance(name, str) else json.dumps(name, separators=(",", ":"), ensure_ascii=False))
+
+
+def taken_path(result) -> str:
+    """The path to follow, given the output of a Switch. One that failed matched nothing."""
+    if not isinstance(result, dict) or result.get("no_match", True):
+        return NO_MATCH
+    return path_of(result.get("matched_case"))
+
+
+def check_paths(config, used):
+    """Fail if a connection leaves from a case that is not there."""
+    cases = _json_setting(config.get("cases"), "Cases", [])
+    known = {NO_MATCH, *(path_of(c.get("label") or c.get("match", "")) for c in cases)}
+    for path in used:
+        if path and path not in known:
+            name = path.removeprefix("case:")
+            raise StepError(f'A path leaves from the case "{name}", but there is no such case')
 
 
 def run(config, inp, context, logger, creds=None, **kwargs):
@@ -59,7 +85,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             logger.info("Switch matched case %s: %r (value=%r)", i, matched_case, value)
             break
 
-    no_match = matched_case is None
+    no_match = matched_index < 0
     if no_match:
         logger.info("Switch: no case matched value=%r", value)
 

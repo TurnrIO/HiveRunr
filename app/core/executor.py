@@ -67,6 +67,7 @@ class LoggingLoggerAdapter:
 
 # ── re-export _render for backward compatibility (call_graph etc) ──────────
 from app.core.settings import env_int
+from app.nodes import action_switch
 from app.nodes._utils import StepError, _render  # noqa: F401
 
 # ── OpenTelemetry (noop when package absent or OTLP endpoint unset) ──────────
@@ -186,6 +187,14 @@ def _reachable_via_handle(start_id: str, handle: str, succ: dict) -> set:
                 if t not in visited:
                     queue.append(t)
     return visited
+
+
+def _other_cases(nid: str, result, succ: dict) -> set:
+    """The steps that a Switch with this output does not lead to."""
+    taken = {action_switch.taken_path(result), None}   # None: connected to the step itself, so for every case
+    reach = {h: _reachable_via_handle(nid, h, succ) for h in {h or None for _, h in succ.get(nid, [])}}
+    return set().union(*(r for h, r in reach.items() if h not in taken)) \
+        - set().union(*(r for h, r in reach.items() if h in taken))
 
 
 def _compute_levels(nodes, succ) -> list:
@@ -322,7 +331,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
 
     Never raises — errors are encoded in the trace and returned.
     loop_result is non-None only for action.loop nodes (caller handles expansion).
-    skip_delta is a set of node IDs that should be skipped (from condition nodes).
+    skip_delta is a set of node IDs that should be skipped (from condition and switch nodes).
     """
     node   = nodes_map.get(nid)
     if not node:
@@ -383,6 +392,8 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
                     log.info(f"RETRY {attempt}/{retry_max} {ntype} [{nid}]")
                     time.sleep(retry_delay)
                 result = None
+                if ntype == 'action.switch':
+                    action_switch.check_paths(config, [h for _, h in succ.get(nid, [])])
                 result = _run_node(
                     ntype, config, inp, context, logger,
                     edges, nodes_map, creds,
@@ -411,7 +422,8 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
                 error_out = {**partial, '__error': err_msg, '__node': nid, '__type': ntype}
                 trace['output'] = error_out
                 log.info(f"CONTINUE-ON-ERROR [{nid}]: {err_msg}")
-                return error_out, trace, set(), None
+                skip_delta = _other_cases(nid, error_out, succ) if ntype == 'action.switch' else set()
+                return error_out, trace, skip_delta, None
             else:
                 result_err = {'__error': err_msg}
                 return result_err, trace, set(), ('abort', last_err, nid, ntype, attempt + 1)
@@ -432,6 +444,10 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
             else:
                 skip_delta = true_reach - false_reach
                 log.info(f"Condition [{nid}] = False → skipping {len(skip_delta)} true-branch node(s)")
+
+        elif ntype == 'action.switch':
+            skip_delta = _other_cases(nid, result, succ)
+            log.info(f"Switch [{nid}] → {action_switch.taken_path(result)}, skipping {len(skip_delta)} node(s)")
 
         # Detect loop node (caller handles body expansion sequentially)
         loop_result = result if (isinstance(result, dict) and result.get('__loop__')) else None

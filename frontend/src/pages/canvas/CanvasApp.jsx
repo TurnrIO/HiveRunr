@@ -27,7 +27,7 @@ import { NodeSearchBar }      from "./NodeSearchBar.jsx";
 import { AlignmentToolbar }     from "./AlignmentToolbar.jsx";
 import { ExtractSubflowModal }  from "./ExtractSubflowModal.jsx";
 import { EdgeLabelModal }   from "./EdgeLabelModal.jsx";
-import { validateFlow, computeAutoLayout, extractSubflow, nodeIssues, serialiseGraph } from "./canvasHelpers.js";
+import { validateFlow, computeAutoLayout, extractSubflow, nodeIssues, renameSwitchPaths, serialiseGraph } from "./canvasHelpers.js";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 
 /** Per-node validation issues — Map<nodeId, {level,msg}[]> */
@@ -756,9 +756,12 @@ function CanvasApp() {
   }
 
   function onNodeChange(id, newData) {
+    const before = nodes.find(n => n.id === id)?.data;
+    const links  = newData.type === "action.switch" ? renameSwitchPaths(edges, id, before?.config, newData.config) : edges;
+    if (links !== edges) setEdges(links);
     setNodes(ns => {
       const updated = ns.map(n => n.id === id ? { ...n, data: newData } : n);
-      saveSnap(updated, edges);
+      saveSnap(updated, links);
       return updated;
     });
     setSelectedNode(s => s && s.id === id ? { ...s, data: newData } : s);

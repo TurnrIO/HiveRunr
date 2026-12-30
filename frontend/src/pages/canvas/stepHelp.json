@@ -166,9 +166,9 @@
     }
   },
   "action.switch": {
-    "text": "Compares a value with a list of cases and says which one matches first.",
+    "text": "Compares a value with a list of cases, and follows only the path of the first case that matches. If none does, it follows **no match**.",
     "output": ["value", "matched_case", "matched_index", "no_match"],
-    "tip": "All steps connected to it run, whichever case matches. To run a step for one case only, put a Condition in between, for example `input['matched_case'] == 'paid'`."
+    "tip": "Value is a Python expression, such as `input['status']`. A case looks like `{\"match\": \"paid\", \"label\": \"Paid\"}`: `match` is compared with the value, and `label` is the name of its path. Write a number without quotes. A step connected to several paths runs if one of them is followed."
   },
   "action.aggregate": {
     "text": "Collects the results of a loop, or of several connected steps.",

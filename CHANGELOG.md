@@ -6,6 +6,11 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Switch
+- **Switch follows only the path of the matching case**; it used to run every step connected to it. In the canvas each case has its own path, and there is one for "no match"
+- Connections made before this are not tied to a case, and still run every time. The canvas shows them under "every case" with a warning: draw them again from the right case
+- A path whose case was removed makes the run fail with a clear message
+
 ### Help in the step editor
 - **Every step explains itself**: what it does, what the chosen operation does, which credential it needs, and which fields it passes on. Close it once and it stays closed in that browser
 - **Linear and OpenAI Assistant** can use credentials made on the Credentials page; they only accepted JSON with an `api_key` or, for OpenAI, the plain key
