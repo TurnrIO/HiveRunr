@@ -77,3 +77,46 @@ def test_schedule_does_not_start_a_flow_that_is_off(monkeypatch, graph, started)
     monkeypatch.setattr("app.core.dispatch.dispatch_graph", lambda *a, **k: calls.append(a))
     sched._make_job({"id": 1, "graph_id": 3, "payload": {}})()
     assert len(calls) == started
+
+
+@pytest.mark.parametrize("flow_workspace, started", [(1, 1), (2, 0), (None, 1)])
+def test_schedule_does_not_start_a_flow_of_another_workspace(monkeypatch, flow_workspace, started):
+    calls = []
+    monkeypatch.setitem(sys.modules, "app.worker", mock.MagicMock())
+    monkeypatch.setattr("app.core.db.get_graph",
+                        lambda graph_id: {"enabled": True, "priority": 5, "workspace_id": flow_workspace})
+    monkeypatch.setattr("app.core.dispatch.dispatch_graph", lambda *a, **k: calls.append(a))
+    sched._make_job({"id": 1, "graph_id": 3, "payload": {}, "workspace_id": 1})()
+    assert len(calls) == started
+
+
+@pytest.mark.parametrize("graph_id, status", [(3, 200), (4, 404), (5, 404), (None, 200)])
+@pytest.mark.parametrize("action", ["create", "update", "run-now"])
+def test_schedule_only_accepts_flows_of_its_workspace(monkeypatch, action, graph_id, status):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.routers import schedules as r
+
+    flows = {3: {"id": 3, "workspace_id": 1}, 4: {"id": 4, "workspace_id": 2}}   # 5 does not exist
+    saved = mock.Mock(return_value={"id": 9})
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: {"id": 2, "username": "a", "role": "admin"})
+    monkeypatch.setattr(r, "_resolve_workspace", lambda request, user: 1)
+    monkeypatch.setattr(r, "get_schedule", lambda sid: {"id": sid, "workspace_id": 1, "graph_id": graph_id, "payload": {}})
+    monkeypatch.setattr(r, "get_graph", flows.get)
+    monkeypatch.setattr(r, "create_schedule", saved)
+    monkeypatch.setattr(r, "update_schedule", saved)
+    monkeypatch.setattr("app.core.dispatch.dispatch_graph", saved)
+    app = FastAPI()
+    app.include_router(r.router)
+    client = TestClient(app)
+    body = {"name": "s", "graph_id": graph_id, "workflow": "script:x", "cron": "0 9 * * *"}
+    if action == "run-now":
+        if graph_id is None:
+            pytest.skip("only flows can be started this way")
+        got = client.post("/api/schedules/9/run-now")
+    elif action == "create":
+        got = client.post("/api/schedules", json=body)
+    else:
+        got = client.put("/api/schedules/9", json=body)
+    assert got.status_code == status, got.text
+    assert saved.called == (status == 200)

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from app.deps import _check_admin, _require_writer, _resolve_workspace, _visible_graph_ids
-from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule
+from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule, get_graph
 from app.core.cron import cron_trigger
 
 log = logging.getLogger(__name__)
@@ -53,6 +53,16 @@ def _get_own_schedule(sid: int, request: Request, min_scope: str = "manage") -> 
     return s
 
 
+def _check_flow(graph_id: int | None, workspace_id: int | None) -> dict | None:
+    """The flow a schedule starts. It must belong to the schedule's workspace."""
+    if graph_id is None:
+        return None
+    g = get_graph(graph_id)
+    if not g or (workspace_id is not None and g.get("workspace_id") != workspace_id):
+        raise HTTPException(404, "Flow not found in this workspace")
+    return g
+
+
 def _reject_canvas_schedule(s: dict):
     if s.get("node_id"):
         raise HTTPException(409, "This schedule comes from a Cron Schedule step. Change it in the flow's canvas.")
@@ -72,6 +82,7 @@ def api_create_schedule(body: ScheduleCreate, request: Request):
     user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     _check_cron(body)
+    _check_flow(body.graph_id, workspace_id)
     return create_schedule(
         body.name, body.workflow, body.graph_id,
         body.cron, body.payload, body.timezone, body.run_at,
@@ -81,8 +92,10 @@ def api_create_schedule(body: ScheduleCreate, request: Request):
 
 @router.put("/api/schedules/{sid}")
 def api_update_schedule(sid: int, body: ScheduleUpdate, request: Request):
-    _reject_canvas_schedule(_get_own_schedule(sid, request))
+    s = _get_own_schedule(sid, request)
+    _reject_canvas_schedule(s)
     _check_cron(body)
+    _check_flow(body.graph_id, s.get("workspace_id"))
     return update_schedule(
         sid, body.name, body.workflow, body.graph_id,
         body.cron, body.payload, body.timezone, body.run_at,
@@ -110,7 +123,6 @@ def api_run_schedule_now(sid: int, request: Request):
     if not s.get("graph_id"):
         raise HTTPException(status_code=400, detail="Schedule has no graph_id — cannot trigger manually")
 
-    from app.core.db import get_graph
     from app.core.dispatch import dispatch_graph
     payload = s.get("payload") or {}
     if isinstance(payload, str):
@@ -120,9 +132,7 @@ def api_run_schedule_now(sid: int, request: Request):
             payload = {}
 
     graph_id = s["graph_id"]
-    g = get_graph(graph_id)
-    if not g:
-        raise HTTPException(status_code=404, detail=f"Graph {graph_id} not found")
+    g = _check_flow(graph_id, s.get("workspace_id"))
     task_id = dispatch_graph(
         graph_id,
         payload,

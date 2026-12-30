@@ -117,7 +117,10 @@ def _make_job(sched, scheduler_ref=None):
             from app.core.db import get_graph
             from app.core.dispatch import dispatch_graph
             graph = get_graph(sched["graph_id"])
-            if graph and graph["enabled"]:
+            if graph and None not in (graph.get("workspace_id"), sched.get("workspace_id")) \
+                    and graph["workspace_id"] != sched["workspace_id"]:
+                log.warning("Schedule %s skipped: its flow belongs to another workspace", sid)
+            elif graph and graph["enabled"]:
                 dispatch_graph(
                     sched["graph_id"],
                     payload,

@@ -156,8 +156,9 @@ def test_viewer_lists_are_limited_to_their_flows(monkeypatch):
         assert query.call_args.kwargs["graph_ids"] == [7], path
 
 
-@pytest.mark.parametrize("path", ["/api/runlogs", "/api/runlogs/{filename}", "/api/approvals"])
-def test_viewer_cannot_read_logs_or_approval_links(path, monkeypatch):
+@pytest.mark.parametrize("path", ["/api/runlogs", "/api/runlogs/{filename}", "/api/approvals",
+                                  "/api/scripts", "/api/scripts/{name}", "/api/workflows"])
+def test_viewer_cannot_read_logs_approval_links_or_scripts(path, monkeypatch):
     monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
     assert call(("GET", path)).status_code == 403
 

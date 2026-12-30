@@ -4,7 +4,6 @@ import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
-import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 
 const CodeEditor = lazy(() => import("../../components/CodeEditor.jsx"));
 
@@ -13,8 +12,19 @@ const RUN_STATUS_COLOR = {
   running: "var(--success)", queued: "var(--info)", retrying: "var(--warn)",
 };
 
-export function Scripts({ showToast }) {
-  const { currentUser: user }                 = useAuth();
+export function Scripts(props) {
+  const { currentUser: user } = useAuth();
+  if (!user) return null;
+  if (user.role !== "viewer") return <ScriptsEditor {...props} />;
+  return (
+    <div>
+      <PageHeader title="Scripts" />
+      <div className="empty-state">Only admins and owners can open scripts.</div>
+    </div>
+  );
+}
+
+function ScriptsEditor({ showToast }) {
   const { theme }                             = useTheme();
   const [scripts, setScripts]                 = useState([]);
   const [selectedScript, setSelectedScript]   = useState(null);
@@ -181,38 +191,33 @@ export function Scripts({ showToast }) {
     } catch (e) { showToast(e.message, "error"); }
   }
 
-  const ro = user?.role === "viewer";
-
   return (
     <div>
       <PageHeader title="Scripts" desc="Python scripts you can run by hand, on a schedule or from a flow." />
-      {ro && <ViewerBanner />}
 
       <div className="scripts-split">
         {/* ── Sidebar list ── */}
         <div className="script-list">
-          {!ro && (
-            <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
-              <form onSubmit={createScript}>
-                <input
-                  type="text"
-                  className="field-input"
-                  placeholder="New script name"
-                  value={newName}
-                  onChange={e => setNewName(e.target.value)}
-                  style={{ width: "100%", marginBottom: 8 }}
-                />
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  style={{ width: "100%" }}
-                  disabled={creating}
-                >
-                  {creating ? "Creating…" : "+ Create"}
-                </button>
-              </form>
-            </div>
-          )}
+          <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+            <form onSubmit={createScript}>
+              <input
+                type="text"
+                className="field-input"
+                placeholder="New script name"
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                style={{ width: "100%", marginBottom: 8 }}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ width: "100%" }}
+                disabled={creating}
+              >
+                {creating ? "Creating…" : "+ Create"}
+              </button>
+            </form>
+          </div>
 
           <div style={{ flex: 1, overflowY: "auto" }}>
             {loadingList && (
@@ -275,16 +280,14 @@ export function Scripts({ showToast }) {
                 <span style={{ color: "var(--text-muted-2)", fontSize: 12, marginRight: "auto", fontFamily: "monospace" }}>
                   {selectedScript.name}.py
                 </span>
-                {!ro && <button className="btn btn-primary btn-sm" onClick={saveScript}>💾 Save</button>}
-                {!ro && (
-                  <button className="btn btn-success btn-sm" onClick={runScript}
-                    disabled={["queued","running"].includes(runStatus[selectedScript?.name]?.status)}>
-                    {["queued","running"].includes(runStatus[selectedScript?.name]?.status)
-                      ? <><span style={{ animation: "spin .8s linear infinite", display: "inline-block" }}>⟳</span> Running…</>
-                      : "▶ Run"}
-                  </button>
-                )}
-                {!ro && <button className="btn btn-danger btn-sm" onClick={deleteScript}>✕ Delete</button>}
+                <button className="btn btn-primary btn-sm" onClick={saveScript}>💾 Save</button>
+                <button className="btn btn-success btn-sm" onClick={runScript}
+                  disabled={["queued","running"].includes(runStatus[selectedScript?.name]?.status)}>
+                  {["queued","running"].includes(runStatus[selectedScript?.name]?.status)
+                    ? <><span style={{ animation: "spin .8s linear infinite", display: "inline-block" }}>⟳</span> Running…</>
+                    : "▶ Run"}
+                </button>
+                <button className="btn btn-danger btn-sm" onClick={deleteScript}>✕ Delete</button>
               </div>
               <div className="editor-container">
                 <Suspense fallback={<div className="empty-state">Loading editor…</div>}>
@@ -293,7 +296,6 @@ export function Scripts({ showToast }) {
                     value={selectedScript.content || ""}
                     onChange={text => { draftRef.current = text; }}
                     dark={theme === "dark"}
-                    readOnly={ro}
                   />
                 </Suspense>
               </div>

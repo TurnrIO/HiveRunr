@@ -489,7 +489,7 @@ def _script_write_error(exc: OSError) -> HTTPException:
 
 @router.get("/api/scripts")
 def api_list_scripts(request: Request):
-    _check_admin(request)
+    _require_writer(request, "read")
     scripts = []
     for p in sorted(SCRIPTS_DIR.glob("*.py")):
         if p.stem.startswith("_"):
@@ -500,7 +500,7 @@ def api_list_scripts(request: Request):
 
 @router.get("/api/scripts/{name}")
 def api_get_script(name: str, request: Request):
-    _check_admin(request)
+    _require_writer(request, "read")
     _safe_script_name(name)
     p = SCRIPTS_DIR / f"{name}.py"
     if not p.exists():

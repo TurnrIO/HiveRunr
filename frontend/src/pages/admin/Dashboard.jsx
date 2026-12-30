@@ -45,31 +45,27 @@ export function Dashboard({ showToast }) {
   const [replayEdit, setReplayEdit] = useState(null);
   const [queue, setQueue]           = useState(null);
   const fetchDashboard = useCallback(async () => {
-    const [m, r, w, g] = await Promise.all([
+    const [m, r, g] = await Promise.all([
       api("GET", "/api/metrics"),
       api("GET", "/api/runs?page_size=10"),
-      api("GET", "/api/workflows"),
       listGraphs(),
     ]);
     return {
       metrics: m,
       runs: r.runs ?? r,
-      workflows: w,
       graphs: g,
     };
   }, []);
 
   const { load, loading, loadError } = useResilientLoad(fetchDashboard, {
-    onSuccess: ({ metrics, runs, workflows, graphs }) => {
+    onSuccess: ({ metrics, runs, graphs }) => {
       setMetrics(metrics);
       setRuns(runs);
-      setWfs(workflows);
       setGraphs(graphs);
     },
     onHardError: (e) => {
       setMetrics(null);
       setRuns([]);
-      setWfs([]);
       setGraphs([]);
       showToast(e.message, "error");
     },
@@ -89,10 +85,23 @@ export function Dashboard({ showToast }) {
     return () => { clearInterval(t1); clearInterval(t2); };
   }, [load, loadQueue]);
 
+  // Viewers can't see the Python workflows
+  const maySeeWfs = !!user && user.role !== "viewer";
+  const loadWfs = useCallback(async () => {
+    try { setWfs(await api("GET", "/api/workflows") || []); }
+    catch { /* keep the last known list; it is tried again shortly */ }
+  }, []);
+  useEffect(() => {
+    if (!maySeeWfs) return;
+    loadWfs();
+    const t = setInterval(loadWfs, 5000);
+    return () => clearInterval(t);
+  }, [maySeeWfs, loadWfs]);
+
   const activeCount = runs.filter(r => r.status === "running" || r.status === "queued").length;
 
   async function toggleWf(name) {
-    try { await api("POST", `/api/workflows/${name}/toggle`); await load({ silent: true }); showToast("Toggled"); }
+    try { await api("POST", `/api/workflows/${name}/toggle`); await loadWfs(); showToast("Toggled"); }
     catch (e) { showToast(e.message, "error"); }
   }
   async function runWf(name) {

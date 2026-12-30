@@ -73,12 +73,17 @@ export function Schedules({ showToast }) {
   useEffect(() => {
     load();
     listGraphs().then(setGraphs).catch(() => {});
-    api("GET", "/api/scripts").then(data => setScripts(Array.isArray(data) ? data : (data.scripts || []))).catch(() => {});
     api("GET", "/api/system/status").then(st => {
       const tz = st?.system?.app_timezone;
       if (tz) { setDefaultTz(tz); setForm(f => ({ ...f, timezone: tz })); }
     }).catch(() => {});
   }, [load]);
+
+  // Viewers can't read scripts, nor make schedules
+  const mayEdit = !!user && user.role !== "viewer";
+  useEffect(() => {
+    if (mayEdit) api("GET", "/api/scripts").then(setScripts).catch(() => {});
+  }, [mayEdit]);
 
   async function create(e) {
     e.preventDefault();
