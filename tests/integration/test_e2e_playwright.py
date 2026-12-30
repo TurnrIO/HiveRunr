@@ -175,6 +175,16 @@ def test_menu_opens_each_page(page):
         expect(heading(page, path)).to_be_visible()
 
 
+def test_dashboard_shows_the_workspace_beside_the_title(page):
+    name = page.request.get("/api/workspaces/my/list").json()[0]["name"]
+    page.set_viewport_size({"width": 1150, "height": 700})  # the theme button used to cover it here
+    page.goto("/")
+    chip = page.get_by_title(f"Workspace: {name}")
+    expect(chip).to_contain_text(name)
+    title, box = heading(page, "/").bounding_box(), chip.bounding_box()
+    assert 0 <= box["x"] - (title["x"] + title["width"]) < 40
+
+
 def test_crash_on_one_page_does_not_block_the_next(page):
     page.route(re.compile(r"/api/graphs\?"), lambda route: route.fulfill(json={"graphs": [None], "pagination": {"pages": 1}}))
     page.goto("/graphs")
