@@ -336,6 +336,8 @@ export function Settings({ showToast }) {
             Legacy: <code className="theme-inline-code">x-api-token</code> header (also accepted).
             Tokens are shown only once at creation — store them securely.
             Choose <strong>read</strong> for monitoring, <strong>run</strong> for CI pipelines, <strong>manage</strong> for full API access.
+            A token only works in the workspace it was made in. Users, scripts, logs and general settings
+            need a token of the default workspace.
           </p>
           <form onSubmit={createToken} style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
             <input value={newTokenName} onChange={e => setNewTokenName(e.target.value)}

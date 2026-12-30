@@ -208,6 +208,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
+- **API tokens belong to one workspace** — get the workspace with `_resolve_workspace()`, never from the request. An endpoint that works on the whole install goes in `WHOLE_INSTALL` in `app/deps.py`; `tests/test_token_workspace.py` fails if a new endpoint does neither.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
 - **Flow IDs in a request** — get the flow with `_get_flow(graph_id, request, user, role)` in `app/routers/graphs.py`; it checks the workspace and the role. `tests/test_endpoint_permissions.py` tries every route with a `{graph_id}`.
 - **Pages viewers can't use** — add `staff: true` to the page in `AdminLayout.jsx` and `CommandPalette.jsx`, and use `_require_writer(request, "read")` for its GET endpoints.
@@ -375,6 +376,7 @@ OWNER_EMAIL=
 | Safe imports | Imported flows are created switched off; `sync_graph_schedules()` gives a disabled Cron step no schedule (migration 0022 clears old ones); `tests/test_disabled_cron.py` |
 | Copies and webhooks | Copied flows start switched off; the settings of the Webhook Trigger step (`_webhook_config()` in `webhooks.py`) are read from `graph_json`, and a disabled step refuses calls; `tests/test_webhook_settings.py` |
 | V4 | Release v0.5.0 — covers PRs 35 to 41; upgrade notes are in the changelog |
+| Token workspace | API tokens only work in their own workspace; `tests/test_token_workspace.py` tries every route |
 
 ---
 

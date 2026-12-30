@@ -77,12 +77,13 @@ def call(key):
 def no_database(monkeypatch):
     monkeypatch.setattr("app.core.db._get_pool", mock.Mock(side_effect=RuntimeError("no database in this test")))
     monkeypatch.setattr(deps, "touch_api_token", lambda th: None)
+    monkeypatch.setattr(deps, "get_default_workspace", lambda: {"id": 1})
 
 
 @pytest.fixture
 def token(monkeypatch):
     monkeypatch.setattr("app.auth.get_current_user", lambda request: None)
-    return lambda scope: monkeypatch.setattr(deps, "get_api_token_by_hash", lambda th: {"name": "t", "scope": scope})
+    return lambda scope: monkeypatch.setattr(deps, "get_api_token_by_hash", lambda th: {"name": "t", "scope": scope, "workspace_id": 1})
 
 
 @pytest.mark.parametrize("key", [k for k in CHANGES if k not in VIEWER_MAY] + [
@@ -97,7 +98,9 @@ def test_limited_tokens_are_refused(key, token):
     token("read")
     assert call(key).status_code == 403
     token("run")
-    assert (call(key).status_code == 403) == (key not in RUN_TOKEN_MAY)
+    r = call(key)
+    refused = r.status_code == 403 and "requires token scope" in r.text
+    assert refused == (key not in RUN_TOKEN_MAY)
 
 
 @pytest.mark.parametrize("path", ["/api/runs", "/api/graphs", "/api/templates", "/api/runs/queue", "/api/nodes"])

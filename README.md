@@ -82,6 +82,8 @@ Each token has a level. Pick the lowest one that does the job:
 | **run** | Also run, replay and cancel flows and scripts |
 | **manage** | Everything an owner can do |
 
+A token only works in the workspace it was made in; you do not have to send `X-Workspace-Id`. Users, scripts, Python workflows, logs, general settings and other workspaces are not part of one workspace: they need a token made in the default workspace.
+
 Recent reliability polish in the React admin/canvas UI also tightened session expiry handling: if the authenticated session disappears, the shared auth context now clears stale user state instead of leaving privileged UI visible until a full reload.
 
 ---

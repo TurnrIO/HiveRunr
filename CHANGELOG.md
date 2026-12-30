@@ -6,6 +6,12 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### API tokens
+- **A token only works in the workspace it was made in.** It lists and changes only what is in there, and asking for another workspace with `X-Workspace-Id` is refused with status 403. Installs with one workspace notice nothing
+- **Users, scripts, Python workflows, logs, general settings and other workspaces** need a token made in the default workspace
+- **Deleting a token works**; it was always refused. Deleting a workspace deletes its tokens too
+- Runs of a deleted workspace are listed in the default workspace, and no longer in every workspace
+
 ---
 
 ## [0.5.0] — 2026-12-30 — Every Step Does What It Says

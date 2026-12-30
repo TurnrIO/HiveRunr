@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _require_writer, _resolve_workspace, _visible_graph_ids
+from app.deps import _check_admin, _require_writer, _resolve_workspace, _visible_graph_ids, _is_default_workspace
 from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule, get_graph
 from app.core.cron import cron_trigger
 
@@ -63,6 +63,12 @@ def _check_flow(graph_id: int | None, workspace_id: int | None) -> dict | None:
     return g
 
 
+def _check_script(body, user: dict):
+    """Scripts are not part of a workspace, so only a token of the default one may schedule them."""
+    if body.graph_id is None and "token_scope" in user and not _is_default_workspace(user["token_workspace_id"]):
+        raise HTTPException(403, "This needs an API token of the default workspace")
+
+
 def _reject_canvas_schedule(s: dict):
     if s.get("node_id"):
         raise HTTPException(409, "This schedule comes from a Cron Schedule step. Change it in the flow's canvas.")
@@ -82,6 +88,7 @@ def api_create_schedule(body: ScheduleCreate, request: Request):
     user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     _check_cron(body)
+    _check_script(body, user)
     _check_flow(body.graph_id, workspace_id)
     return create_schedule(
         body.name, body.workflow, body.graph_id,
@@ -95,6 +102,7 @@ def api_update_schedule(sid: int, body: ScheduleUpdate, request: Request):
     s = _get_own_schedule(sid, request)
     _reject_canvas_schedule(s)
     _check_cron(body)
+    _check_script(body, _require_writer(request))
     _check_flow(body.graph_id, s.get("workspace_id"))
     return update_schedule(
         sid, body.name, body.workflow, body.graph_id,
