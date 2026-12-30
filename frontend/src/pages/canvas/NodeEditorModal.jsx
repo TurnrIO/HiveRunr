@@ -21,12 +21,21 @@ function WebhookUrlPanel({ graph, nodeConfig }) {
     );
   }
 
-  const token     = graph.webhook_token || "";
-  const url       = token ? webhookUrl(graph) : "(token not available — reload the page)";
+  if (!graph.webhook_token) {
+    return (
+      <div style={{
+        background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 6,
+        padding: "10px 12px", fontSize: 11, color: "var(--text-muted-2)", marginTop: 8,
+      }}>
+        🔒 The webhook URL starts this flow, so only people who may run it can see it.
+      </div>
+    );
+  }
+
+  const url       = webhookUrl(graph);
   const hasSecret = !!(nodeConfig.secret || "").trim();
 
   function copy() {
-    if (!token) return;
     navigator.clipboard?.writeText(url).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
