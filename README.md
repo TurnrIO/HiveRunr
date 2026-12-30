@@ -388,6 +388,31 @@ docker compose down
 docker compose down -v
 ```
 
+### Updating
+
+Read the upgrade notes of the new version in the [changelog](CHANGELOG.md) first. Then, in the HiveRunr folder:
+
+```bash
+# 1. Back up the database
+docker compose exec -T db pg_dump -U hiverunr -Fc hiverunr > ~/hiverunr-backup.dump
+
+# 2. Get the new version and rebuild. The database is updated by itself
+git pull --ff-only
+docker compose up -d --build
+
+# 3. Check the version that runs
+curl http://localhost/health
+```
+
+To go back, replace the database with the backup. **This removes everything added since the backup.** Then check out the old version and start it with `docker compose up -d --build`:
+
+```bash
+docker compose stop api worker scheduler
+docker compose exec -T db dropdb -U hiverunr --force hiverunr
+docker compose exec -T db createdb -U hiverunr hiverunr
+docker compose exec -T db pg_restore -U hiverunr -d hiverunr < ~/hiverunr-backup.dump
+```
+
 ### Production overlay (`docker-compose.prod.yml`)
 
 Merge `docker-compose.prod.yml` on top of the default file for a production-safe stack:

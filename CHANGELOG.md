@@ -4,7 +4,19 @@ All notable changes are documented here, newest first.
 
 ---
 
-## [Unreleased] — 2026-04-29 — Workspace UX, Setup Recovery & Admin Polish
+## [0.4.0] — 2026-12-30 — Results You Can Trust
+
+A flow that says *succeeded* now did what it should, and one that did not says so and why. Every page, template and example works, and the interface is calmer. **Read the upgrade notes below before updating.**
+
+### Runs and results
+- **A step that fails makes the run fail** — steps such as Slack, Google Sheets, Airtable, Redis, S3 and SSH reported some errors only in their output, and the run still counted as succeeded. To let a run go on, set "On failure" to "continue" in the step
+- **Failed runs show their steps** — the Runs page lists the steps up to the failure
+- **Invalid expressions fail the run** — a Condition used to take the "false" path, and a Transform counted as a success
+- **Long runs are left alone** — opening the Runs page could start a script again after 5 seconds, or mark a flow as failed after 2 minutes
+- **Flows run when Redis is down** — manual runs, replays and schedules continue inside the API. Webhooks and sign-ins still need Redis
+- **The live view shows every step**, also when the canvas connects after the run started
+- **Run from here** — right-click a step to start from there, with the results of the earlier steps
+- **HTTP Request** — with "ignore errors" on, a site that cannot be reached gives `ok: false`
 
 ### Loops
 - **Every step in a loop runs exactly once per item** — before, only the first two steps ran per item, and all steps ran one extra time after the last item, so a loop that sends messages sent one too many
@@ -12,42 +24,64 @@ All notable changes are documented here, newest first.
 - **Aggregate** collects the results of all items; it only got the last one
 - **Conditions, retries and loops inside a loop** work for each item
 - **An empty list** runs none of the steps in the loop
-- **The loop example** handles its items; it never found any. To get the new version, delete the old example and use Restore examples
+- **Errors** — every item is still tried; if any failed, the run fails and says how many
 - **Runs page** — one line per step in a loop, with how often it ran
 
-### Failed steps
-- **A step that fails makes the run fail** — steps such as Slack, Google Sheets, Airtable, Redis, S3 and SSH reported some errors only in their output, and the run still counted as succeeded. To let a run go on, set "On failure" to "continue" in the step
-- **Loops** — every item is still tried; if any failed, the run fails and says how many
-- **Conditions** — an invalid expression fails the run instead of taking the "false" path
-- **Failed runs show their steps** — the Runs page lists the steps up to the failure
-- **HTTP Request** — with "ignore errors" on, a site that cannot be reached gives `ok: false`
+### Schedules
+- **Schedules made in the canvas** are listed on the Schedules page, and saving a flow no longer deletes its other schedules
+- **Edit, Pause and Delete** work, and an edited schedule uses its new time at once
+- **Weekday numbers count from Sunday**, as in standard cron; `1-5` used to run Tuesday to Saturday
+- **One invalid schedule** no longer stops the scheduler
+- **A flow that is switched off** is no longer started by its schedule
+
+### Templates, examples and steps
+- **Templates work, and ask for what they need** — a short form asks for addresses and credentials. If something is left out, the flow starts switched off and the canvas lists what is left to do
+- **Example flows are listed**, and new installs get four that run without setup. A deleted example stays deleted until you use Restore examples
+- **The loop example** handles its items; it never found any
+- **More expressions** — list comprehensions, f-strings, `json.dumps()` and `json.loads()`, and `{{step.a.b}}` or `{{step.items[0].name}}` in any field
+- **New steps** — Linear and OpenAI Assistant
+- **New credential types** — mailbox (IMAP) and PostgreSQL
+
+### Interface
+- **Grouped menu, one page style and readable colours** in a light and a dark theme, also on a phone
+- **Dashboard** starts with totals and recent runs; Metrics has two charts, and its totals follow the chosen period
+- **Script runs** have a readable name and a "script" tag
+- **Script editor and API docs** (`/docs`) work without loading anything from other sites
+- **Hints** on trigger steps explain how to start a flow that has never run
+- **Webhook address** — "Copy URL" in the flow list copies the address that works
+- **Canvas** — hovering a step highlights what it depends on, and you can pan by scrolling or with the space bar, also while a step is open
+- **Switching workspace** no longer reloads the page, and asks before dropping unsaved changes in the canvas
+- **Dialogs** no longer move the cursor back to the first field while you are typing
+- **Fixed** — crashes on the Flows and Schedules pages, search opening the wrong page, the canvas Save button on existing flows, the missing run history in the canvas, and the repeating "regexp_replace" error on the Dashboard
 
 ### Access
-- **Scripts** — viewers no longer see the Scripts page, or the contents and names of scripts
-- **Schedules** — a schedule can only start a flow of its own workspace
-- **Workspaces** — every action on a flow or run checks that it belongs to the active workspace
+- **Roles and API token levels** are checked on every endpoint. A `read` token can only read, a `run` token can also start and cancel, and changing anything else needs `manage`
+- **Viewers** only see the runs, metrics and schedules of flows they were given access to. They do not see scripts, server logs, or webhook addresses of flows they may not run
+- **Workspaces** — every action on a flow or run checks that it belongs to the active workspace, and a schedule can only start a flow of its own workspace
 
-### Workspace UX
-- **No forced reload on workspace switch** — admin workspace changes now remount the routed app tree instead of triggering a full browser reload; the shared workspace switch flow also powers the Workspaces page
-- **Canvas workspace safety** — switching workspaces in the canvas now prompts before discarding unsaved edits, clears stale graph state, and reloads workspace-scoped graphs and credentials
+### Installing and running
+- **Settings are checked at the start** — missing required settings stop the start with a full list; other mistakes are in the log and on the System page
+- **Exact package versions** — Docker installs Python packages from `requirements.lock`, so every install gets the same ones. They are checked for known vulnerabilities every week
+- **Scripts can be saved on any Linux host** — the containers run as `APP_UID`
+- **Fresh installs** no longer miss the interface files
+- **Setup** — `setup.sh` reuses existing values and adds missing ones; `CADDY_HTTP_PORT` and `CADDY_HTTPS_PORT` choose other ports
+- **Busy moments** — requests wait for a free database connection instead of failing
+- **Security updates** for Python and frontend packages
 
-### Setup & operations
-- **Prompt-safe setup** — `setup.sh` now writes interactive prompts to `/dev/tty`, appends missing `.env` keys, and safely reuses existing values without capturing prompt text into config entries
-- **Runtime env normalization** — `app/core/secrets.py` repairs older prompt-polluted env values in memory during startup so existing installs recover cleanly
-- **Caddy review port support** — `docker-compose.yml` now parameterises Caddy host ports, and `docker-compose.review.env` exposes the full proxy-backed stack on `http://localhost:9999`
+### Upgrade notes
+1. Back up the database first; see [Updating](README.md#updating) in the README.
+2. Add `APP_UID` to `.env` with the output of `id -u`. Without it, scripts may not be saved from the Scripts page.
+3. Check that `.env` has its own `API_KEY`, and that `DATABASE_URL` (starting with `postgresql://`) and `REDIS_URL` are set. Without them the app does not start, and says what is missing.
+4. Run `docker compose up -d --build`. Migrations 0018 to 0021 run by themselves.
 
-### Admin resilience
-- **Command palette efficiency** — flow and credential searches are prefetched once per open and guarded against stale responses
-- **Safer edge cases** — Audit Log detail parsing, schedule payload validation, flow picker filtering, and the Users reset-password flow all handle malformed data and loading/error states more gracefully
-- **UI stability pass** — Dashboard, Logs, Metrics, Credentials, Settings, System, and Schedules now await their post-action refreshes more consistently, background polling is quieter on transient failures, and modal/focus handling is more robust across the admin UI and canvas
-- **Follow-up reliability sweep** — Workspaces, Flows, Templates, Scripts, Users, canvas History/Permissions modals, and the canvas run inspector now clear stale state more aggressively on failures, await mutation-triggered refreshes more consistently, and surface real error states instead of silently leaving outdated data visible
-- **Auth/session correctness** — `AuthContext.jsx` now clears `currentUser` when `/api/auth/me` fails so expired sessions do not leave privileged UI state hanging around until a manual reload
-- **Diagnostics/load-state polish** — Dashboard, Logs, and Settings now preserve known-good data during silent refresh failures, show explicit first-load error states, and unwind busy indicators through `finally` so admin maintenance actions do not leave controls stuck
-
-### Canvas & schedules fixes
-- **Quick-start templates now work** — the canvas welcome-state starter buttons now import and open real built-in templates directly instead of just reopening the flow browser, and their labels now match actual shipped templates
-- **Schedules SQL fix** — `list_schedules()` now places the workspace filter after the lateral join, fixing the PostgreSQL syntax error that could break `/api/schedules`
-- **Regression coverage** — `tests/test_workspace_scoping.py` now checks the schedule query order so the lateral-join syntax bug does not regress
+What may behave differently afterwards:
+- **Flows that failed quietly show up as failed**, and send their failure alert.
+- **Loops without an Aggregate step or a "Done" connection:** steps further down the "Body" line now run for every item. Connect them to "Done" to run them once.
+- **Schedules with weekday numbers** run on the day they say. If you shifted the numbers to work around the old behaviour, correct them.
+- **Viewers see less** until an admin gives them access to flows (⋯ menu in the canvas).
+- **API tokens** with the level `read` or `run` get a 403 where they need a higher level.
+- **Webhook addresses do not change.** If a service uses one with `/api/webhooks/` in it, replace that part with `/webhook/`.
+- **Examples** you already have are kept. To get the new version of one, delete it and use Restore examples.
 
 ---
 

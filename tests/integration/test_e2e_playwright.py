@@ -325,6 +325,17 @@ def test_template_is_filled_in_and_then_switched_on(page):
         page.request.delete(f"/api/credentials/{cred['id']}")
 
 
+def test_dialog_keeps_the_cursor_when_the_page_behind_it_refreshes(page):
+    page.goto("/templates")
+    page.locator("article", has_text="Daily Health Check").get_by_role("button", name="Use template").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Address to check").focus()
+    page.locator("button[title*='theme'], button[aria-label*='theme']").first.dispatch_event("click")   # re-renders the page
+    page.wait_for_timeout(200)
+    page.keyboard.type("https://example.org")
+    expect(dialog.get_by_label("Address to check")).to_have_value("https://example.org")
+
+
 def test_canvas_offers_templates(page):
     page.goto("/canvas")
     page.get_by_role("button", name="Python Data Transform").click()
