@@ -1,4 +1,4 @@
-"""Run the dashboard/metrics SQL against a real PostgreSQL.
+"""Run dashboard, metrics and schedule SQL against a real PostgreSQL.
 
 The other DB tests mock the cursor, so invalid SQL passes them unnoticed.
 Skipped when no database is reachable (CI provides one).
@@ -76,3 +76,28 @@ def test_close_open_run_keeps_a_stored_outcome(db):
     finally:
         with db.get_conn() as conn:
             conn.cursor().execute("DELETE FROM runs WHERE task_id = 'close-open'")
+
+
+def test_saving_a_flow_only_touches_its_canvas_schedules(db):
+    def step(node_id, cron):
+        return {"id": node_id, "type": "trigger.cron", "data": {"label": node_id, "config": {"cron": cron}}}
+
+    def schedules():
+        return {s["name"]: s for s in db.list_schedules(workspace_id=ws) if s["graph_id"] == graph_id}
+
+    ws = db.get_default_workspace()["id"]
+    graph_id = db.create_graph("sync", "", "{}", workspace_id=ws)["id"]
+    try:
+        db.create_schedule("by hand", workflow="sync", graph_id=graph_id, cron="0 5 * * *", workspace_id=ws)
+        db.sync_graph_schedules(graph_id, [step("a", "0 1 * * *"), step("b", "0 2 * * *"), {"id": "x", "type": "action.log"}])
+        before = schedules()
+        assert set(before) == {"by hand", "a", "b"}
+        db.toggle_schedule(before["a"]["id"])
+
+        db.sync_graph_schedules(graph_id, [step("a", "0 3 * * *")])
+        after = schedules()
+        assert set(after) == {"by hand", "a"}
+        assert after["a"]["id"] == before["a"]["id"]
+        assert (after["a"]["cron"], after["a"]["enabled"]) == ("0 3 * * *", False)  # still paused
+    finally:
+        db.delete_graph(graph_id)

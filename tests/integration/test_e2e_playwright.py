@@ -220,6 +220,35 @@ def test_search_opens_the_matching_page(page):
     expect(heading(page, "/metrics")).to_be_visible()
 
 
+# ── schedules ─────────────────────────────────────────────────────────────────
+
+def test_schedules_page_handles_canvas_and_own_schedules(page, make_flow):
+    graph_id = make_flow("e2e scheduled", ("trigger.cron", {"cron": "0 0 1 1 *"}))
+    flow = page.request.get(f"/api/graphs/{graph_id}").json()
+    r = page.request.post("/api/schedules", data={"name": "e2e own", "graph_id": graph_id,
+                                                  "workflow": "e2e scheduled", "cron": "0 5 1 1 *"})
+    assert r.ok, r.text()
+    page.goto("/schedules")
+    canvas_row, own_row = page.locator("tr", has_text="step 0"), page.locator("tr", has_text="e2e own")
+    expect(canvas_row.get_by_role("link", name="Open flow")).to_have_attribute("href", f"/canvas#graph-{graph_id}")
+
+    # Saving the flow keeps the other schedule and the paused state
+    canvas_row.get_by_role("button", name="Pause").click()
+    expect(canvas_row).to_contain_text("paused")
+    assert page.request.put(f"/api/graphs/{graph_id}", data={"graph_data": flow["graph_data"]}).ok
+    page.reload()
+    expect(canvas_row).to_contain_text("paused")
+
+    own_row.get_by_role("button", name="Edit schedule").click()
+    page.locator("form input[value='0 5 1 1 *']").fill("0 6 1 1 *")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(own_row).to_contain_text("0 6 1 1 *")
+    own_row.get_by_role("button", name="Delete schedule").click()
+    page.locator(".modal button", has_text="Delete").click()
+    expect(own_row).to_have_count(0)
+    expect(canvas_row).to_have_count(1)
+
+
 # ── scripts ───────────────────────────────────────────────────────────────────
 
 def test_script_can_be_edited_and_saved(page):

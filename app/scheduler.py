@@ -42,6 +42,7 @@ from app.telemetry import setup_tracing
 setup_tracing()
 
 from app.core.db import init_db, list_schedules, delete_schedule, purge_expired_sessions, update_run
+from app.core.cron import cron_trigger
 from app.core.dispatch import INLINE_SCHEDULER, fail_interrupted_inline_runs
 
 log = logging.getLogger(__name__)
@@ -158,12 +159,14 @@ def _sync_schedules(scheduler, known: dict):
                 pass
             del known[sid]
 
-    # Add new jobs
+    # Add new jobs, and replace those whose schedule was edited
     for s in schedules:
         if not s["enabled"]:
             continue
         sid = s["id"]
-        if sid not in known:
+        version = [str(s.get(k)) for k in ("cron", "timezone", "run_at", "graph_id", "workflow", "payload", "workspace_id")]
+        if known.get(sid) != version:
+            known[sid] = version   # also when it fails: report an invalid schedule once, not on every tick
             try:
                 run_at = s.get("run_at")
                 if run_at:
@@ -176,7 +179,7 @@ def _sync_schedules(scheduler, known: dict):
                     trigger = DateTrigger(run_date=run_at_dt)
                     log.info("Scheduled (once): %s at %s", s["name"], run_at)
                 else:
-                    trigger = CronTrigger.from_crontab(s["cron"], timezone=s.get("timezone", "UTC"))
+                    trigger = cron_trigger(s["cron"], s.get("timezone") or "UTC")
                     log.info("Scheduled: %s (%s)", s["name"], s["cron"])
                 scheduler.add_job(
                     _make_job(s),
@@ -184,9 +187,10 @@ def _sync_schedules(scheduler, known: dict):
                     id=str(sid),
                     replace_existing=True,
                 )
-                known[sid] = s
-            except (RuntimeError, OSError) as e:
+            except (RuntimeError, OSError, ValueError, KeyError) as e:
                 log.error("Failed to schedule %s: %s", s["name"], e)
+                if scheduler.get_job(str(sid)):
+                    scheduler.remove_job(str(sid))
 
 
 # ── leader execution ──────────────────────────────────────────────────────────

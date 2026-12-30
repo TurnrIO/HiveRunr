@@ -33,7 +33,7 @@ app/
   main.py             — FastAPI app + middleware
   nodes/              — built-in node modules (one file per node type)
   nodes/custom/       — hot-reloadable custom nodes (no restart needed)
-migrations/versions/  — Alembic migration files (0001 … 0011)
+migrations/versions/  — Alembic migration files (0001 … 0019)
 frontend/             — Vite + React source (see Frontend architecture below)
 install.sh            — curl | bash one-liner installer
 setup.sh              — interactive first-run configurator
@@ -206,6 +206,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Celery `PENDING` does not mean lost** — it is also the state of waiting and running tasks. `app/core/reconcile.py` asks the queue and workers before failing a run, and never re-queues one.
 - **Paginated lists** — `GET /api/graphs` returns `{graphs, pagination}` and `GET /api/runs` returns `{runs, total, page, pages}`, never a plain array. In the frontend, use `listGraphs()` from `api/client.js` for flows.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
+- **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -337,6 +338,7 @@ OWNER_EMAIL=
 | UX4 | Run from this node — executor accepts `start_node_id` + `prior_context`; BFS ancestor skip; right-click "▶ Run from here" in canvas context menu; canvas passes current `_runOutput` as prior_context |
 | Script names | Script runs show a readable name and a "script" tag on the Runs and Metrics pages and can be searched by either name; one SQL rule, `_RUN_NAME_SQL` in `db.py`; `GET /api/runs?script=` returns one script's runs, so the Scripts page no longer shows another run's status |
 | First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx`: the canvas only shows the empty state of `ConfigPanel`, so hints added there are never seen |
+| Schedules | Canvas schedules are listed, and saving a flow only changes its own: `schedules.node_id` (migration 0019) links a schedule to its Cron step, NULL means made on the Schedules page; editing, pausing and deleting work; weekday numbers count from Sunday; one invalid schedule no longer stops the scheduler |
 
 ---
 
