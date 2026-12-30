@@ -97,13 +97,78 @@ def _topo(nodes, edges):
     return order, succ
 
 
-def _subgraph_order(entry, subset, edges):
-    sub_edges = [e for e in edges if e['source'] in subset and e['target'] in subset]
-    sub_nodes = [{'id': i} for i in subset]
-    order, succ = _topo(sub_nodes, sub_edges)
-    if entry in order:
-        order.remove(entry)
-    return order, succ
+class _LoopPlan:
+    """Which steps run once per item, and in what order.
+
+    Everything reached from a loop's 'body' handle runs once per item, up to an
+    Aggregate step or a step that also waits for the end of the loop ('done').
+    Those run once, after the last item. Loops may contain loops.
+
+    order[scope]   — steps to run in that scope: None for the flow itself, or a loop's id
+    succ[scope]    — the same steps with their successors, where a loop stands for its whole body
+    inside[loop]   — all steps in a loop, including those of loops within it
+    collects[loop] — {aggregate id: ids of the steps whose output it collects per item}
+    outer          — {step id: the outermost loop it is in}
+    """
+
+    def __init__(self, nodes, edges):
+        order, _  = _topo(nodes, edges)
+        types     = {n['id']: n.get('type', '') for n in nodes}
+        incoming  = {i: [] for i in order}
+        for e in edges:
+            if e['source'] in incoming and e['target'] in incoming:
+                incoming[e['target']].append((e['source'], e.get('sourceHandle')))
+
+        path  = {}   # step id → the loops it is in, outermost first
+        ended = {}   # step id → the loops that must have ended before it runs
+        self.collects = {i: {} for i in order if types[i] == 'action.loop'}
+        for nid in order:
+            here, over = (), set()
+            for source, handle in incoming[nid]:
+                p = path[source]
+                over |= ended[source]
+                if types[source] == 'action.loop':
+                    if handle == 'body':
+                        p += (source,)
+                    else:
+                        over.add(source)
+                common = 0
+                while common < min(len(p), len(here)) and p[common] == here[common]:
+                    common += 1
+                if common < min(len(p), len(here)):   # joins two separate loops: runs after both
+                    over |= set(p[common:]) | set(here[common:])
+                here = max(p, here, key=len)
+            for depth, loop in enumerate(here):
+                if loop in over:
+                    over |= set(here[depth:])
+                    here = here[:depth]
+                    break
+            if types[nid] == 'action.aggregate' and here:
+                loop, here = here[-1], here[:-1]
+                over.add(loop)
+                self.collects[loop][nid] = [source for source, _ in incoming[nid]]
+            path[nid], ended[nid] = here, over
+
+        self.outer  = {i: p[0] for i, p in path.items() if p}
+        self.inside = {loop: [i for i in order if loop in path[i]] for loop in self.collects}
+        self.order, self.succ = {}, {}
+        for scope in (None, *self.collects):
+            prefix = () if scope is None else path[scope] + (scope,)
+
+            def member(i):
+                """The step of this scope that i belongs to: itself, or the loop around it."""
+                if path[i][:len(prefix)] != prefix:
+                    return None
+                return (path[i] + (i,))[len(prefix)]
+
+            steps = [n for n in nodes if member(n['id']) == n['id']]
+            links = []
+            for target in order:
+                for source, handle in incoming[target]:
+                    s, t = member(source), member(target)
+                    if s and t and s != t:
+                        links.append({'source': s, 'target': t, 'sourceHandle': handle})
+            self.order[scope], self.succ[scope] = _topo(steps, links)
 
 
 def _reachable_via_handle(start_id: str, handle: str, succ: dict) -> set:
@@ -194,6 +259,7 @@ def _run_node(node_type, config, inp, context, logger, edges, nodes_map, creds=N
         edges=edges,
         nodes_map=nodes_map,
         predecessor_ids=predecessor_ids,
+        loop_items=context.get('__loop_items__', {}).get(nid),   # for action_aggregate
         **{k: v for k, v in kwargs.items() if k != '_nid'},
     )
 
@@ -281,7 +347,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
                 is_root = False
                 if e['source'] in context:
                     inp = context[e['source']]
-                break
+                    break
         if is_root and '__initial_payload__' in context:
             inp = context['__initial_payload__']
 
@@ -319,11 +385,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
                     _depth=_depth, _nid=nid,
                 )
                 error = _returned_error(result)
-                if error and _in_loop_body(nid, nodes_map, succ):
-                    # This is the extra pass after the last item, which has no item to work on.
-                    # The items themselves were checked in _expand_loop.
-                    result = {**result, '__node': nid, '__type': ntype}
-                elif error:
+                if error:
                     raise StepError(error)
                 last_err = None
                 break
@@ -380,74 +442,102 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
         _n_span.end()
 
 
-# ── loop body expansion (sequential, called after any loop node completes) ─
-def _loop_body(nid, succ) -> tuple[list, set]:
-    """The first steps of a loop's body, and all steps that run per item."""
-    targets = [t for (t, h) in succ.get(nid, []) if h == 'body']
-    return targets, set(targets) | {nb for bt in targets for (nb, _) in succ.get(bt, [])}
+# ── loops ─────────────────────────────────────────────────────────────────
+def _notify(node_callback, event):
+    if node_callback:
+        try:
+            node_callback(event)
+        except (AttributeError, TypeError) as exc:
+            log.warning("node_callback(%s) failed for %s: %s", event['type'], event['node_id'], exc)
 
 
-def _in_loop_body(nid, nodes_map, succ) -> bool:
-    return any(n.get('type') == 'action.loop' and nid in _loop_body(i, succ)[1] for i, n in nodes_map.items())
+def _skip_loop_body(loop_id, nodes_map, results, traces, plan, reason=None):
+    """Record the steps in a loop as skipped, for a loop that has nothing to run."""
+    for bid in plan.inside.get(loop_id, []):
+        node = nodes_map[bid]
+        results[bid] = {'__skipped': True}
+        traces.append({
+            'node_id': bid, 'type': node.get('type', ''), 'label': node.get('data', {}).get('label', ''),
+            'status': 'skipped', 'duration_ms': 0, 'attempts': 0,
+            'input': None, 'output': None, 'error': reason,
+        })
 
 
-def _expand_loop(nid, loop_result, nodes_map, edges, context, creds, logger, succ, traces, node_callback=None):
-    """Run loop body for each item and store aggregated results in context.
+def _add_item_trace(total: dict | None, trace: dict, number: int) -> dict:
+    """Add one item's trace of a step to the step's single trace for the whole loop.
+
+    It keeps the input and output of the last item, or of the first that failed.
+    """
+    if total is None or total['status'] == 'skipped':
+        total = {**trace, 'duration_ms': 0, 'attempts': 0, 'runs': 0, 'failed': 0}
+    if trace['status'] == 'skipped':
+        return total
+    if trace['status'] == 'error':
+        total['failed'] += 1
+    if total['failed'] == 0 or (trace['status'] == 'error' and total['failed'] == 1):
+        total.update({k: trace[k] for k in ('status', 'input', 'output', 'error')})
+        if trace['status'] == 'error':
+            total['item'] = number
+    total['duration_ms'] += trace['duration_ms']
+    total['attempts']     = max(total['attempts'], trace['attempts'])
+    total['runs']        += trace.get('runs', 1)
+    return total
+
+
+def _expand_loop(nid, loop_result, nodes_map, edges, context, results, creds, logger, succ, traces,
+                 skip_nodes, _depth, plan, node_callback=None):
+    """Run the steps in a loop once per item.
 
     Every item is tried. If a step failed for some of them, the run fails
     afterwards, unless that step may fail (fail_mode 'continue').
+    Each step gets one trace for the whole loop.
     """
-    items        = loop_result.get('items', [])
-    body_targets, body_set = _loop_body(nid, succ)
-    loop_results = []
-    failures     = []   # (item number, step id, input, message)
+    items = loop_result.get('items', [])
+    if not items:
+        _skip_loop_body(nid, nodes_map, results, traces, plan, 'The loop had no items')
+    body      = plan.order[nid]
+    first     = next((t for (t, h) in succ.get(nid, []) if h == 'body' and t in body), None)
+    collected = {agg: [] for agg in plan.collects[nid]}
+    totals, last, outputs, failures, started = {}, {}, [], [], set()
+
+    def on_event(event):
+        """Show a step as running from its first item on; it is done when the loop is."""
+        if event['type'] == 'node_start' and event['node_id'] not in started:
+            started.add(event['node_id'])
+            _notify(node_callback, event)
+
     for number, item in enumerate(items, 1):
-        body_order, _ = _subgraph_order(nid, body_set, edges)
-        loop_ctx = {**context, nid: item, 'item': item}
-        for bid in body_order:
-            bn = nodes_map.get(bid)
-            if not bn or bn.get('data', {}).get('disabled'):
-                continue
-            b_inp = loop_ctx.get(bid, item)
-            for e in edges:
-                if e['target'] == bid and e['source'] in loop_ctx:
-                    b_inp = loop_ctx[e['source']]
-                    break
-            try:
-                from app.nodes import get_handler as _gh
-                _h = _gh(bn.get('type', ''))
-                if _h:
-                    loop_ctx[bid] = _h(
-                        bn.get('data', {}).get('config', {}),
-                        b_inp, loop_ctx, logger, creds=creds,
-                        upstream_ids=[], edges=edges, nodes_map=nodes_map,
-                    )
-                else:
-                    raise ValueError(f"Unknown node type: {bn.get('type')!r}")
-                if _returned_error(loop_ctx[bid]):
-                    raise StepError(_returned_error(loop_ctx[bid]))
-            except Exception as e:
-                partial = loop_ctx[bid] if isinstance(e, StepError) else {}
-                loop_ctx[bid] = {**partial, '__error': _describe(e), '__node': bid, '__type': bn.get('type', '')}
-                if bn.get('data', {}).get('fail_mode', 'abort') != 'continue':
-                    failures.append((number, bid, b_inp, _describe(e)))
-                    break   # the rest of the body needs this step's output
-        loop_results.append(loop_ctx.get(body_targets[0]) if body_targets else item)
+        item_context = {**context, nid: item, 'item': item}
+        item_results, item_traces = {}, []
+        try:
+            _run_sequential(body, nodes_map, edges, item_context, item_results, item_traces,
+                            creds, logger, succ, set(skip_nodes), _depth, plan, node_callback=on_event)
+        except Exception as exc:
+            failures.append((number, exc))
+        for trace in item_traces:
+            totals[trace['node_id']] = _add_item_trace(totals.get(trace['node_id']), trace, number)
+        last.update({bid: item_context[bid] for bid in plan.inside[nid] if bid in item_context})
+        outputs.append(item_context.get(first) if first else item)
+        for agg, sources in plan.collects[nid].items():
+            collected[agg] += [item_context[i] for i in sources if (i == nid or i in body) and i in item_context]
+
+    for bid in plan.inside[nid]:
+        trace = totals.get(bid)
+        if trace is None:
+            continue
+        failed, number = trace.pop('failed'), trace.pop('item', None)
+        if failed:
+            trace['error'] = f"{failed} of {len(items)} items failed. Item {number}: {trace['error']}"
+        traces.append(trace)
+        results[bid] = last.get(bid, {'__skipped': True})
+        _notify(node_callback, _done_event(trace))
+    context.update(last)
+    context['__loop_items__'] = {**context.get('__loop_items__', {}), **collected}
 
     if failures:
-        number, bid, b_inp, message = failures[0]
-        node  = nodes_map[bid]
-        error = f"{len(failures)} of {len(items)} items failed. Item {number}: {message}"
-        trace = {
-            'node_id': bid, 'type': node.get('type', ''), 'label': node.get('data', {}).get('label', ''),
-            'status': 'error', 'duration_ms': 0, 'attempts': 1,
-            'input': b_inp, 'output': None, 'error': error,
-        }
-        traces.append(trace)
-        if node_callback:
-            node_callback(_done_event(trace))
-        raise RuntimeError(f"Node [{bid}] ({trace['type']}) failed: {error}")
-    return {'loop_results': loop_results, 'count': len(loop_results)}
+        number, exc = failures[0]
+        raise RuntimeError(f"{len(failures)} of {len(items)} items failed. Item {number}: {exc}") from exc
+    context[nid] = results[nid] = {'loop_results': outputs, 'count': len(outputs)}
 
 
 # ── main graph runner ─────────────────────────────────────────────────────
@@ -505,7 +595,8 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
         creds = {}
 
     nodes_map    = {n['id']: n for n in nodes}
-    order, succ  = _topo(nodes, edges)
+    _, succ      = _topo(nodes, edges)
+    plan         = _LoopPlan(nodes, edges)
     skip_nodes   = set()
 
     # Seed initial payload so root nodes receive it as their input
@@ -515,6 +606,11 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
     # When start_node_id is provided, pre-populate context with prior run
     # outputs and mark all ancestors as skipped so the executor resumes
     # from the requested node using previous outputs as inputs.
+    # A step in a loop needs an item to work on, and Aggregate needs all of them: start with the loop
+    for loop_id, aggregates in plan.collects.items():
+        if start_node_id in aggregates:
+            start_node_id = loop_id
+    start_node_id = plan.outer.get(start_node_id, start_node_id)
     if start_node_id and start_node_id in {n['id'] for n in nodes}:
         # Build the ancestor set (BFS backwards from start_node_id)
         pred = {n['id']: [] for n in nodes}
@@ -558,13 +654,13 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
         log.info("Graph starting: %s nodes, %s edges, parallel=%s, depth=%d",
                     len(nodes), len(edges), parallel, _depth)
         if parallel and max_workers > 1:
-            levels = _compute_levels(nodes, succ)
+            levels = _compute_levels([nodes_map[i] for i in plan.order[None]], plan.succ[None])
             _run_parallel(levels, nodes_map, edges, context, results, traces,
-                          creds, logger, succ, skip_nodes, _depth, max_workers,
+                          creds, logger, succ, skip_nodes, _depth, max_workers, plan,
                           node_callback=node_callback, start_node_id=start_node_id)
         else:
-            _run_sequential(order, nodes_map, edges, context, results, traces,
-                            creds, logger, succ, skip_nodes, _depth,
+            _run_sequential(plan.order[None], nodes_map, edges, context, results, traces,
+                            creds, logger, succ, skip_nodes, _depth, plan,
                             node_callback=node_callback, start_node_id=start_node_id)
         log.info("Graph complete: %s nodes executed, %s traces", len(results), len(traces))
     except Exception as exc:
@@ -577,12 +673,13 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
         _otel_ctx.detach(_token)
         _span.end()
 
+    context.pop('__loop_items__', None)
     return {'context': context, 'results': results, 'traces': traces}
 
 
 # ── sequential execution path ─────────────────────────────────────────────
 def _run_sequential(order, nodes_map, edges, context, results, traces,
-                    creds, logger, succ, skip_nodes, _depth, node_callback=None,
+                    creds, logger, succ, skip_nodes, _depth, plan, node_callback=None,
                     start_node_id=None):
     for nid in order:
         node  = nodes_map.get(nid)
@@ -616,6 +713,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
             log.info(f"SKIP (disabled) {ntype} [{nid}]")
             results[nid] = {'__disabled': True}
             traces.append(trace)
+            _skip_loop_body(nid, nodes_map, results, traces, plan)
             continue
 
         if nid in skip_nodes:
@@ -623,6 +721,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
             results[nid] = {'__skipped': True}
             trace['error'] = 'Branch not taken'
             traces.append(trace)
+            _skip_loop_body(nid, nodes_map, results, traces, plan, 'Branch not taken')
             continue
 
         context[nid] = inp  # pre-seed so downstream can read even if node errors
@@ -667,15 +766,13 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
         # Loop body expansion
         if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
                 and abort_or_loop.get('__loop__'):
-            expanded = _expand_loop(nid, abort_or_loop, nodes_map, edges,
-                                    context, creds, logger, succ, traces, node_callback)
-            context[nid] = expanded
-            results[nid] = expanded
+            _expand_loop(nid, abort_or_loop, nodes_map, edges, context, results, creds, logger, succ,
+                         traces, skip_nodes, _depth, plan, node_callback)
 
 
 # ── parallel execution path ───────────────────────────────────────────────
 def _run_parallel(levels, nodes_map, edges, context, results, traces,
-                  creds, logger, succ, skip_nodes, _depth, max_workers,
+                  creds, logger, succ, skip_nodes, _depth, max_workers, plan,
                   node_callback=None, start_node_id=None):
     """Level-based parallel execution.
 
@@ -709,6 +806,7 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
                                 'label': ndata.get('label', ''),
                                 'status': 'skipped', 'duration_ms': 0, 'attempts': 0,
                                 'input': None, 'output': None, 'error': None})
+                _skip_loop_body(nid, nodes_map, results, traces, plan)
                 continue
 
             if nid in skip_nodes:
@@ -718,6 +816,7 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
                                 'label': ndata.get('label', ''),
                                 'status': 'skipped', 'duration_ms': 0, 'attempts': 0,
                                 'input': None, 'output': None, 'error': 'Branch not taken'})
+                _skip_loop_body(nid, nodes_map, results, traces, plan, 'Branch not taken')
                 continue
 
             # Pre-seed context so downstream can read even if node errors
@@ -749,7 +848,7 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
             )
             _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                                context, results, traces, skip_nodes,
-                               nodes_map, edges, creds, logger, succ,
+                               nodes_map, edges, creds, logger, succ, _depth, plan,
                                node_callback=node_callback)
         else:
             # Parallel: run all active nodes in this level concurrently
@@ -784,13 +883,13 @@ def _run_parallel(levels, nodes_map, edges, context, results, traces,
                 result, trace, skip_delta, abort_or_loop = node_results[nid]
                 _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                                    context, results, traces, skip_nodes,
-                                   nodes_map, edges, creds, logger, succ,
+                                   nodes_map, edges, creds, logger, succ, _depth, plan,
                                    node_callback=node_callback)
 
 
 def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                        context, results, traces, skip_nodes,
-                       nodes_map, edges, creds, logger, succ, node_callback=None):
+                       nodes_map, edges, creds, logger, succ, _depth, plan, node_callback=None):
     """Apply a completed node's result to shared state. Called sequentially."""
     skip_nodes.update(skip_delta)
 
@@ -819,7 +918,5 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
 
     if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
             and abort_or_loop.get('__loop__'):
-        expanded = _expand_loop(nid, abort_or_loop, nodes_map, edges,
-                                context, creds, logger, succ, traces, node_callback)
-        context[nid] = expanded
-        results[nid] = expanded
+        _expand_loop(nid, abort_or_loop, nodes_map, edges, context, results, creds, logger, succ,
+                     traces, skip_nodes, _depth, plan, node_callback)

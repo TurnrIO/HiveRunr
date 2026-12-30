@@ -67,8 +67,7 @@ def test_template_runs(slug, monkeypatch):
     assert not [(t["node_id"], t.get("error")) for t in traces if t["status"] == "error"]
     seen = json.dumps([t.get("output") for t in traces] + [sent], default=str)
     assert "__error" not in seen
-    if slug != "example_loop":   # the engine runs a loop's steps once more after the last item, without one
-        assert "{{" not in seen, "a value was not filled in"
+    assert "{{" not in seen, "a value was not filled in"
 
 
 @pytest.mark.parametrize("slug", TEMPLATES)
@@ -101,3 +100,8 @@ def test_fill_in_reports_what_is_missing():
     assert "YOUR_URL" not in json.dumps(graph_data)
     assert '"my-slack"' in json.dumps(graph_data)
     assert "YOUR_URL" in json.dumps(TEMPLATES["daily_health_check"]["graph_data"])   # the template itself is unchanged
+
+
+def test_loop_example_handles_the_open_items(monkeypatch):
+    traces = {t["label"]: t for t in run("example_loop", monkeypatch)[0]}
+    assert (traces["Log Item"]["runs"], traces["Log Item"]["output"]) == (1, {"logged": "Todo: Milk"})

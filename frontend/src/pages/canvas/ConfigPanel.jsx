@@ -481,9 +481,9 @@ export function ConfigPanel({ node, onChange, onDelete, edges }) {
         )}
         {node.data.type === "action.loop" && (
           <div style={{ background: "#0f1117", border: "1px solid #2a2d3e", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "#94a3b8", marginTop: 6 }}>
-            <div style={{ color: "#7e22ce", marginBottom: 3 }}>● Body → runs per item</div>
-            <div style={{ color: "#64748b", marginBottom: 4 }}>● Done → after all iterations</div>
-            <div>Each body node receives the current item as input.</div>
+            <div style={{ color: "#7e22ce", marginBottom: 3 }}>● Body → these steps run once per item</div>
+            <div style={{ color: "#64748b", marginBottom: 4 }}>● Done → runs once, after the last item</div>
+            <div>Use <code>{"{{item.name}}"}</code> for a field of the current item. An Aggregate step ends the body and collects the results.</div>
           </div>
         )}
         {node.data.type === "action.filter" && (
