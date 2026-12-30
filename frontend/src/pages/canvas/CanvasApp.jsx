@@ -1386,7 +1386,7 @@ function CanvasApp() {
           <a href="/" className="btn btn-ghost btn-sm">← Admin</a>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowTestModal(true)} disabled={!currentGraph}>🧪 Test</button>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={saveGraph} disabled={saving} title="Save (Ctrl+S)">
+        <button className="btn btn-ghost btn-sm" onClick={() => saveGraph()} disabled={saving} title="Save (Ctrl+S)">
           {saving
             ? <><span style={{ animation: "spin .8s linear infinite", display: "inline-block" }}>⟳</span> Saving…</>
             : isDirty ? "💾 Save ●" : "💾 Save"}
