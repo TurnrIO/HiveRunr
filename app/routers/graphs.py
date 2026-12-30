@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _check_flow_access, _resolve_workspace, _visible_graph_ids, ROLE_LEVELS
+from app.deps import _check_admin, _check_flow_access, _may_run_flow, _resolve_workspace, _visible_graph_ids, ROLE_LEVELS
 from app.core.db import (
     list_graphs, create_graph, get_graph, update_graph, delete_graph,
     get_graph_by_slug, duplicate_graph, count_graphs,
@@ -27,14 +27,20 @@ router = APIRouter()
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-def _graph_with_data(g):
+def _graph_with_data(g, user):
+    """A flow as sent to *user*.
+
+    Calling the webhook address starts the flow, so its token is only sent to
+    those who may run it.
+    """
     if not g:
         return None
     try:
         gd = json.loads(g.get('graph_json') or '{}')
     except JSONDecodeError:
         gd = {}
-    return {**{k: v for k, v in g.items() if k != 'graph_json'}, 'graph_data': gd}
+    hidden = {'graph_json'} if _may_run_flow(user, g['id']) else {'graph_json', 'webhook_token'}
+    return {**{k: v for k, v in g.items() if k not in hidden}, 'graph_data': gd}
 
 
 def _sync_cron_triggers(graph_id: int, graph_data: dict):
@@ -77,7 +83,7 @@ def api_graphs(request: Request, page: int = 1, page_size: int = 50):
         all_graphs = [g for g in all_graphs if g["id"] in permitted]
     total = count_graphs(workspace_id=workspace_id)
     return {
-        "graphs": [_graph_with_data(g) for g in all_graphs],
+        "graphs": [_graph_with_data(g, user) for g in all_graphs],
         "pagination": {
             "page": page,
             "page_size": page_size,
@@ -99,7 +105,7 @@ def api_graph_create(body: GraphCreate, request: Request):
     log_audit(user["username"], "graph.create", "graph", g["id"],
               {"name": body.name, "description": body.description},
               request.client.host if request.client else None)
-    return _graph_with_data(g)
+    return _graph_with_data(g, user)
 
 
 # Maximum import payload size: 10 MB
@@ -145,7 +151,7 @@ async def api_graph_import(request: Request):
     log_audit(user["username"], "graph.import", "graph", g["id"],
               {"name": name},
               request.client.host if request.client else None)
-    return _graph_with_data(g)
+    return _graph_with_data(g, user)
 
 
 @router.get("/api/graphs/by-slug/{slug}")
@@ -157,7 +163,7 @@ def api_graph_by_slug(slug: str, request: Request):
         raise HTTPException(404, "Graph not found")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
         _check_flow_access(user, g["id"], "viewer")
-    return _graph_with_data(g)
+    return _graph_with_data(g, user)
 
 
 @router.get("/api/graphs/{graph_id}")
@@ -171,7 +177,7 @@ def api_graph_get(graph_id: int, request: Request):
         raise HTTPException(403, "Access denied to this workspace's graph")
     if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
         _check_flow_access(user, graph_id, "viewer")
-    return _graph_with_data(g)
+    return _graph_with_data(g, user)
 
 
 @router.put("/api/graphs/{graph_id}")
@@ -197,7 +203,7 @@ def api_graph_update(graph_id: int, body: GraphUpdate, request: Request):
     log_audit(user["username"], "graph.update", "graph", graph_id,
               {"name": body.name or g["name"]},
               request.client.host if request.client else None)
-    return _graph_with_data(get_graph(graph_id))
+    return _graph_with_data(get_graph(graph_id), user)
 
 
 @router.delete("/api/graphs/{graph_id}")
@@ -350,7 +356,7 @@ def api_duplicate_graph(graph_id: int, request: Request):
     log_audit(user["username"], "graph.duplicate", "graph", graph_id,
               {"new_id": new_g["id"], "new_name": new_g["name"]},
               request.client.host if request.client else None)
-    return _graph_with_data(new_g)
+    return _graph_with_data(new_g, user)
 
 
 @router.get("/api/graphs/{graph_id}/versions/{version_id}")
@@ -392,7 +398,7 @@ def api_restore_version(graph_id: int, version_id: int, request: Request):
     log_audit(user["username"], "graph.restore_version", "graph", graph_id,
               {"name": g["name"], "version_id": version_id, "version": v.get("version")},
               request.client.host if request.client else None)
-    return _graph_with_data(get_graph(graph_id))
+    return _graph_with_data(get_graph(graph_id), user)
 
 
 # ── Per-flow alert configuration ──────────────────────────────────────────────

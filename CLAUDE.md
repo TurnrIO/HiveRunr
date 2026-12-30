@@ -209,6 +209,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
+- **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
@@ -354,6 +355,7 @@ OWNER_EMAIL=
 | Templates | Templates and example flows are one set of files (`app/templates/*.json`, format in `app/core/flow_templates.py`). A dialog asks for what a template needs; a flow with something missing starts switched off and the canvas lists what is left (`SetupBanner.jsx`). Examples are marked by `graph_workflows.is_example` (migration 0021). `tests/test_templates.py` runs every template |
 | Expressions | List comprehensions, f-strings and `json.dumps()`/`json.loads()` work in Transform, Condition, Filter and Switch; an invalid Transform expression fails the run. `{{step.a.b}}` and `{{step.items[0].name}}` are filled in |
 | Switched-off flows | A schedule no longer starts a flow that is switched off |
+| Webhook tokens | A flow's webhook token is only sent to people and API tokens that may run the flow |
 
 ---
 
