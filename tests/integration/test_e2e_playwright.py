@@ -13,6 +13,7 @@ A new admin page needs an entry in PAGES; test_every_menu_page_is_covered fails 
 import json
 import os
 import re
+import uuid
 
 import pytest
 
@@ -54,9 +55,9 @@ def heading(page, path):
     return page.locator("h1", has_text=PAGES[path])
 
 
-def sign_in(page, password=PASSWORD):
+def sign_in(page, password=PASSWORD, username=USERNAME):
     page.goto("/login")
-    page.fill("input[name=username]", USERNAME)
+    page.fill("input[name=username]", username)
     page.fill("input[name=password]", password)
     page.click("button[type=submit]")
 
@@ -119,6 +120,27 @@ def make_flow(page):
     yield make
     for graph_id in ids:
         page.request.delete(f"/api/graphs/{graph_id}")
+
+
+@pytest.fixture
+def viewer(browser, page):
+    """A page signed in as a viewer without access to any flow."""
+    name = f"viewer-{uuid.uuid4().hex[:8]}"
+    r = page.request.post("/api/users", data={"username": name, "email": f"{name}@ci.local",
+                                              "password": "viewer-pass-1", "role": "viewer"})
+    assert r.ok, r.text()
+    context = browser.new_context(base_url=BASE_URL, viewport={"width": 1400, "height": 900})
+    context.set_default_timeout(10_000)
+    viewer = context.new_page()
+    viewer.problems = []
+    viewer.on("response", lambda r: viewer.problems.append(f"HTTP {r.status}: {r.url}") if r.status >= 400 else None)
+    sign_in(viewer, "viewer-pass-1", name)
+    expect(heading(viewer, "/")).to_be_visible()
+    yield viewer
+    problems = viewer.problems
+    context.close()
+    page.request.delete(f"/api/users/{r.json()['id']}")
+    assert problems == []
 
 
 # ── signing in ────────────────────────────────────────────────────────────────
@@ -391,6 +413,19 @@ def test_script_can_be_edited_and_saved(page):
         expect(editor).to_contain_text("x = 41 + 1")
     finally:
         page.request.delete("/api/scripts/e2e_script")
+
+
+def test_viewer_does_not_see_scripts(page, viewer):
+    menu = viewer.get_by_role("navigation")
+    expect(menu.get_by_role("link", name="Schedules")).to_be_visible()
+    expect(menu.get_by_role("link", name="Scripts")).to_have_count(0)
+    viewer.goto("/scripts")
+    expect(viewer.get_by_text("Only admins and owners can open scripts.")).to_be_visible()
+    viewer.goto("/schedules")
+    expect(heading(viewer, "/schedules")).to_be_visible()
+    for path in ("/api/scripts", "/api/scripts/example", "/api/workflows"):
+        assert viewer.request.get(path).status == 403
+        assert page.request.get(path).ok
 
 
 def test_script_run_has_a_readable_name_in_the_logs(page):

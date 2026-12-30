@@ -9,7 +9,7 @@
  *
  * The parent is responsible for toggling open via Ctrl+K / Cmd+K.
  */
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { api, listGraphs } from "../api/client.js";
 import { Icon } from "./Icon.jsx";
 import { useFocusTrap } from "./useFocusTrap.js";
@@ -21,7 +21,7 @@ const STATIC_PAGES = [
   { type: "page", label: "Runs",           icon: "runs", path: "/logs" },
   { type: "page", label: "Credentials",    icon: "credentials", path: "/credentials" },
   { type: "page", label: "Schedules",      icon: "schedules", path: "/schedules" },
-  { type: "page", label: "Scripts",        icon: "scripts", path: "/scripts" },
+  { type: "page", label: "Scripts",        icon: "scripts", path: "/scripts", staff: true },
   { type: "page", label: "Templates",      icon: "templates", path: "/templates" },
   { type: "page", label: "Users",          icon: "users", path: "/users" },
   { type: "page", label: "Audit Log",      icon: "audit", path: "/audit" },
@@ -60,7 +60,8 @@ function resultKey(item) {
   return `${item.type}:${item.label}`;
 }
 
-export function CommandPalette({ open, onClose, navigate }) {
+export function CommandPalette({ open, onClose, navigate, viewer = false }) {
+  const pages = useMemo(() => STATIC_PAGES.filter(p => !(p.staff && viewer)), [viewer]);
   const [query, setQuery]       = useState("");
   const [results, setResults]   = useState([]);
   const [cursor, setCursor]     = useState(0);
@@ -77,7 +78,7 @@ export function CommandPalette({ open, onClose, navigate }) {
   useEffect(() => {
     if (open) {
       setQuery("");
-      setResults(STATIC_PAGES.slice(0, 8));
+      setResults(pages.slice(0, 8));
       setCursor(0);
       setTimeout(() => inputRef.current?.focus(), 0);
     } else {
@@ -109,7 +110,7 @@ export function CommandPalette({ open, onClose, navigate }) {
     if (!open) return;
     const q = query.trim();
     if (!q) {
-      setResults(STATIC_PAGES.slice(0, 8));
+      setResults(pages.slice(0, 8));
       setCursor(0);
       setLoading(false);
       return;
@@ -124,7 +125,7 @@ export function CommandPalette({ open, onClose, navigate }) {
       const { graphs, credentials } = catalogRef.current;
 
       // Static pages
-      STATIC_PAGES.forEach(p => {
+      pages.forEach(p => {
         if (p.label.toLowerCase().includes(qLower))
           items.push(p);
       });

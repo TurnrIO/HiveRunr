@@ -8,12 +8,13 @@ import { Toast } from "../components/Toast.jsx";
 import { Icon } from "../components/Icon.jsx";
 import { CommandPalette } from "../components/CommandPalette.jsx";
 
+// staff: hidden from viewers, who may not open it
 // ── Navigation pages ─────────────────────────────────────────────────────
 export const PAGES = [
   { path: "/",            icon: "dashboard",   label: "Dashboard" },
   { path: "/graphs",      icon: "flows",       label: "Flows",       group: "Build" },
   { path: "/templates",   icon: "templates",   label: "Templates" },
-  { path: "/scripts",     icon: "scripts",     label: "Scripts" },
+  { path: "/scripts",     icon: "scripts",     label: "Scripts", staff: true },
   { path: "/credentials", icon: "credentials", label: "Credentials" },
   { path: "/schedules",   icon: "schedules",   label: "Schedules" },
   { path: "/logs",        icon: "runs",        label: "Runs",        group: "Monitor" },
@@ -178,7 +179,7 @@ export function AdminLayout({ showToast }) {
 
         {/* Nav links — scrollable so footer stays pinned */}
         <div className="sidebar-nav">
-          {PAGES.map(p => (
+          {PAGES.filter(p => !(p.staff && currentUser?.role === "viewer")).map(p => (
             <Fragment key={p.path}>
               {p.group && <div className="nav-group">{p.group}</div>}
               <NavLink to={p.path} end={p.path === "/"}
@@ -228,7 +229,7 @@ export function AdminLayout({ showToast }) {
       </div>
 
       {showShortcuts && <AdminShortcutsModal onClose={() => setShowShortcuts(false)} />}
-      <CommandPalette open={showPalette} onClose={() => setShowPalette(false)} navigate={navigate} />
+      <CommandPalette open={showPalette} viewer={currentUser?.role === "viewer"} onClose={() => setShowPalette(false)} navigate={navigate} />
     </>
   );
 }

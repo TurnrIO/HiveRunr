@@ -535,8 +535,8 @@ def run_workflow(workflow: str, req: RunRequest, x_api_key: str = Header(default
 # ── Workflows (legacy script runner) ─────────────────────────────────────────
 @app.get("/api/workflows", tags=["Python workflows"])
 def api_workflows(request: Request):
-    from app.deps import _check_admin
-    _check_admin(request)
+    from app.deps import _require_writer
+    _require_writer(request, "read")
     return list_workflows()
 
 

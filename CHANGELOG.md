@@ -6,6 +6,10 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased] — 2026-04-29 — Workspace UX, Setup Recovery & Admin Polish
 
+### Access
+- **Scripts** — viewers no longer see the Scripts page, or the contents and names of scripts
+- **Schedules** — a schedule can only start a flow of its own workspace
+
 ### Workspace UX
 - **No forced reload on workspace switch** — admin workspace changes now remount the routed app tree instead of triggering a full browser reload; the shared workspace switch flow also powers the Workspaces page
 - **Canvas workspace safety** — switching workspaces in the canvas now prompts before discarding unsaved edits, clears stale graph state, and reloads workspace-scoped graphs and credentials
