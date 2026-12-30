@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { api } from "../../api/client.js";
+import { api, webhookUrl } from "../../api/client.js";
 
 const POLLING = ["trigger.rss", "trigger.email", "trigger.file_watch"];
 
@@ -43,7 +43,7 @@ export function FirstRunHint({ type, graph, nodeConfig, runStatus }) {
       Send a request to the URL above, for example from a terminal:
       <code style={{ display: "block", margin: "6px 0", padding: "5px 8px", background: "var(--bg-elev-2)",
                      border: "1px solid var(--border-strong)", borderRadius: 4, wordBreak: "break-all", color: "var(--accent-2)" }}>
-        {`curl -X POST ${window.location.origin}/webhook/${graph.webhook_token} -H "Content-Type: application/json" -d '{"test": true}'`}
+        {`curl -X POST ${webhookUrl(graph)} -H "Content-Type: application/json" -d '{"test": true}'`}
       </code>
       Or {run} to try it without a request.
     </>;

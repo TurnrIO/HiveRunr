@@ -347,6 +347,7 @@ OWNER_EMAIL=
 | Viewer data | Viewers only see runs, metrics and schedules of flows they were given access to, and no script runs |
 | Example flows | The examples belong to the default workspace, so they are listed (migration 0020), and are created once: deleted ones only return with Restore examples |
 | Settings check | `app/core/settings.py` checks `.env` when the API, worker or scheduler starts: missing required settings stop the start with a full list, other mistakes are logged and shown on the System page |
+| Webhook address | The flow list shows and copies the address that works; every page builds it with `webhookUrl()` in `api/client.js` |
 
 ---
 

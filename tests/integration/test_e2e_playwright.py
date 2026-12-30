@@ -229,6 +229,19 @@ def test_new_install_lists_the_example_flows(page):
     expect(page.get_by_text("Scheduled Cron Flow")).to_be_visible()
 
 
+def test_flow_list_copies_a_webhook_address_that_works(page, make_flow):
+    graph_id = make_flow("e2e webhook address", ("trigger.manual", {}), ("action.log", {"message": "x"}))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto("/graphs")
+    row = page.locator(f"xpath=//a[@href='/canvas#graph-{graph_id}']/..")
+    row.get_by_role("button", name="⋯").click()
+    page.get_by_role("button", name="Copy URL").click()
+    expect(page.get_by_text("Webhook URL copied")).to_be_visible()
+    url = page.evaluate("navigator.clipboard.readText()")
+    r = page.request.post(url, data={"test": True})
+    assert r.ok and r.json()["graph"] == "e2e webhook address"
+
+
 # ── schedules ─────────────────────────────────────────────────────────────────
 
 def test_schedules_page_handles_canvas_and_own_schedules(page, make_flow):
