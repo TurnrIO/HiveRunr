@@ -12,6 +12,7 @@ from typing import Optional
 from app.deps import _check_admin, _require_owner, _require_writer, _visible_graph_ids
 from app.core.dispatch import BROKER_ERRORS
 from app.core.db import log_audit, get_audit_log
+from app.core.settings import find_warnings
 from app._version import __version__
 
 log = logging.getLogger(__name__)
@@ -172,6 +173,15 @@ def api_system_status(request: Request):
             "message": f"Could not check scheduler lock: {exc}",
             "lock_held": False,
         }
+
+    # ── Settings from .env ────────────────────────────────────────────────────
+    issues = find_warnings()
+    results["settings"] = {
+        "status": "warning" if issues else "ok",
+        "message": ". ".join(issues) if issues else "No mistakes found",
+        "fix": "Correct this in .env, then run `docker compose up -d`." if issues else None,
+        "issues": issues,
+    }
 
     # ── Email (AgentMail) ─────────────────────────────────────────────────────
     api_key  = os.environ.get("AGENTMAIL_API_KEY", "").strip()

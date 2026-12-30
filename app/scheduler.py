@@ -43,6 +43,7 @@ setup_tracing()
 
 from app.core.db import init_db, list_schedules, delete_schedule, purge_expired_sessions, update_run
 from app.core.cron import cron_trigger
+from app.core.settings import env_int, exit_on_errors, log_warnings
 from app.core.dispatch import INLINE_SCHEDULER, fail_interrupted_inline_runs
 
 log = logging.getLogger(__name__)
@@ -50,9 +51,9 @@ logging.basicConfig(level=logging.INFO)
 
 # ── tuning knobs ──────────────────────────────────────────────────────────────
 _LOCK_KEY       = "hiverunr:scheduler:leader"
-_LOCK_TTL_MS    = int(os.environ.get("SCHEDULER_LOCK_TTL_MS",    "45000"))  # 45 s
-_REFRESH_S      = int(os.environ.get("SCHEDULER_LOCK_REFRESH_S", "15"))     # refresh every 15 s
-_STANDBY_POLL_S = int(os.environ.get("SCHEDULER_STANDBY_POLL_S", "10"))     # standby check every 10 s
+_LOCK_TTL_MS    = env_int("SCHEDULER_LOCK_TTL_MS")  # 45 s
+_REFRESH_S      = env_int("SCHEDULER_LOCK_REFRESH_S")     # refresh every 15 s
+_STANDBY_POLL_S = env_int("SCHEDULER_STANDBY_POLL_S")     # standby check every 10 s
 _INSTANCE_ID    = _secrets.token_hex(8)   # unique identity for this process
 
 
@@ -290,6 +291,8 @@ def _run_standalone():
 
 # ── entry point ───────────────────────────────────────────────────────────────
 def main():
+    exit_on_errors()
+    log_warnings()
     init_db()
     fail_interrupted_inline_runs(INLINE_SCHEDULER)
     log.info(

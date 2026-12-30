@@ -20,6 +20,8 @@ import psycopg2
 import psycopg2.extras
 import psycopg2.pool
 
+from app.core.settings import env_int
+
 log = logging.getLogger(__name__)
 # NOTE: DSN is read at module-import time so that Alembic and any code that
 # references DSN directly still gets the right value.  The connection pool
@@ -48,8 +50,8 @@ def _get_pool() -> psycopg2.pool.ThreadedConnectionPool:
         if _pool is not None:
             return _pool
         dsn     = os.environ.get("DATABASE_URL", DSN)
-        min_c   = int(os.environ.get("DB_POOL_MIN", "2"))
-        max_c   = int(os.environ.get("DB_POOL_MAX", "10"))
+        min_c   = env_int("DB_POOL_MIN")
+        max_c   = env_int("DB_POOL_MAX")
         _pool   = psycopg2.pool.ThreadedConnectionPool(min_c, max_c, dsn)
         host    = dsn.split("@")[-1] if "@" in dsn else dsn
         log.info("DB connection pool initialised (min=%d max=%d host=%s)", min_c, max_c, host)
@@ -168,7 +170,7 @@ def run_migrations() -> None:
 
     cfg = _Cfg(_ini)
     # Always override with the live DATABASE_URL so Docker env vars take effect
-    cfg.set_main_option("sqlalchemy.url", DSN)
+    cfg.set_main_option("sqlalchemy.url", DSN.replace("%", "%%"))  # % is special in ini files
     _cmd.upgrade(cfg, "head")
 
 
@@ -1404,10 +1406,9 @@ def set_setting(key: str, value: str) -> None:
 
 def get_ratelimit_policy() -> dict:
     """Return the webhook rate-limit policy with typed values."""
-    import os
     return {
-        "limit":  int(get_setting("ratelimit_limit",  os.environ.get("WEBHOOK_RATE_LIMIT",  "60"))),
-        "window": int(get_setting("ratelimit_window", os.environ.get("WEBHOOK_RATE_WINDOW", "60"))),
+        "limit":  int(get_setting("ratelimit_limit",  str(env_int("WEBHOOK_RATE_LIMIT")))),
+        "window": int(get_setting("ratelimit_window", str(env_int("WEBHOOK_RATE_WINDOW")))),
     }
 
 def set_ratelimit_policy(limit: int, window: int) -> None:

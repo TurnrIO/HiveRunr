@@ -16,7 +16,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     import httpx
 
     text = _render(config.get('text', ''), context, creds)
-    token = _render(config.get('bot_token', ''), context, creds) or os.environ.get('TELEGRAM_TOKEN', '')
+    token = _render(config.get('bot_token', ''), context, creds) or os.environ.get('TELEGRAM_BOT_TOKEN') or os.environ.get('TELEGRAM_TOKEN', '')
     chat = _render(config.get('chat_id', ''), context, creds) or os.environ.get('TELEGRAM_CHAT_ID', '')
 
     if not token or not chat:

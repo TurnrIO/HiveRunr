@@ -17,7 +17,7 @@ DATABASE_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql://hiverunr:hiverunr@db:5432/hiverunr",
 )
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))  # % is special in ini files
 
 # Set up logging from alembic.ini
 if config.config_file_name is not None:

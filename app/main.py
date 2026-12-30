@@ -16,6 +16,8 @@ from pydantic import BaseModel
 
 from app.core.secrets import load_secrets
 load_secrets()  # populate os.environ from provider BEFORE any other imports use env vars
+from app.core.settings import exit_on_errors, log_warnings
+exit_on_errors(api=True)  # before the imports below use the settings
 
 from app.core.db import init_db, list_workflows, upsert_workflow
 from app.core.dispatch import INLINE_API, fail_interrupted_inline_runs
@@ -52,15 +54,7 @@ STATIC_DIR   = Path(__file__).parent / "static"
 _docker_dist = Path("/app/frontend_dist")
 DIST_DIR     = _docker_dist if _docker_dist.is_dir() else STATIC_DIR / "dist"
 WORKFLOWS    = ["example"]
-# Fail fast: an unset API_KEY is a deployment error, not a warning.
-# The app will not start until a secure, non-default key is configured.
-API_KEY = os.environ.get("API_KEY", "")
-if not API_KEY or API_KEY in {"dev_api_key", "change-me-before-deployment"}:
-    raise RuntimeError(
-        "API_KEY environment variable is not set or is set to an insecure default. "
-        "Set API_KEY to a random secret in .env before deploying this instance. "
-        "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
-    )
+API_KEY      = os.environ.get("API_KEY", "")   # checked by exit_on_errors() above
 
 # ── F-series migration tracker ────────────────────────────────────────────────
 # Pages listed here are served from the Vite dist/ build instead of app/static/.
@@ -254,42 +248,34 @@ def favicon():
 def _validate_config() -> None:
     """Check critical env vars and dependencies at startup.
 
+    Missing or unusable required settings were already refused by
+    exit_on_errors() when this module was imported.
     Logs a clear actionable WARNING for every problem found.
     Raises RuntimeError for anything that will make the app non-functional
     (missing DB or Redis).  All other issues are warnings only — the app
     still starts so you can use the System page to diagnose them.
     """
 
+    log_warnings()
+
     # ── Fatal: Database ───────────────────────────────────────────────────────
-    db_url = os.environ.get("DATABASE_URL", "")
-    if not db_url:
-        raise RuntimeError(
-            "DATABASE_URL is not set. "
-            "Add it to .env, e.g.: DATABASE_URL=postgresql://user:pass@db:5432/hiverunr"
-        )
     try:
         from app.core.db import get_conn
         with get_conn() as conn:
             conn.cursor().execute("SELECT 1")
         log.info("startup: database connection OK")
-    except (OSError, RuntimeError, AttributeError) as exc:
+    except (psycopg2.Error, OSError, RuntimeError, AttributeError) as exc:
         raise RuntimeError(
             f"Cannot connect to the database: {exc}. "
             "Check DATABASE_URL in .env and ensure the postgres container is running."
         ) from exc
 
     # ── Fatal: Redis ──────────────────────────────────────────────────────────
-    redis_url = os.environ.get("REDIS_URL", "")
-    if not redis_url:
-        raise RuntimeError(
-            "REDIS_URL is not set. "
-            "Add it to .env, e.g.: REDIS_URL=redis://redis:6379/0"
-        )
     try:
         import redis as _redis
-        _redis.from_url(redis_url, socket_connect_timeout=3).ping()
+        _redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=3).ping()
         log.info("startup: Redis connection OK")
-    except (OSError, RuntimeError, AttributeError) as exc:
+    except (_redis.RedisError, OSError, RuntimeError, AttributeError) as exc:
         raise RuntimeError(
             f"Cannot connect to Redis: {exc}. "
             "Check REDIS_URL in .env and ensure the redis container is running."
@@ -303,10 +289,6 @@ def _validate_config() -> None:
             "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
             " then set SECRET_KEY in .env."
         )
-
-    # ── Warning: API_KEY ──────────────────────────────────────────────────────
-    # API_KEY is now enforced at module level — no fallback default.
-    # (The check above guarantees it is set and non-unsafe at startup.)
 
     # ── Warning: APP_URL ──────────────────────────────────────────────────────
     app_url = os.environ.get("APP_URL", "http://localhost")
@@ -537,7 +519,7 @@ def redoc_page(request: Request):
 
 # ── Legacy workflow trigger ───────────────────────────────────────────────────
 def _check_api_key(key: str):
-    if API_KEY and key != API_KEY:
+    if not API_KEY or key != API_KEY:
         raise HTTPException(401, "Invalid API key")
 
 

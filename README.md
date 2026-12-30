@@ -306,9 +306,12 @@ See `.env.example` for the full list. Key variables:
 | `SECRET_KEY` | Credential encryption key — see below |
 | `API_KEY` | Required for `/webhook/*` endpoints |
 | `OPENAI_API_KEY` | Required for `action.llm_call` |
-| `SLACK_WEBHOOK_URL` | For `action.slack` and failure notifications |
-| `NOTIFY_EMAIL` | Email address for failure alerts |
+| `OWNER_EMAIL` | Email address for failure alerts |
 | `WEBHOOK_RATE_LIMIT` | Max webhook calls per window per endpoint |
+
+After changing `.env`, run `docker compose up -d`; a restart alone keeps the old values.
+If a required setting is missing, the containers stop and list what to correct
+(`docker compose logs api`). Other mistakes are shown on the System page.
 
 ---
 
@@ -323,7 +326,7 @@ For existing installs, generate a key and add it to `.env`:
 ```bash
 python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
 # → paste the output as SECRET_KEY=... in your .env
-docker compose restart api worker scheduler
+docker compose up -d
 ```
 
 **Important:**

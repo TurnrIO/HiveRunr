@@ -209,6 +209,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
+- **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -345,6 +346,7 @@ OWNER_EMAIL=
 | Live feed | Run events go to a short-lived Redis stream (`run:<task_id>:stream`) instead of pub/sub, so a canvas that connects after a run started still gets every step |
 | Viewer data | Viewers only see runs, metrics and schedules of flows they were given access to, and no script runs |
 | Example flows | The examples belong to the default workspace, so they are listed (migration 0020), and are created once: deleted ones only return with Restore examples |
+| Settings check | `app/core/settings.py` checks `.env` when the API, worker or scheduler starts: missing required settings stop the start with a full list, other mistakes are logged and shown on the System page |
 
 ---
 
@@ -414,7 +416,7 @@ Pick the next item off the top. Cross it off and add a "Completed sprints" row w
 
 83. ~~**Dependency pinning** — Most packages float (`fastapi>=0.0.0` style). A compromised upstream release could introduce vulnerabilities. Pin all runtime dependencies in `requirements.txt` with `>=` or `==` bounds.~~ ✓ Done — `requirements.lock` pins every package with checksums.
 
-84. **pydantic.BaseSettings for env validation** — Env vars are read with `os.environ.get()` and fail silently if malformed. Use `pydantic.BaseSettings` (or `pydantic-settings`) to validate required vars and types at startup.
+84. ~~**Env validation** — Env vars are read with `os.environ.get()` and fail silently if malformed. Use `pydantic.BaseSettings` (or `pydantic-settings`) to validate required vars and types at startup.~~ ✓ Done — plain checks in `app/core/settings.py`, no extra dependency.
 
 85. ~~**S3 botocore timeouts** — `action_s3.py` passes no explicit timeouts to boto3 client calls. Long-hanging S3 ops could block workers indefinitely. Add per-operation timeouts (e.g. 30s default).~~ ✓ Done — IMP-BF: connect_timeout + read_timeout in BotoConfig, timeout config field on run()
 
