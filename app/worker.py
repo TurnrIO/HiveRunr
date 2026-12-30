@@ -366,6 +366,7 @@ def enqueue_graph(self, graph_id: int, payload: dict,
         )
 
     except Exception as exc:
+        traces = getattr(exc, "traces", traces)   # the steps up to the failure
         # Inline runs are not retried: there is no broker to schedule it.
         if (isinstance(exc, _TRANSIENT_EXCEPTIONS)
                 and retry_attempt < _MAX_RETRIES and not self.request.is_eager):

@@ -13,9 +13,9 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     expr = _render(config.get('expression') or 'True', context, creds)
     try:
         result = _safe_eval(expr, {'input': inp, 'context': context})
-    except (SyntaxError, NameError, TypeError, ArithmeticError):
+    except (SyntaxError, NameError, TypeError, ArithmeticError) as exc:
         logger.warning("Condition: invalid expression=%s", expr)
-        return {'result': False, 'input': inp, '__error': 'invalid_expression'}
+        return {'result': False, 'input': inp, '__error': f"Invalid expression: {expr} ({exc})"}
     logger.info("Condition: expression=%s -> %s", expr, result)
     return {'result': bool(result), 'input': inp}
 

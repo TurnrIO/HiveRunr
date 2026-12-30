@@ -155,6 +155,26 @@ def _compute_levels(nodes, succ) -> list:
     return levels
 
 
+# ── step failures ─────────────────────────────────────────────────────────
+class StepError(RuntimeError):
+    """A step reported a failure by returning {"__error": "..."} instead of raising."""
+
+
+def _returned_error(result) -> str | None:
+    """The failure a step reports in its output, if any.
+
+    An output with '__node' only passes on the error of an earlier step that
+    was allowed to fail.
+    """
+    if isinstance(result, dict) and result.get('__error') and '__node' not in result:
+        return str(result['__error'])
+    return None
+
+
+def _describe(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, StepError) else f"{type(exc).__name__}: {exc}"
+
+
 # ── node dispatch ─────────────────────────────────────────────────────────
 def _run_node(node_type, config, inp, context, logger, edges, nodes_map, creds=None, **kwargs):
     """Dispatch to the registered node handler."""
@@ -212,16 +232,18 @@ def run_one_node(node: dict, inp: Any, context: dict,
             edges, nodes_map, creds,
             _depth=_depth, _nid=nid,
         )
+        if _returned_error(output):
+            raise StepError(_returned_error(output))
         return {
             "output":      output,
             "duration_ms": int((time.time() - t_start) * 1000),
             "error":       None,
         }
-    except (JSONDecodeError, OSError, ValueError, TypeError, RuntimeError, AttributeError, ArithmeticError) as exc:
+    except Exception as exc:
         return {
             "output":      None,
             "duration_ms": int((time.time() - t_start) * 1000),
-            "error":       f"{type(exc).__name__}: {exc}",
+            "error":       _describe(exc),
         }
 
 
@@ -296,9 +318,16 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
                     edges, nodes_map, creds,
                     _depth=_depth, _nid=nid,
                 )
+                error = _returned_error(result)
+                if error and _in_loop_body(nid, nodes_map, succ):
+                    # This is the extra pass after the last item, which has no item to work on.
+                    # The items themselves were checked in _expand_loop.
+                    result = {**result, '__node': nid, '__type': ntype}
+                elif error:
+                    raise StepError(error)
                 last_err = None
                 break
-            except (JSONDecodeError, OSError, ValueError, TypeError, RuntimeError, AttributeError, ArithmeticError) as e:
+            except Exception as e:   # whatever a step raises is a failure of that step
                 last_err = e
                 log.info(f"ERROR attempt {attempt+1} {ntype} [{nid}]: {e}")
 
@@ -306,13 +335,14 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
         trace['attempts']    = attempt + 1
 
         if last_err is not None:
-            err_msg = f"{type(last_err).__name__}: {last_err}"
+            err_msg = _describe(last_err)
             trace['status'] = 'error'
             trace['error']  = err_msg
             _n_span.set_status(_SC.ERROR, err_msg)
             _n_span.record_exception(last_err)
             if fail_mode == 'continue':
-                error_out = {'__error': err_msg, '__node': nid, '__type': ntype}
+                partial = result if isinstance(last_err, StepError) else {}
+                error_out = {**partial, '__error': err_msg, '__node': nid, '__type': ntype}
                 trace['output'] = error_out
                 log.info(f"CONTINUE-ON-ERROR [{nid}]: {err_msg}")
                 return error_out, trace, set(), None
@@ -351,22 +381,32 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
 
 
 # ── loop body expansion (sequential, called after any loop node completes) ─
-def _expand_loop(nid, loop_result, nodes_map, edges, context, creds, logger, succ):
-    """Run loop body for each item and store aggregated results in context."""
+def _loop_body(nid, succ) -> tuple[list, set]:
+    """The first steps of a loop's body, and all steps that run per item."""
+    targets = [t for (t, h) in succ.get(nid, []) if h == 'body']
+    return targets, set(targets) | {nb for bt in targets for (nb, _) in succ.get(bt, [])}
+
+
+def _in_loop_body(nid, nodes_map, succ) -> bool:
+    return any(n.get('type') == 'action.loop' and nid in _loop_body(i, succ)[1] for i, n in nodes_map.items())
+
+
+def _expand_loop(nid, loop_result, nodes_map, edges, context, creds, logger, succ, traces, node_callback=None):
+    """Run loop body for each item and store aggregated results in context.
+
+    Every item is tried. If a step failed for some of them, the run fails
+    afterwards, unless that step may fail (fail_mode 'continue').
+    """
     items        = loop_result.get('items', [])
-    body_targets = [t for (t, h) in succ.get(nid, []) if h == 'body']
-    body_set     = set()
-    for bt in body_targets:
-        body_set.add(bt)
-        for (nb, _) in succ.get(bt, []):
-            body_set.add(nb)
+    body_targets, body_set = _loop_body(nid, succ)
     loop_results = []
-    for item in items:
+    failures     = []   # (item number, step id, input, message)
+    for number, item in enumerate(items, 1):
         body_order, _ = _subgraph_order(nid, body_set, edges)
         loop_ctx = {**context, nid: item, 'item': item}
         for bid in body_order:
             bn = nodes_map.get(bid)
-            if not bn:
+            if not bn or bn.get('data', {}).get('disabled'):
                 continue
             b_inp = loop_ctx.get(bid, item)
             for e in edges:
@@ -383,10 +423,30 @@ def _expand_loop(nid, loop_result, nodes_map, edges, context, creds, logger, suc
                         upstream_ids=[], edges=edges, nodes_map=nodes_map,
                     )
                 else:
-                    loop_ctx[bid] = {'__error': f"Unknown node type in loop: {bn.get('type')}"}
-            except (AttributeError, TypeError, KeyError, ValueError, ArithmeticError, OSError) as e:
-                loop_ctx[bid] = {'__error': str(e)}
+                    raise ValueError(f"Unknown node type: {bn.get('type')!r}")
+                if _returned_error(loop_ctx[bid]):
+                    raise StepError(_returned_error(loop_ctx[bid]))
+            except Exception as e:
+                partial = loop_ctx[bid] if isinstance(e, StepError) else {}
+                loop_ctx[bid] = {**partial, '__error': _describe(e), '__node': bid, '__type': bn.get('type', '')}
+                if bn.get('data', {}).get('fail_mode', 'abort') != 'continue':
+                    failures.append((number, bid, b_inp, _describe(e)))
+                    break   # the rest of the body needs this step's output
         loop_results.append(loop_ctx.get(body_targets[0]) if body_targets else item)
+
+    if failures:
+        number, bid, b_inp, message = failures[0]
+        node  = nodes_map[bid]
+        error = f"{len(failures)} of {len(items)} items failed. Item {number}: {message}"
+        trace = {
+            'node_id': bid, 'type': node.get('type', ''), 'label': node.get('data', {}).get('label', ''),
+            'status': 'error', 'duration_ms': 0, 'attempts': 1,
+            'input': b_inp, 'output': None, 'error': error,
+        }
+        traces.append(trace)
+        if node_callback:
+            node_callback(_done_event(trace))
+        raise RuntimeError(f"Node [{bid}] ({trace['type']}) failed: {error}")
     return {'loop_results': loop_results, 'count': len(loop_results)}
 
 
@@ -507,11 +567,8 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
                             creds, logger, succ, skip_nodes, _depth,
                             node_callback=node_callback, start_node_id=start_node_id)
         log.info("Graph complete: %s nodes executed, %s traces", len(results), len(traces))
-    except (OSError, TimeoutError) as exc:
-        _span.set_status(_SC.ERROR, str(exc))
-        log.error("Graph failed: %s (%s)", type(exc).__name__, exc)
-        raise
     except Exception as exc:
+        exc.traces = traces   # so a failed run shows its steps too
         _span.set_status(_SC.ERROR, str(exc))
         log.error("Graph failed: %s (%s)", type(exc).__name__, exc)
         raise
@@ -611,7 +668,7 @@ def _run_sequential(order, nodes_map, edges, context, results, traces,
         if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
                 and abort_or_loop.get('__loop__'):
             expanded = _expand_loop(nid, abort_or_loop, nodes_map, edges,
-                                    context, creds, logger, succ)
+                                    context, creds, logger, succ, traces, node_callback)
             context[nid] = expanded
             results[nid] = expanded
 
@@ -763,6 +820,6 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
     if abort_or_loop is not None and isinstance(abort_or_loop, dict) \
             and abort_or_loop.get('__loop__'):
         expanded = _expand_loop(nid, abort_or_loop, nodes_map, edges,
-                                context, creds, logger, succ)
+                                context, creds, logger, succ, traces, node_callback)
         context[nid] = expanded
         results[nid] = expanded

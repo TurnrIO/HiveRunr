@@ -481,6 +481,26 @@ def test_canvas_marks_the_failed_step(page, make_flow):
         [re.compile("✓"), re.compile("✗"), re.compile("not reached")], timeout=30_000)
 
 
+def test_run_with_a_failed_step_shows_which_one(page, make_flow):
+    name = f"e2e slack {uuid.uuid4().hex[:6]}"
+    # Slack addresses must not be internal: the step reports that as an error in its output
+    graph_id = make_flow(name, ("trigger.manual", {}), ("action.slack", {"webhook_url": "http://127.0.0.1/x", "message": "hi"}),
+                         ("action.log", {"message": "x"}))
+    task_id = page.request.post(f"/api/graphs/{graph_id}/run", data={}).json()["task_id"]
+    for _ in range(60):
+        run = page.request.get(f"/api/runs/by-task/{task_id}").json()
+        if run["status"] not in ("queued", "running"):
+            break
+        page.wait_for_timeout(500)
+    assert run["status"] == "failed"
+    page.goto("/logs")
+    page.get_by_text(name).first.click()
+    details = page.locator("table").filter(has_text="step 1")
+    expect(details.get_by_text("step 0")).to_be_visible()
+    expect(details.get_by_text("Slack SSRF check failed").first).to_be_visible()
+    expect(details.get_by_text("step 2")).to_have_count(0)
+
+
 def test_canvas_save_button_saves_changes(page, make_flow):
     graph_id = make_flow("e2e before", ("trigger.manual", {}))
     page.goto(f"/canvas#graph-{graph_id}")
