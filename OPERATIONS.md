@@ -259,7 +259,7 @@ See `.env.example` for the full annotated list. Critical ones:
 | `REDIS_URL` | ✅ Fatal | Redis connection (Celery broker + result backend) |
 | `SECRET_KEY` | ⚠ Warning | Fernet key for credential encryption |
 | `APP_URL` | ⚠ Warning | Public base URL — must be `https://` in production |
-| `API_KEY` | ✅ Fatal | Gates webhook endpoints — change from default |
+| `API_KEY` | ✅ Fatal | Gates the older `/run/*` endpoints, not webhooks — change from default |
 | `AGENTMAIL_API_KEY` | Optional | Email alerts and password reset |
 | `AGENTMAIL_FROM` | Optional | Sender address (full inbox address) |
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |

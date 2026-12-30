@@ -128,7 +128,7 @@ ok "Containers will run as user ID $scripts_uid"
 
 # API_KEY
 banner "Step 2 — API key"
-info "API_KEY protects all inbound /webhook/* endpoints."
+info "API_KEY protects the older /run/* endpoints. Webhooks use the secret token in their address."
 current_api=$(get_env "API_KEY")
 if [ "$current_api" = "change-me-before-deployment" ] || [ -z "$current_api" ]; then
   # Generate a random default so the placeholder is never left in place

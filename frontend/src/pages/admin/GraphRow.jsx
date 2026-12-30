@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { api } from "../../api/client.js";
+import { api, webhookUrl } from "../../api/client.js";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { useFocusTrap } from "../../components/useFocusTrap.js";
 
@@ -370,13 +370,12 @@ export function GraphRow({ g, running, onRun, onToggle, onDuplicate, onDelete, o
               <code style={{ fontFamily: "monospace", fontSize: 11, color: "#64748b", background: "#0f1117",
                              border: "1px solid #1e2235", borderRadius: 4, padding: "1px 6px", maxWidth: 200,
                              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                title={`${window.location.origin}/api/webhooks/${g.webhook_token}`}>
-                /api/webhooks/{g.webhook_token ? g.webhook_token.slice(0, 8) + "…" : "—"}
+                title={webhookUrl(g)}>
+                /webhook/{g.webhook_token ? g.webhook_token.slice(0, 8) + "…" : "—"}
               </code>
               <button className="btn btn-ghost" style={{ padding: "3px 8px", fontSize: 11 }}
                 onClick={() => {
-                  const url = `${window.location.origin}/api/webhooks/${g.webhook_token}`;
-                  navigator.clipboard.writeText(url)
+                  navigator.clipboard.writeText(webhookUrl(g))
                     .then(() => showToast("Webhook URL copied"))
                     .catch(() => showToast("Copy failed", "error"));
                 }}>

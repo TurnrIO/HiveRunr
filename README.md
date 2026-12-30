@@ -304,7 +304,7 @@ See `.env.example` for the full list. Key variables:
 | `DATABASE_URL` | PostgreSQL connection string |
 | `REDIS_URL` | Redis connection string |
 | `SECRET_KEY` | Credential encryption key — see below |
-| `API_KEY` | Required for `/webhook/*` endpoints |
+| `API_KEY` | Protects the older `/run/*` endpoints; webhooks use the secret token in their address |
 | `OPENAI_API_KEY` | Required for `action.llm_call` |
 | `OWNER_EMAIL` | Email address for failure alerts |
 | `WEBHOOK_RATE_LIMIT` | Max webhook calls per window per endpoint |

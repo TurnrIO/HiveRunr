@@ -56,3 +56,8 @@ export async function listGraphs() {
   }
   return graphs
 }
+
+/** The address that starts a flow from outside; served by app/routers/webhooks.py. */
+export function webhookUrl(graph) {
+  return `${window.location.origin}/webhook/${graph.webhook_token}`
+}

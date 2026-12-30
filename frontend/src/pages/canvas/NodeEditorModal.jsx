@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { webhookUrl } from "../../api/client.js";
 import { NODE_DEFS } from "./nodeDefs.js";
 import { NioBody } from "./ConfigPanel.jsx";
 import { VarField } from "./VarField.jsx";
@@ -20,9 +21,8 @@ function WebhookUrlPanel({ graph, nodeConfig }) {
     );
   }
 
-  const base      = (window.location.origin || "").replace(/\/+$/, "");
   const token     = graph.webhook_token || "";
-  const url       = token ? `${base}/webhook/${token}` : "(token not available — reload the page)";
+  const url       = token ? webhookUrl(graph) : "(token not available — reload the page)";
   const hasSecret = !!(nodeConfig.secret || "").trim();
 
   function copy() {
