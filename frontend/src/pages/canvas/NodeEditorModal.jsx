@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { webhookUrl } from "../../api/client.js";
 import { NODE_DEFS } from "./nodeDefs.js";
-import { NioBody } from "./ConfigPanel.jsx";
+import { NioBody } from "./StepData.jsx";
+import { StepHelp } from "./StepHelp.jsx";
 import { VarField } from "./VarField.jsx";
 import { FirstRunHint } from "./FirstRunHint.jsx";
 import { buildVarList } from "./canvasHelpers.js";
@@ -95,264 +96,6 @@ function WebhookUrlPanel({ graph, nodeConfig, disabled }) {
       </div>
     </div>
   );
-}
-
-// ── Node type hint panels ──────────────────────────────────────────────────────
-function NodeHints({ type, currentGraph, nodeConfig, disabled }) {
-  const hintBox = { background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "var(--text-muted)", marginTop: 6 };
-  const grid2   = { display: "grid", gridTemplateColumns: "auto 1fr", gap: "0 10px" };
-
-  if (type === "action.condition") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      Expression must evaluate to a Python bool.<br />
-      <div style={{ color: "#059669", marginTop: 4 }}>● True handle → nodes that run when condition is met</div>
-      <div style={{ color: "var(--danger)" }}>● False handle → nodes that run when condition is not met</div>
-      <div style={{ marginTop: 4 }}>Output: <code style={{ color: "var(--accent-2)" }}>{"{ result: bool, input: ... }"}</code></div>
-    </div>
-  );
-  if (type === "action.loop") return (
-    <div style={{ ...hintBox }}>
-      <div style={{ color: "#7e22ce", marginBottom: 3 }}>● Body → these steps run once per item</div>
-      <div style={{ color: "var(--text-muted-2)", marginBottom: 4 }}>● Done → runs once, after the last item</div>
-      Use <code>{"{{item.name}}"}</code> for a field of the current item. An Aggregate step ends the body and collects the results.
-    </div>
-  );
-  if (type === "action.transform") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <code style={{ color: "var(--accent-2)" }}>input</code> is the upstream output (often a dict).<br />
-      To slice a nested list: <code style={{ color: "#6ee7b7" }}>input['body'][:5]</code> not <code style={{ color: "var(--danger)" }}>input[:5]</code>.<br />
-      Also available: <code style={{ color: "var(--accent-2)" }}>context</code>, <code style={{ color: "var(--accent-2)" }}>json</code>.
-    </div>
-  );
-  if (type === "action.filter") return (
-    <div style={{ ...hintBox }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ items: [...], count: N }"}</code><br />
-      Use <code style={{ color: "var(--accent-2)" }}>item</code> in the expression.
-    </div>
-  );
-  if (type === "action.llm_call") return (
-    <div style={{ ...hintBox }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ response, model, tokens }"}</code><br />
-      Set <code style={{ color: "var(--accent-2)" }}>api_base</code> for Groq, Together AI, Ollama etc.
-    </div>
-  );
-  if (type === "action.slack") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>💡 Credential shortcut</div>
-      Create a <strong>Slack Incoming Webhook</strong> credential → set <strong>Slack Credential</strong> to its name.<br />
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ sent: true, message }"}</code>
-    </div>
-  );
-  if (type === "action.call_graph") return (
-    <div style={{ ...hintBox }}>
-      Runs another flow of this workspace and waits for it. It starts with the output of the step before this one, plus the payload.<br />Output: the fields of its last step. Each step is also there under its own ID.<br />
-      Max nesting depth: <code style={{ color: "var(--accent-2)" }}>5</code> levels.
-    </div>
-  );
-  if (type === "action.run_script") return (
-    <div style={{ background: "var(--danger-soft)", border: "1px solid var(--danger-border)", borderRadius: 6, padding: "8px 10px", fontSize: 10, marginTop: 6 }}>
-      <div style={{ color: "var(--danger)", fontWeight: 700, marginBottom: 4 }}>⚠️ Danger — arbitrary code execution</div>
-      <div style={{ color: "var(--danger)", lineHeight: 1.7 }}>
-        Runs Python via <code style={{ color: "var(--danger)" }}>exec()</code> with <code style={{ color: "var(--danger)" }}>os</code>,{" "}
-        <code style={{ color: "var(--danger)" }}>json</code>, <code style={{ color: "var(--danger)" }}>time</code> in scope.<br />
-        <strong>Disabled by default</strong> — set <code style={{ color: "var(--danger)" }}>ENABLE_RUN_SCRIPT=true</code> in{" "}
-        <code style={{ color: "var(--danger)" }}>.env</code> to enable.<br />
-        Every execution is written to the audit log. Assign output to <code style={{ color: "var(--danger)" }}>result</code>.
-      </div>
-    </div>
-  );
-  if (type === "action.send_email") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>💡 Credential shortcut</div>
-      Create an <strong>SMTP Server</strong> credential → set <strong>SMTP Credential</strong> to its name.
-    </div>
-  );
-  if (type === "action.ssh") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>💡 Credential shortcut</div>
-      Create an <strong>SSH Server</strong> credential → set <strong>SSH Credential</strong> to its name.<br />
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ stdout, stderr, exit_code, success }"}</code>
-    </div>
-  );
-  if (type === "action.sftp") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>📁 SFTP / FTP Operations</div>
-      Create an <strong>SFTP / FTP Server</strong> credential → set <strong>SFTP Credential</strong> to its name.<br />
-      <div style={{ ...grid2, marginTop: 6 }}>
-        <code style={{ color: "var(--accent-2)" }}>list</code><span>→ files[] — set <em>recursive: true</em> to walk subdirs</span>
-        <code style={{ color: "var(--accent-2)" }}>upload</code><span>→ put <em>content</em> at remote_path</span>
-        <code style={{ color: "var(--accent-2)" }}>download</code><span>→ {"{ content, size }"}</span>
-        <code style={{ color: "var(--accent-2)" }}>delete</code><span>→ remove file</span>
-        <code style={{ color: "var(--accent-2)" }}>mkdir</code><span>→ create directory</span>
-        <code style={{ color: "var(--accent-2)" }}>rename</code><span>→ move/rename (set <em>new_path</em>)</span>
-        <code style={{ color: "var(--accent-2)" }}>exists</code><span>→ {"{ exists, is_dir }"}</span>
-        <code style={{ color: "var(--accent-2)" }}>stat</code><span>→ {"{ size, is_dir, modified }"}</span>
-      </div>
-    </div>
-  );
-  if (type === "action.github") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>🐙 GitHub</div>
-      Create a <strong>GitHub Token</strong> credential (API Key type, paste PAT) → set <strong>GitHub Credential</strong>.<br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--accent-2)" }}>get_repo</code><span>→ repo details</span>
-        <code style={{ color: "var(--accent-2)" }}>list_issues</code><span>→ open issues</span>
-        <code style={{ color: "var(--accent-2)" }}>create_issue</code><span>→ new issue</span>
-        <code style={{ color: "var(--accent-2)" }}>add_comment</code><span>→ comment on issue</span>
-        <code style={{ color: "var(--accent-2)" }}>list_commits</code><span>→ recent commits</span>
-        <code style={{ color: "var(--accent-2)" }}>get_file</code><span>→ raw file content</span>
-        <code style={{ color: "var(--accent-2)" }}>create_release</code><span>→ new release</span>
-      </div>
-    </div>
-  );
-  if (type === "action.google_sheets") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>📊 Google Sheets</div>
-      Service Account credential → set <strong>Google SA Credential</strong>.<br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--accent-2)" }}>read_range</code><span>→ rows[]</span>
-        <code style={{ color: "var(--accent-2)" }}>write_range</code><span>→ overwrite range</span>
-        <code style={{ color: "var(--accent-2)" }}>append_rows</code><span>→ append below data</span>
-        <code style={{ color: "var(--accent-2)" }}>clear_range</code><span>→ clear range</span>
-      </div>
-    </div>
-  );
-  if (type === "action.notion") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>🗒 Notion</div>
-      Integration Token credential → set <strong>Notion Credential</strong>.<br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--accent-2)" }}>query_database</code><span>→ rows[]</span>
-        <code style={{ color: "var(--accent-2)" }}>get_page</code><span>→ page properties</span>
-        <code style={{ color: "var(--accent-2)" }}>create_page</code><span>→ new page</span>
-        <code style={{ color: "var(--accent-2)" }}>update_page</code><span>→ update properties</span>
-        <code style={{ color: "var(--accent-2)" }}>append_blocks</code><span>→ add content</span>
-      </div>
-    </div>
-  );
-  if (type === "trigger.cron") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>⏰ Saved automatically as a schedule</div>
-      <div style={{ ...grid2 }}>
-        <span style={{ color: "var(--text-muted-2)" }}>Every minute</span><code>* * * * *</code>
-        <span style={{ color: "var(--text-muted-2)" }}>Every hour</span><code>0 * * * *</code>
-        <span style={{ color: "var(--text-muted-2)" }}>Daily at 9am</span><code>0 9 * * *</code>
-        <span style={{ color: "var(--text-muted-2)" }}>Weekdays 9am</span><code>0 9 * * 1-5</code>
-        <span style={{ color: "var(--text-muted-2)" }}>Every 15 min</span><code>*/15 * * * *</code>
-      </div>
-    </div>
-  );
-  if (type === "trigger.webhook") return <WebhookUrlPanel graph={currentGraph} nodeConfig={nodeConfig || {}} disabled={disabled} />;
-  if (type === "action.merge") return (
-    <div style={{ ...hintBox, lineHeight: 1.9 }}>
-      <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>⇒ Merge / Join</div>
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--success)" }}>dict</code><span>→ merge dicts (last wins)</span>
-        <code style={{ color: "var(--info)" }}>all</code><span>→ {"{ merged: [...], count }"}</span>
-        <code style={{ color: "var(--text-muted)" }}>first</code><span>→ pass first upstream value</span>
-      </div>
-    </div>
-  );
-  if (type === "action.switch") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ value, matched_case, matched_index, no_match }"}</code><br />
-      <div style={{ color: "var(--text-muted-2)", marginTop: 3 }}>Cases matched in order — first match wins. <code>no_match: true</code> if nothing matched.</div>
-    </div>
-  );
-  if (type === "action.aggregate") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ ...grid2 }}>
-        <code style={{ color: "var(--success)" }}>list</code><span>→ {"{ items:[...], count }"}</span>
-        <code style={{ color: "var(--info)" }}>dict</code><span>→ merged object</span>
-        <code style={{ color: "var(--text-muted)" }}>concat</code><span>→ {"{ result: '...', count }"}</span>
-      </div>
-    </div>
-  );
-  if (type === "action.date") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ iso, unix, formatted, year, month, day, hour, minute, second, weekday }"}</code><br />
-      <code>diff</code>: <code style={{ color: "var(--accent-2)" }}>{"{ seconds, minutes, hours, days, human, past }"}</code>
-    </div>
-  );
-  if (type === "action.discord") return (
-    <div style={{ ...hintBox }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ sent: true, message }"}</code>
-    </div>
-  );
-  if (type === "action.csv") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ ...grid2 }}>
-        <code style={{ color: "var(--success)" }}>parse</code><span>→ {"{ rows, count, headers }"}</span>
-        <code style={{ color: "var(--info)" }}>generate</code><span>→ {"{ csv, count }"}</span>
-      </div>
-    </div>
-  );
-  if (type === "action.http_request") return (
-    <div style={{ ...hintBox }}>
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ status, ok, body, headers }"}</code>
-    </div>
-  );
-  if (type === "trigger.rss") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "#ea580c", fontWeight: 600, marginBottom: 4 }}>📡 RSS / Atom</div>
-      No dependencies — uses Python stdlib xml.etree + urllib.<br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--success)" }}>entries[]</code><span>→ title, link, published, summary, author, id</span>
-        <code style={{ color: "var(--info)" }}>count</code><span>→ number of matching entries</span>
-        <code style={{ color: "var(--accent-2)" }}>title/link/summary</code><span>→ first-entry shortcuts</span>
-        <code style={{ color: "var(--warn)" }}>feed_title</code><span>→ name of the feed</span>
-      </div>
-    </div>
-  );
-  if (type === "action.pdf") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "#b91c1c", fontWeight: 600, marginBottom: 4 }}>📋 PDF Generate</div>
-      Renders HTML to PDF using xhtml2pdf (pure Python, no system binaries).<br />
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ pdf_bytes (base64), size_bytes, filename, ok }"}</code><br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--info)" }}>pdf_bytes</code><span>→ base64 string, pass to S3 put or email attachment</span>
-        <code style={{ color: "var(--success)" }}>size_bytes</code><span>→ raw byte count of generated PDF</span>
-      </div>
-    </div>
-  );
-  if (type === "action.graphql") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "#e535ab", fontWeight: 600, marginBottom: 4 }}>◈ GraphQL</div>
-      Credential fields: <code style={{ color: "var(--accent-2)" }}>endpoint</code>, <code style={{ color: "var(--accent-2)" }}>token</code>.<br />
-      Template rendering supported in query + variables.<br />
-      Output: <code style={{ color: "var(--accent-2)" }}>{"{ data, errors[], has_errors, status_code, ok }"}</code>
-    </div>
-  );
-  if (type === "action.airtable") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "var(--warn)", fontWeight: 600, marginBottom: 4 }}>🟧 Airtable</div>
-      Credential: <code style={{ color: "var(--accent-2)" }}>api_key</code> (pat…) + <code style={{ color: "var(--accent-2)" }}>base_id</code> (app…).<br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--success)" }}>list_records</code><span>→ {"{ records[], count, record }"}</span>
-        <code style={{ color: "var(--info)" }}>get_record</code><span>→ {"{ record, id, fields }"}</span>
-        <code style={{ color: "var(--accent-2)" }}>create_record</code><span>→ {"{ id, fields, created: true }"}</span>
-        <code style={{ color: "var(--warn)" }}>update_record</code><span>→ {"{ id, fields, updated: true }"}</span>
-        <code style={{ color: "var(--text-muted)" }}>upsert_record</code><span>→ create or update on field match</span>
-        <code style={{ color: "var(--danger)" }}>delete_record</code><span>→ {"{ id, deleted: true }"}</span>
-      </div>
-    </div>
-  );
-  if (type === "action.redis") return (
-    <div style={{ ...hintBox, lineHeight: 1.8 }}>
-      <div style={{ color: "var(--danger)", fontWeight: 600, marginBottom: 4 }}>🟥 Redis</div>
-      Credential url: <code style={{ color: "var(--accent-2)" }}>redis://[:pass@]host:6379/0</code><br />
-      <div style={{ ...grid2, marginTop: 4 }}>
-        <code style={{ color: "var(--success)" }}>get</code><span>→ {"{ value, key, exists }"}</span>
-        <code style={{ color: "var(--success)" }}>set</code><span>→ {"{ ok, key, value }"} (set ttl for expiry)</span>
-        <code style={{ color: "var(--info)" }}>incr/decr</code><span>→ {"{ value, key }"}</span>
-        <code style={{ color: "var(--accent-2)" }}>lpush/rpop</code><span>→ {"{ length/value, key }"}</span>
-        <code style={{ color: "var(--warn)" }}>smembers</code><span>→ {"{ members[], count }"}</span>
-        <code style={{ color: "var(--text-muted)" }}>hgetall</code><span>→ {"{ data{}, count }"}</span>
-        <code style={{ color: "var(--text-muted-2)" }}>lrange</code><span>→ {"{ items[], count }"}</span>
-      </div>
-    </div>
-  );
-  return null;
 }
 
 // ── NodeEditorModal ────────────────────────────────────────────────────────────
@@ -548,6 +291,8 @@ export function NodeEditorModal({
               </>
             )}
 
+            <StepHelp node={node} />
+
             {/* Config fields */}
             {def.fields.length > 0 && <div className="section-divider">Config</div>}
             {def.fields.map(f => {
@@ -590,15 +335,15 @@ export function NodeEditorModal({
                   )}
                   {f.secret && (
                     <span className="secret-hint">
-                      💡 Or use {"{{creds.your-credential-name}}"}
+                      💡 Or use {`{{creds.your-credential-name${f.cred ? "." + f.cred : ""}}}`}
                     </span>
                   )}
                 </div>
               );
             })}
 
-            {/* Node-type hint panels */}
-            <NodeHints type={node.data.type} disabled={isDisabled} currentGraph={currentGraph} nodeConfig={node.data.config || {}} />
+            {node.data.type === "trigger.webhook" &&
+              <WebhookUrlPanel graph={currentGraph} nodeConfig={node.data.config || {}} disabled={isDisabled} />}
             <FirstRunHint disabled={isDisabled} type={node.data.type} graph={currentGraph} nodeConfig={node.data.config || {}} runStatus={runStatus} />
 
             {/* Retry Policy */}

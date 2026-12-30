@@ -6,7 +6,7 @@ import socket
 from json import JSONDecodeError
 import urllib.request
 import urllib.error
-from app.nodes._utils import _render, _open_url
+from app.nodes._utils import _chosen_token, _render, _open_url
 
 NODE_TYPE = "action.linear"
 LABEL     = "Linear"
@@ -85,18 +85,7 @@ def _gql(api_key: str, query: str, variables: dict = None, logger=None):
 
 def run(config, inp, context, logger, creds=None, **kwargs):
     logger.info("Linear action started")
-    cred_name = config.get("credential", "")
-    api_key   = ""
-    if cred_name and creds:
-        raw = creds.get(cred_name, {})
-        if isinstance(raw, str):
-            try:   raw = json.loads(raw)
-            except JSONDecodeError: raw = {}
-        api_key = raw.get("api_key", raw.get("token", ""))
-    if not api_key:
-        api_key = _render(config.get("api_key", ""), context, creds)
-    if not api_key:
-        raise ValueError("Linear: api_key is required (set via credential or api_key field)")
+    api_key = _chosen_token(config, "api_key", context, creds, "Linear")
 
     op = _render(config.get("operation", "get_issue"), context, creds)
     logger.info("Linear: op=%s", op)

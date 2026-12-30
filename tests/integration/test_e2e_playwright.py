@@ -16,6 +16,7 @@ import json
 import os
 import re
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -748,6 +749,37 @@ def test_cron_flow_explains_its_first_run(page, make_flow):
     graph_id = make_flow("e2e cron hint", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
     open_step(page, graph_id)
     expect(page.get_by_role("note")).to_contain_text("next scheduled time")
+
+
+def test_step_help(page, make_flow):
+    """The step editor explains the step and the chosen operation, and remembers that it was closed."""
+    graph_id = make_flow("e2e help", ("trigger.manual", {}), ("action.redis", {"operation": "ttl"}))
+    open_step(page, graph_id, "step 1")
+    help_ = page.locator("details.step-help")
+    expect(help_).to_contain_text("how many seconds a key has left")
+    expect(help_).to_contain_text(".ttl}}")
+    page.locator("select").filter(has_text="hgetall").select_option("hgetall")
+    expect(help_).to_contain_text("Reads a whole hash")
+    expect(help_).not_to_contain_text("how many seconds")
+    help_.get_by_text("About this step").click()
+    expect(help_.get_by_role("link", name="Credentials")).to_be_hidden()
+    page.reload()
+    open_step(page, graph_id, "step 1")
+    expect(help_).to_be_visible()
+    expect(help_.get_by_role("link", name="Credentials")).to_be_hidden()
+
+
+def test_every_step_has_help(page, make_flow):
+    types = json.loads((Path(__file__).parents[2] / "frontend/src/pages/canvas/stepHelp.json").read_text())
+    types = [t for t in types if t != "note"]
+    graph_id = make_flow("e2e all help", *((t, {}) for t in types))
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(len(types))
+    for i, ntype in enumerate(types):
+        page.locator(f'.react-flow__node[data-id="n{i}"]').dispatch_event("click")
+        text = page.locator("details.step-help").inner_text()
+        assert len(text) > 40 and "undefined" not in text and "**" not in text and "`" not in text, ntype
+        page.keyboard.press("Escape")
 
 
 def test_credential_test_button(page):

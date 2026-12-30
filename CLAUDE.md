@@ -97,7 +97,7 @@ frontend/
         Invite.jsx
       canvas/               — canvas editor components
         CanvasApp.jsx
-        ConfigPanel.jsx
+        StepHelp.jsx          — help in the step editor; texts in stepHelp.json
         NodeEditorModal.jsx
         HistoryModal.jsx
         OpenModal.jsx
@@ -117,9 +117,7 @@ frontend/
 ```
 
 **NODE_DEFS note:** Add new nodes to
-`frontend/src/pages/canvas/nodeDefs.js`. Canvas field hints and help panels now
-live alongside the React canvas components, primarily in
-`frontend/src/pages/canvas/ConfigPanel.jsx`.
+`frontend/src/pages/canvas/nodeDefs.js` and their help to `stepHelp.json` beside it.
 
 ---
 
@@ -137,8 +135,8 @@ Template rendering: `_render(text, context, creds)` in `_utils.py` resolves `{{n
 **Canvas UI**: each node must also have an entry in
 `frontend/src/pages/canvas/nodeDefs.js` with `label`, `icon`, `color`,
 `group`, and `fields[]` (each field: `{k, l, ph, mono?, textarea?, secret?,
-type?, options?}`). Special help panels and richer field rendering now live in
-the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
+type?, options?}`). Its help goes in
+`stepHelp.json`; a test checks it against the node.
 
 ### Trigger nodes
 
@@ -223,9 +221,8 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **New admin page** — add it to `PAGES` in `AdminLayout.jsx`, to `STATIC_PAGES` in `CommandPalette.jsx` and to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
-  `frontend/src/pages/canvas/nodeDefs.js`. If the node needs richer help or
-  custom field behavior, add it in the React canvas components such as
-  `ConfigPanel.jsx` or `NodeEditorModal.jsx`.
+  `frontend/src/pages/canvas/nodeDefs.js`. Its help goes in
+  `stepHelp.json`; custom field behaviour goes in `NodeEditorModal.jsx`.
 
 ---
 
@@ -350,7 +347,7 @@ OWNER_EMAIL=
 | Redis fallback | Flows run in-process when Redis is down — new `app/core/dispatch.py` replaces five separate fallbacks; run rows are recorded before queueing; exhausted worker retries now end as `dead` instead of staying `retrying` |
 | UX4 | Run from this node — executor accepts `start_node_id` + `prior_context`; BFS ancestor skip; right-click "▶ Run from here" in canvas context menu; canvas passes current `_runOutput` as prior_context |
 | Script names | Script runs show a readable name and a "script" tag on the Runs and Metrics pages and can be searched by either name; one SQL rule, `_RUN_NAME_SQL` in `db.py`; `GET /api/runs?script=` returns one script's runs, so the Scripts page no longer shows another run's status |
-| First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx`: the canvas only shows the empty state of `ConfigPanel`, so hints added there are never seen |
+| First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx` |
 | Schedules | Canvas schedules are listed, and saving a flow only changes its own: `schedules.node_id` (migration 0019) links a schedule to its Cron step, NULL means made on the Schedules page; editing, pausing and deleting work; weekday numbers count from Sunday; one invalid schedule no longer stops the scheduler |
 | Permissions | Viewers and limited API tokens are refused on every endpoint that changes something. `tests/test_endpoint_permissions.py` walks all routes |
 | Live feed | Run events go to a short-lived Redis stream (`run:<task_id>:stream`) instead of pub/sub, so a canvas that connects after a run started still gets every step |
@@ -378,6 +375,7 @@ OWNER_EMAIL=
 | V4 | Release v0.5.0 — covers PRs 35 to 41; upgrade notes are in the changelog |
 | Token workspace | API tokens only work in their own workspace; `tests/test_token_workspace.py` tries every route |
 | First steps | Checklist on the Dashboard (`FirstSteps.jsx`, `GET /api/first-steps`): ticks come from what is in the workspace; `first_steps_hidden:<workspace>` in `app_settings` keeps it away |
+| Step help | `StepHelp.jsx` shows the texts of `stepHelp.json` in the step editor; `tests/test_step_help.py` compares them with what each step reads and returns. The old `ConfigPanel` is gone |
 
 ---
 
@@ -397,4 +395,4 @@ The repository is public: never write down an unfixed security problem in it.
 - **API auth**: all `/api/` routes require session cookie or `Authorization: Bearer <token>` header (or legacy `x-api-token`).
 - **Frontend toasts**: call `showToast(message, "error"|"success")` passed as prop — do not use `alert()`.
 - **Confirm dialogs**: set `confirmState({message, confirmLabel, fn})` — the `ConfirmModal` handles the rest.
-- **New node**: create `app/nodes/action_xyz.py` with `NODE_TYPE`, `LABEL`, `run()`; add entry to `frontend/src/pages/canvas/nodeDefs.js` and hint panel to `frontend/src/pages/canvas/ConfigPanel.jsx`.
+- **New node**: create `app/nodes/action_xyz.py` with `NODE_TYPE`, `LABEL`, `run()`; add entry to `frontend/src/pages/canvas/nodeDefs.js` and its help to `frontend/src/pages/canvas/stepHelp.json`.
