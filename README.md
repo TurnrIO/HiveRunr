@@ -60,6 +60,10 @@ HiveRunr uses session-based authentication. No tokens in URLs.
 | **Admin** | All operational actions (create/edit/run flows, manage credentials) |
 | **Viewer** | Read-only access to the flows they were given access to, with their runs, metrics and schedules. Can also be given run or edit access to single flows |
 
+### API documentation
+
+Open **API Docs** in the menu (`/docs`) for a list of every endpoint. You can try requests there with your current sign-in; the page is part of the app and loads nothing from other sites.
+
 ### API tokens
 
 For CI/CD and service-to-service calls, owners can generate API tokens from **Settings → API Tokens**. Pass them via the `x-api-token` header:

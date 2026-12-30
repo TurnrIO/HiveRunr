@@ -36,6 +36,7 @@ export default defineConfig({
         signup: resolve(__dirname, 'signup.html'),  // served after F2
         reset:  resolve(__dirname, 'reset.html'),   // served after F2
         invite: resolve(__dirname, 'invite.html'),  // served after F2
+        docs:   resolve(__dirname, 'docs.html'),    // API docs
       },
     },
   },

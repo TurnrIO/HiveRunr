@@ -210,6 +210,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **Run data and viewers** — any endpoint that returns run data must limit viewers: pass `graph_ids=_visible_graph_ids(user)` to list queries, or call `_check_flow_access(user, run["graph_id"], "viewer")` for one run.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
+- **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -348,6 +349,7 @@ OWNER_EMAIL=
 | Example flows | The examples belong to the default workspace, so they are listed (migration 0020), and are created once: deleted ones only return with Restore examples |
 | Settings check | `app/core/settings.py` checks `.env` when the API, worker or scheduler starts: missing required settings stop the start with a full list, other mistakes are logged and shown on the System page |
 | Webhook address | The flow list shows and copies the address that works; every page builds it with `webhookUrl()` in `api/client.js` |
+| API docs | `/docs` works: Swagger UI is bundled (`frontend/docs.html`) instead of loaded from a CDN, and endpoints are grouped; `/redoc` redirects to it. New routers need `tags=[…]` in `main.py` |
 
 ---
 

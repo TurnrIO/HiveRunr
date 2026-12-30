@@ -176,6 +176,19 @@ def test_menu_opens_each_page(page):
         expect(heading(page, path)).to_be_visible()
 
 
+def test_api_docs_open(page):
+    page.goto("/docs")
+    expect(page.get_by_role("heading", name="HiveRunr")).to_be_visible(timeout=15_000)
+    expect(page.locator('.opblock-tag[data-tag="Flows"]')).to_be_visible()
+    page.locator('.opblock-tag[data-tag="Templates"]').click()
+    page.locator(".opblock-summary-path", has_text=re.compile("templates$")).click()
+    page.get_by_role("button", name="Try it out").click()
+    page.get_by_role("button", name="Execute").click()
+    expect(page.locator(".live-responses-table .response-col_status").last).to_contain_text("200")
+    page.goto("/redoc")
+    expect(page).to_have_url(re.compile("/docs$"))
+
+
 def test_dashboard_shows_the_workspace_beside_the_title(page):
     name = page.request.get("/api/workspaces/my/list").json()[0]["name"]
     page.set_viewport_size({"width": 1150, "height": 700})  # the theme button used to cover it here
