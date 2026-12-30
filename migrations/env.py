@@ -50,6 +50,8 @@ def run_migrations_online() -> None:
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
+            # The API and the scheduler start together: the second one waits here, then finds nothing to do
+            connection.exec_driver_sql("SELECT pg_advisory_xact_lock(7203114)")
             context.run_migrations()
 
 

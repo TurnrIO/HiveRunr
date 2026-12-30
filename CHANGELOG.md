@@ -28,6 +28,21 @@ All notable changes are documented here, newest first.
 - **Jira** — *search* uses the address Jira has now. It returns `has_more` instead of `total`. An assignee can be an email address
 - Errors say what the service answered
 
+### MySQL, MongoDB and S3
+- **They work on a normal install.** The packages they need were missing, so these steps always failed. MySQL in the *SQL Query* step works too. The Docker image grows by about 70 MB
+- **Credentials** — new types *MySQL / MariaDB* and *MongoDB*. S3 reads the *AWS / S3-compatible storage* type, which has a field for the endpoint of another provider
+- **S3** — *copy* has fields for the destination. *Content is: base64* stores a file that is not text as it is. *get* fails when the object does not exist; *head* tells whether it does
+- **MongoDB** — `mongodb+srv://` addresses work, *Upsert: false* no longer creates documents, and `{"_id": {"$oid": "…"}}` finds a document by its ID. Changing or deleting one document needs a filter
+- **SQL Query and MongoDB** — a connection string in the step goes before the credential, as the field says
+- **PDF** — still not available, and now says why: a package it needs has a known security problem without a fix. The step itself is ready
+
+### HTTP Request
+- **Redirects** — a redirect to another site no longer takes tokens and other headers along. The Jira, Linear, Twilio and OpenAI Assistant steps refuse such a redirect. After a redirect, POST becomes GET as in a browser, and more than 10 redirects fail the run
+- **Credentials** — the types *API Key* (with its header name) and *HTTP Basic Auth* work. A credential that does not exist fails the run instead of being left out
+
+### Installing
+- **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
+
 ---
 
 ## [0.4.0] — 2026-12-30 — Results You Can Trust

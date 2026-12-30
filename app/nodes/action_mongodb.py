@@ -1,10 +1,10 @@
-"""MongoDB node — uses pymongo (optional dep)."""
+"""MongoDB node — uses pymongo."""
 import ipaddress
 import json
 import logging
 import socket
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import StepError, _json_setting, _render, _resolve_cred_raw
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.mongodb"
@@ -50,55 +50,57 @@ def _check_ssrf(host: str, port: int) -> None:
 
 def _get_client(uri):
     from pymongo import MongoClient
-    from pymongo.errors import PyMongoError, ConnectionFailure, ServerSelectionTimeoutError
-    # ── SSRF: resolve hostname before connecting ───────────────────────────
-    _host = _uri_host(uri)
-    if _host:
-        _check_ssrf(_host, 27017)
+    from pymongo.errors import PyMongoError
+    from pymongo.uri_parser import parse_uri
     try:
-        return MongoClient(uri, serverSelectionTimeoutMS=10000)
-    except PyMongoError as exc:
-        logger.warning("MongoDB: connection failed — %s", exc)
-        raise
-    except ValueError:
-        # Re-raise directly — this is a user-facing URI format error, not an
-        # infrastructure failure the node should silently swallow.
-        raise
+        hosts = parse_uri(uri)["nodelist"]   # also looks up the servers behind mongodb+srv://
+    except (PyMongoError, ValueError) as exc:
+        raise StepError(f"The connection URI does not work: {exc}") from exc
+    # ── SSRF: check every host before connecting ───────────────────────────
+    for host, port in hosts:
+        _check_ssrf(host, port)
+    return MongoClient(uri, serverSelectionTimeoutMS=10000)
 
 
-def _parse_json(raw, label):
-    if not raw or raw.strip() in ("", "{}"):
-        return {}
-    if isinstance(raw, dict):
-        return raw
-    try:
-        return json.loads(raw)
-    except JSONDecodeError:
-        raise ValueError(f"MongoDB {label}: must be valid JSON, got: {raw!r}")
+def _parse_json(raw, label, empty=None):
+    """A JSON setting. {"$oid": "..."} stands for an ID and {"$date": "..."} for a date."""
+    from bson import json_util
+    value = _json_setting(raw, label, {} if empty is None else empty)
+    return json_util.loads(json.dumps(value, default=str))
+
+
+def _filter_for_one(raw):
+    """The filter for changing or deleting one document. Without it, that would be any document."""
+    if not raw.strip():
+        raise StepError("Filter is empty. Use {} if any document will do")
+    return _parse_json(raw, "Filter")
+
 
 def run(config, inp, context, logger, creds=None, **kwargs):
     logger.info("MongoDB: node invoked")
-    cred_name = config.get("credential", "")
-    uri       = ""
-    if cred_name and creds:
-        raw = creds.get(cred_name, {})
-        if isinstance(raw, str):
-            try:   raw = json.loads(raw)
-            except JSONDecodeError: raw = {}
-        uri = raw.get("uri", raw.get("connection_string", raw.get("url", "")))
-    if not uri:
-        uri = _render(config.get("uri", ""), context, creds)
+    uri       = _render(config.get("uri") or "", context, creds).strip()
+    cred_name = _render(config.get("credential") or "", context, creds).strip()
+    if cred_name and not uri:
+        raw = _resolve_cred_raw(cred_name, creds)
+        if raw is None:
+            raise StepError(f'There is no credential "{cred_name}" in this workspace')
+        try:
+            cred = json.loads(raw)
+            uri  = cred.get("uri") or cred.get("connection_string") or cred.get("url") or ""
+        except (JSONDecodeError, AttributeError):
+            uri = raw.strip()   # a generic secret: the URI itself
     if not uri:
         raise ValueError("MongoDB: connection uri is required (set via credential or uri field)")
 
     db_name   = _render(config.get("database", ""), context, creds)
     coll_name = _render(config.get("collection", ""), context, creds)
-    op        = _render(config.get("operation", "find"), context, creds)
+    op        = _render(config.get("operation") or "find", context, creds)
 
     logger.info("MongoDB: op=%s db=%s coll=%s", op, db_name, coll_name)
-    try: limit_val = int(_render(config.get("limit", "100"), context, creds))
+    try: limit_val = int(_render(config.get("limit") or "100", context, creds))
     except (ValueError, TypeError): limit_val = 100
 
+    from pymongo.errors import PyMongoError
     client = _get_client(uri)
     try:
         db   = client[db_name]   if db_name   else client.get_default_database()
@@ -110,9 +112,9 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             filter_raw     = _render(config.get("filter", "{}"), context, creds)
             projection_raw = _render(config.get("projection", ""), context, creds)
             sort_raw       = _render(config.get("sort", ""), context, creds)
-            flt  = _parse_json(filter_raw, "filter")
-            proj = _parse_json(projection_raw, "projection") if projection_raw.strip() else None
-            srt  = _parse_json(sort_raw, "sort") if sort_raw.strip() else None
+            flt  = _parse_json(filter_raw, "Filter")
+            proj = _parse_json(projection_raw, "Projection") if projection_raw.strip() else None
+            srt  = _parse_json(sort_raw, "Sort") if sort_raw.strip() else None
             cur  = coll.find(flt, proj)
             if srt:
                 cur = cur.sort(list(srt.items()))
@@ -123,7 +125,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         # ── find-one ──────────────────────────────────────────────────────────
         elif op == "find_one":
             filter_raw = _render(config.get("filter", "{}"), context, creds)
-            flt  = _parse_json(filter_raw, "filter")
+            flt  = _parse_json(filter_raw, "Filter")
             logger.info("MongoDB: find_one db=%s coll=%s filter=%s", db_name, coll_name, filter_raw[:50])
             doc  = coll.find_one(flt)
             flat = _bson_to_dict(doc) if doc else None
@@ -132,20 +134,22 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         # ── insert-one ────────────────────────────────────────────────────────
         elif op == "insert_one":
             doc_raw = _render(config.get("document", "{}"), context, creds)
-            doc     = _parse_json(doc_raw, "document")
+            doc     = _parse_json(doc_raw, "Document")
+            if not doc:
+                raise StepError("Document is empty")
             logger.info("MongoDB: insert_one db=%s coll=%s", db_name, coll_name)
             result  = coll.insert_one(doc)
             return {"inserted_id": str(result.inserted_id), "ok": result.acknowledged}
 
         # ── update-one ────────────────────────────────────────────────────────
         elif op == "update_one":
-            filter_raw = _render(config.get("filter", "{}"), context, creds)
+            filter_raw = _render(config.get("filter") or "", context, creds)
             update_raw = _render(config.get("update", "{}"), context, creds)
-            upsert     = config.get("upsert", False)
-            flt    = _parse_json(filter_raw, "filter")
-            upd    = _parse_json(update_raw, "update")
+            upsert     = str(config.get("upsert", "")).strip().lower() in ("true", "yes", "1")
+            flt    = _filter_for_one(filter_raw)
+            upd    = _parse_json(update_raw, "Update")
             logger.info("MongoDB: update_one db=%s coll=%s upsert=%s", db_name, coll_name, upsert)
-            result = coll.update_one(flt, upd, upsert=bool(upsert))
+            result = coll.update_one(flt, upd, upsert=upsert)
             return {
                 "matched_count":  result.matched_count,
                 "modified_count": result.modified_count,
@@ -155,8 +159,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
         # ── delete-one ────────────────────────────────────────────────────────
         elif op == "delete_one":
-            filter_raw = _render(config.get("filter", "{}"), context, creds)
-            flt    = _parse_json(filter_raw, "filter")
+            filter_raw = _render(config.get("filter") or "", context, creds)
+            flt    = _filter_for_one(filter_raw)
             logger.info("MongoDB: delete_one db=%s coll=%s", db_name, coll_name)
             result = coll.delete_one(flt)
             return {"deleted_count": result.deleted_count, "ok": result.acknowledged}
@@ -165,52 +169,34 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         elif op == "aggregate":
             pipeline_raw = _render(config.get("pipeline", "[]"), context, creds)
             logger.info("MongoDB: aggregate db=%s coll=%s", db_name, coll_name)
-            try:
-                pipeline = json.loads(pipeline_raw) if isinstance(pipeline_raw, str) else pipeline_raw
-            except JSONDecodeError:
-                raise ValueError("MongoDB aggregate: pipeline must be valid JSON array")
+            pipeline = _parse_json(pipeline_raw, "Pipeline", [])
             docs = [_bson_to_dict(d) for d in coll.aggregate(pipeline)]
             return {"documents": docs, "count": len(docs), "document": docs[0] if docs else None}
 
         # ── count ─────────────────────────────────────────────────────────────
         elif op == "count":
             filter_raw = _render(config.get("filter", "{}"), context, creds)
-            flt = _parse_json(filter_raw, "filter")
+            flt = _parse_json(filter_raw, "Filter")
             logger.info("MongoDB: count db=%s coll=%s", db_name, coll_name)
             n   = coll.count_documents(flt)
             return {"count": n}
 
         else:
             raise ValueError(f"MongoDB: unknown operation {op!r}")
+    except PyMongoError as exc:
+        raise StepError(f"MongoDB: {exc}") from exc
     finally:
-        if 'client' in dir():
-            client.close()
-
-def _uri_host(uri: str) -> str:
-    """Extract hostname from a MongoDB URI string."""
-    # Strip scheme
-    after = uri.split("://", 1)[-1] if "://" in uri else uri
-    # Host portion is before the first / or :
-    host_part = after.split("/", 1)[0].split(":", 1)[0]
-    return host_part
+        client.close()
 
 
-def _bson_to_dict(doc):
-    """Convert ObjectId + other BSON types to plain strings for JSON serialisation."""
-    if doc is None:
-        return None
-    out = {}
-    for k, v in doc.items():
-        if k == "_id":
-            out["_id"] = str(v)
-        elif hasattr(v, "isoformat"):   # datetime
-            out[k] = v.isoformat()
-        elif type(v).__name__ in ("ObjectId", "Decimal128", "Int64"):
-            out[k] = str(v)
-        elif isinstance(v, dict):
-            out[k] = _bson_to_dict(v)
-        elif isinstance(v, list):
-            out[k] = [_bson_to_dict(i) if isinstance(i, dict) else i for i in v]
-        else:
-            out[k] = v
-    return out
+def _bson_to_dict(value):
+    """Convert ObjectId + other BSON types to plain values for JSON serialisation."""
+    if isinstance(value, dict):
+        return {k: _bson_to_dict(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_bson_to_dict(v) for v in value]
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)

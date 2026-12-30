@@ -1,9 +1,8 @@
 """PDF generation action node.
 
 Renders an HTML template to a PDF using xhtml2pdf (pure Python, no system
-binaries required).  The resulting PDF is returned as a base64-encoded string
-so it can be passed directly to action.send_email (as an attachment) or
-action.s3 (put operation).
+binaries required).  The resulting PDF is returned as a base64-encoded string;
+action.s3 stores it with content_encoding "base64".
 
 Config:
   html         — HTML source (supports {{template}} rendering, full HTML document
@@ -22,10 +21,14 @@ Output:
 """
 import base64
 import io
-from app.nodes._utils import _render
+import re
+from pathlib import Path
+from app.nodes._utils import StepError, _render
 
 NODE_TYPE = "action.pdf"
 LABEL = "PDF Generate"
+
+_NO_FILES = Path("/nonexistent")
 
 _PAGE_SIZES = {
     "a4":      "A4",
@@ -65,10 +68,10 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     """Render HTML to PDF and return base64-encoded bytes."""
     try:
         from xhtml2pdf import pisa
-    except ImportError as exc:
-        raise ImportError(
-            "action.pdf requires xhtml2pdf: pip install xhtml2pdf>=0.2.16"
-        ) from exc
+        from xhtml2pdf.config.resources import ResourceAccessPolicy
+    except ImportError:
+        raise StepError("The PDF step is not available yet: HiveRunr leaves out a package it needs, "
+                        "until a known security problem in it is fixed") from None
 
     # ── Config ────────────────────────────────────────────────────────────────
     html_src    = _render(config.get("html", ""), context, creds)
@@ -91,6 +94,10 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             content=html_src,
         )
 
+    else:   # right after <head>, so that the document's own @page goes first
+        page = f"<style>@page {{ size: {page_size} {orientation}; margin: 2cm; }}</style>"
+        html_src = re.sub(r"(<head[^>]*>)", lambda m: m[1] + page, html_src, count=1, flags=re.I)
+
     # ── Render ────────────────────────────────────────────────────────────────
     logger.info("action.pdf: rendering %s (%s %s)", filename, page_size, orientation)
     buf = io.BytesIO()
@@ -98,6 +105,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         src=html_src.encode("utf-8"),
         dest=buf,
         encoding="utf-8",
+        # Images may come from public addresses; the HTML may never load files of the server
+        resource_policy=ResourceAccessPolicy.server(base_dir=_NO_FILES),
     )
 
     if result.err:

@@ -25,7 +25,11 @@ cryptography>=50.0.0,<51.0.0
 starlette>=1.3.1,<2.0.0
 sqlalchemy>=2.0,<2.1
 kombu>=5.3.4,<5.5
-# Optional: install boto3 to use SECRETS_PROVIDER=aws (AWS Secrets Manager)
-# boto3>=1.34.0
-# Optional: install xhtml2pdf to use the action.pdf node (requires system cairo libs on some platforms)
-# xhtml2pdf>=0.2.16
+# S3 step, and secrets from AWS (SECRETS_PROVIDER=aws)
+boto3>=1.34.0,<2.0.0
+# MySQL and SQL Query steps
+pymysql>=1.1.1,<2.0.0
+# MongoDB step
+pymongo>=4.8.0,<5.0.0
+# Left out: xhtml2pdf>=0.2.17 for the PDF step. It needs Pillow, which has a known
+# security problem without a fix (CVE-2026-137940). Add it once there is one.

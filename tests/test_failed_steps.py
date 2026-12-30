@@ -110,17 +110,18 @@ def test_unreachable_site_is_a_result_when_errors_are_ignored(ignore, monkeypatc
 
 def test_ssh_and_s3_report_failures(monkeypatch):
     from app.nodes import action_s3, action_ssh
+    from app.nodes._utils import StepError
     log = mock.Mock()
     client = mock.Mock()
     client.connect.side_effect = OSError("no route")
     monkeypatch.setattr("paramiko.SSHClient", lambda: client)
     monkeypatch.setattr(action_ssh, "_check_ssrf", lambda host, port: None)
     assert "no route" in action_ssh.run({"host": "h", "command": "ls"}, {}, {}, log)["__error"]
-    s3 = mock.Mock()
-    for call in ("put_object", "delete_object"):
-        getattr(s3, call).side_effect = OSError("denied")
-    assert "denied" in action_s3._op_put(s3, "b", "k", {}, {}, {})["__error"]
-    assert "denied" in action_s3._op_delete(s3, "b", "k", {}, {}, {})["__error"]
+    monkeypatch.setattr(action_s3, "_make_client", lambda cred, timeout: client)
+    for operation, call in (("put", "put_object"), ("delete", "delete_object")):
+        getattr(client, call).side_effect = OSError("denied")
+        with pytest.raises(StepError, match="denied"):
+            action_s3.run({"credential": "c", "operation": operation, "bucket": "b", "key": "k"}, {}, {}, log, {"c": "{\"region\": \"x\"}"})
 
 
 def test_failed_run_is_saved_with_its_steps(step, monkeypatch):

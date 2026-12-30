@@ -5,7 +5,7 @@ from json import JSONDecodeError
 import time
 import urllib.request
 import urllib.error
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, _open_url
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.openai_assistant"
@@ -22,7 +22,7 @@ def _req(method, path, api_key, body=None):
     req.add_header("Content-Type", "application/json")
     req.add_header("OpenAI-Beta", "assistants=v2")
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with _open_url(req, timeout=30) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         body_txt = e.read().decode()
