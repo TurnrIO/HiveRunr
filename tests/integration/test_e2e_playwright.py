@@ -282,3 +282,42 @@ def test_canvas_marks_the_failed_step(page, make_flow):
     page.get_by_role("button", name="▶ Run").click()
     expect(page.locator(".node-status-badge")).to_have_text(
         [re.compile("✓"), re.compile("✗"), re.compile("not reached")], timeout=30_000)
+
+
+def test_canvas_save_button_saves_changes(page, make_flow):
+    graph_id = make_flow("e2e before", ("trigger.manual", {}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    expect(page.locator(".react-flow__node")).to_have_count(1)
+    page.locator("input[value='e2e before']").fill("e2e after")
+    page.get_by_role("button", name="💾 Save").click()
+    expect(page.get_by_text("Graph saved!")).to_be_visible()
+    assert page.request.get(f"/api/graphs/{graph_id}").json()["name"] == "e2e after"
+
+
+def open_step(page, graph_id, label="step 0"):
+    page.goto(f"/canvas#graph-{graph_id}")
+    page.locator(".react-flow__node", has_text=label).click()
+
+
+def test_webhook_flow_explains_its_first_run(page, make_flow):
+    graph_id = make_flow("e2e webhook hint", ("trigger.webhook", {}), ("action.log", {"message": "x"}))
+    open_step(page, graph_id)
+    hint = page.get_by_role("note")
+    expect(hint).to_contain_text("This flow has never run")
+
+    # The address in the example works, and the hint is gone after that run
+    path = re.search(r"/webhook/\w+", hint.inner_text())[0]
+    assert page.request.post(path, data={"test": True}).ok
+    counters = page.request.get("/api/settings/ratelimit").json()["counters"]
+    assert path.split("/")[-1] in [c["token"] for c in counters]
+    page.reload()
+    with page.expect_response(re.compile(r"/api/runs\?flow_id=")):
+        page.locator(".react-flow__node", has_text="step 0").click()
+    expect(page.get_by_text("Webhook URL")).to_be_visible()
+    expect(hint).to_have_count(0)
+
+
+def test_cron_flow_explains_its_first_run(page, make_flow):
+    graph_id = make_flow("e2e cron hint", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
+    open_step(page, graph_id)
+    expect(page.get_by_role("note")).to_contain_text("next scheduled time")

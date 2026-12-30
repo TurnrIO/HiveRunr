@@ -336,6 +336,7 @@ OWNER_EMAIL=
 | Redis fallback | Flows run in-process when Redis is down — new `app/core/dispatch.py` replaces five separate fallbacks; run rows are recorded before queueing; exhausted worker retries now end as `dead` instead of staying `retrying` |
 | UX4 | Run from this node — executor accepts `start_node_id` + `prior_context`; BFS ancestor skip; right-click "▶ Run from here" in canvas context menu; canvas passes current `_runOutput` as prior_context |
 | Script names | Script runs show a readable name and a "script" tag on the Runs and Metrics pages and can be searched by either name; one SQL rule, `_RUN_NAME_SQL` in `db.py`; `GET /api/runs?script=` returns one script's runs, so the Scripts page no longer shows another run's status |
+| First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx`: the canvas only shows the empty state of `ConfigPanel`, so hints added there are never seen |
 
 ---
 
@@ -379,7 +380,7 @@ Pick the next item off the top. Cross it off and add a "Completed sprints" row w
 
 72. ~~**Logs page: show script run names clearly** — script runs use `workflow` column not `graph_id`; the Logs page flow_name shows raw script filename. Strip `.py`, capitalise words for display.~~ ✓ Done
 
-73. **Canvas: trigger node "first run" hint** — when a flow has a trigger.cron or trigger.webhook node but has never run, show a subtle hint in the config panel explaining how to fire it for the first time.
+73. ~~**Canvas: trigger node "first run" hint** — when a flow has a trigger.cron or trigger.webhook node but has never run, show a subtle hint in the config panel explaining how to fire it for the first time.~~ ✓ Done
 
 74. **Dashboard: show workspace name** — the Dashboard doesn't tell you which workspace you're viewing. Add a subtle "Workspace: {name}" chip near the page title.
 

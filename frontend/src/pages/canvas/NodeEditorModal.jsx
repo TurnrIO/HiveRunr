@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { NODE_DEFS } from "./nodeDefs.js";
 import { NioBody } from "./ConfigPanel.jsx";
 import { VarField } from "./VarField.jsx";
+import { FirstRunHint } from "./FirstRunHint.jsx";
 import { buildVarList } from "./canvasHelpers.js";
 
 // ── WebhookUrlPanel ────────────────────────────────────────────────────────────
@@ -584,6 +585,7 @@ export function NodeEditorModal({
 
             {/* Node-type hint panels */}
             <NodeHints type={node.data.type} currentGraph={currentGraph} nodeConfig={node.data.config || {}} />
+            <FirstRunHint type={node.data.type} graph={currentGraph} nodeConfig={node.data.config || {}} runStatus={runStatus} />
 
             {/* Retry Policy */}
             {!isNote && !isTrigger && (
