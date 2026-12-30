@@ -114,22 +114,19 @@ def _make_job(sched, scheduler_ref=None):
             else (sched["payload"] or {})
         )
         if sched.get("graph_id"):
-            # Look up flow priority; fall back to 5 if column absent (pre-migration)
-            try:
-                from app.core.db import get_graph as _get_graph
-                _g = _get_graph(sched["graph_id"])
-                _priority = int((_g or {}).get("priority", 5))
-            except (OSError, RuntimeError):
-                _priority = 5
-
+            from app.core.db import get_graph
             from app.core.dispatch import dispatch_graph
-            dispatch_graph(
-                sched["graph_id"],
-                payload,
-                workspace_id=sched.get("workspace_id"),
-                priority=_priority,
-                background=False,
-            )
+            graph = get_graph(sched["graph_id"])
+            if graph and graph["enabled"]:
+                dispatch_graph(
+                    sched["graph_id"],
+                    payload,
+                    workspace_id=sched.get("workspace_id"),
+                    priority=graph["priority"],
+                    background=False,
+                )
+            else:
+                log.info("Schedule %s skipped: its flow is switched off", sid)
         elif sched.get("workflow", "").startswith("script:"):
             script_name = sched["workflow"][len("script:"):]
             enqueue_script.delay(script_name, payload)

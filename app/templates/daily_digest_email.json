@@ -1,0 +1,108 @@
+{
+  "name": "Hacker News Digest by Email",
+  "description": "Emails the five top Hacker News stories every morning.",
+  "category": "Productivity",
+  "tags": [
+    "email",
+    "news",
+    "cron"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_EMAIL",
+      "kind": "text",
+      "label": "Your email address",
+      "placeholder": "you@example.com"
+    },
+    {
+      "key": "my-smtp",
+      "kind": "credential",
+      "label": "Mail server (SMTP)",
+      "types": [
+        "smtp"
+      ]
+    }
+  ],
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "trigger1",
+        "type": "trigger.cron",
+        "position": {
+          "x": 60,
+          "y": 200
+        },
+        "data": {
+          "label": "Every morning at 7",
+          "config": {
+            "cron": "0 7 * * *",
+            "timezone": "UTC"
+          }
+        }
+      },
+      {
+        "id": "http1",
+        "type": "action.http_request",
+        "position": {
+          "x": 300,
+          "y": 200
+        },
+        "data": {
+          "label": "Get top stories",
+          "config": {
+            "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5",
+            "method": "GET"
+          }
+        }
+      },
+      {
+        "id": "text1",
+        "type": "action.transform",
+        "position": {
+          "x": 540,
+          "y": 200
+        },
+        "data": {
+          "label": "Write the text",
+          "config": {
+            "expression": "{'text': '\\n\\n'.join(h['title'] + '\\n' + (h.get('url') or 'https://news.ycombinator.com/item?id=' + h['objectID']) for h in input['body']['hits'])}"
+          }
+        }
+      },
+      {
+        "id": "mail1",
+        "type": "action.send_email",
+        "position": {
+          "x": 780,
+          "y": 200
+        },
+        "data": {
+          "label": "Send email",
+          "config": {
+            "to": "YOUR_EMAIL",
+            "subject": "Today on Hacker News",
+            "body": "{{text1.text}}",
+            "credential": "my-smtp"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "http1"
+      },
+      {
+        "id": "e2",
+        "source": "http1",
+        "target": "text1"
+      },
+      {
+        "id": "e3",
+        "source": "text1",
+        "target": "mail1"
+      }
+    ]
+  }
+}

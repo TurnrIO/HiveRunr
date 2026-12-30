@@ -565,6 +565,7 @@ def list_schedules(workspace_id: int | None = None, graph_ids: list | None = Non
             SELECT
                 s.*,
                 g.name AS graph_name,
+                g.enabled AS graph_enabled,
                 lr.id              AS last_run_id,
                 lr.status          AS last_run_status,
                 lr.created_at      AS last_run_at,
@@ -698,7 +699,8 @@ def count_graphs(workspace_id: int | None = None) -> int:
             cur.execute("SELECT COUNT(*) FROM graph_workflows")
         return cur.fetchone()[0] or 0
 
-def create_graph(name, description, graph_json, workspace_id: int | None = None, tags: list | None = None):
+def create_graph(name, description, graph_json, workspace_id: int | None = None, tags: list | None = None,
+                 enabled: bool = True, is_example: bool = False):
     import secrets as _sec
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -709,8 +711,9 @@ def create_graph(name, description, graph_json, workspace_id: int | None = None,
             if not cur.fetchone():
                 break
         cur.execute(
-            "INSERT INTO graph_workflows(name,description,graph_json,slug,workspace_id,tags) VALUES(%s,%s,%s,%s,%s,%s) RETURNING *",
-            (name, description, graph_json, slug, workspace_id, tags or []),
+            "INSERT INTO graph_workflows(name,description,graph_json,slug,workspace_id,tags,enabled,is_example) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+            (name, description, graph_json, slug, workspace_id, tags or [], enabled, is_example),
         )
         return dict(cur.fetchone())
 

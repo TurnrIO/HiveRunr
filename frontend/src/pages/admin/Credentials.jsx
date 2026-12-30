@@ -27,6 +27,15 @@ const CRED_SCHEMAS = {
                                                             { k: "username",        l: "Username",                 ph: "admin" },
                                                             { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true },
                                                             { k: "key",             l: "Private Key (PEM, optional)", ph: "-----BEGIN RSA PRIVATE KEY-----…",  textarea: true }] },
+  imap:       { label: "Mailbox (IMAP)",          fields: [{ k: "host",            l: "Host",                     ph: "imap.example.com" },
+                                                            { k: "port",            l: "Port",                     ph: "993" },
+                                                            { k: "username",        l: "Username",                 ph: "you@example.com" },
+                                                            { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
+  postgres:   { label: "PostgreSQL Database",     fields: [{ k: "host",            l: "Host",                     ph: "db.example.com" },
+                                                            { k: "port",            l: "Port",                     ph: "5432" },
+                                                            { k: "database",        l: "Database",                 ph: "app" },
+                                                            { k: "username",        l: "Username",                 ph: "app" },
+                                                            { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
   sftp:       { label: "SFTP / FTP Server",       fields: [{ k: "protocol",        l: "Protocol",                 ph: "sftp", select: ["sftp", "ftp"] },
                                                             { k: "host",            l: "Host / IP",                ph: "files.example.com" },
                                                             { k: "port",            l: "Port",                     ph: "22 (sftp) · 21 (ftp)" },
@@ -91,6 +100,8 @@ const USAGE_HINTS = {
   smtp:       <>In Send Email nodes set <strong>SMTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   ssh:        <>In SSH nodes set <strong>SSH Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   sftp:       <>In SFTP nodes set <strong>SFTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
+  imap:       <>In Email Trigger steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
+  postgres:   <>In SQL Query steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,
   aws:        <>Reference fields: <code style={ACCENT_CODE_STYLE}>{"{{creds.name.access_key_id}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.secret_access_key}}"}</code>, <code style={ACCENT_CODE_STYLE}>{"{{creds.name.region}}"}</code>.</>,
 };
 
@@ -241,8 +252,10 @@ export function Credentials({ showToast }) {
                   </optgroup>
                   <optgroup label="Email">
                     <option value="smtp">SMTP Server</option>
+                    <option value="imap">Mailbox (IMAP)</option>
                   </optgroup>
                   <optgroup label="Infrastructure">
+                    <option value="postgres">PostgreSQL Database</option>
                     <option value="ssh">SSH Server</option>
                     <option value="sftp">SFTP / FTP Server</option>
                     <option value="aws">AWS Credentials</option>

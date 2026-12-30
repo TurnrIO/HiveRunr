@@ -1,17 +1,46 @@
 {
   "name": "Daily Health Check",
-  "description": "Runs every morning, hits an HTTP endpoint, and sends a Slack alert if it's down.",
+  "description": "Checks a web address every morning and sends a Slack alert if it is down.",
   "category": "Monitoring",
-  "tags": ["http", "slack", "cron", "monitoring"],
+  "tags": [
+    "http",
+    "slack",
+    "cron",
+    "monitoring"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_URL",
+      "kind": "text",
+      "label": "Address to check",
+      "placeholder": "https://example.com/health"
+    },
+    {
+      "key": "my-slack",
+      "kind": "credential",
+      "label": "Slack webhook",
+      "types": [
+        "slack",
+        "webhook"
+      ]
+    }
+  ],
   "graph_data": {
     "nodes": [
       {
         "id": "trigger1",
         "type": "trigger.cron",
-        "position": {"x": 60, "y": 180},
+        "position": {
+          "x": 60,
+          "y": 180
+        },
         "data": {
           "label": "Every morning 8am",
-          "config": {"cron": "0 8 * * *", "timezone": "UTC", "description": "Daily at 8am UTC"},
+          "config": {
+            "cron": "0 8 * * *",
+            "timezone": "UTC",
+            "description": "Daily at 8am UTC"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -20,22 +49,35 @@
       {
         "id": "http1",
         "type": "action.http_request",
-        "position": {"x": 325, "y": 180},
+        "position": {
+          "x": 325,
+          "y": 180
+        },
         "data": {
           "label": "Check endpoint",
-          "config": {"url": "https://your-service.example.com/health", "method": "GET"},
+          "config": {
+            "url": "YOUR_URL",
+            "method": "GET",
+            "ignore_errors": "true"
+          },
           "disabled": false,
           "retry_max": 1,
-          "retry_delay": 10
+          "retry_delay": 10,
+          "fail_mode": "continue"
         }
       },
       {
         "id": "cond1",
         "type": "action.condition",
-        "position": {"x": 590, "y": 180},
+        "position": {
+          "x": 590,
+          "y": 180
+        },
         "data": {
-          "label": "Status 200?",
-          "config": {"expression": "input.get('status') == 200"},
+          "label": "Is it up?",
+          "config": {
+            "expression": "input.get('ok') is True"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -44,12 +86,15 @@
       {
         "id": "slack1",
         "type": "action.slack",
-        "position": {"x": 855, "y": 310},
+        "position": {
+          "x": 855,
+          "y": 310
+        },
         "data": {
           "label": "Alert: service DOWN",
           "config": {
             "credential": "my-slack",
-            "message": ":red_circle: *Health check FAILED* — status {{http1.status}}\nEndpoint returned unexpected response."
+            "message": ":red_circle: *Health check failed* for YOUR_URL\nThe service did not give a normal answer. The run log in HiveRunr shows what went wrong."
           },
           "disabled": false,
           "retry_max": 0,
@@ -59,10 +104,15 @@
       {
         "id": "log1",
         "type": "action.log",
-        "position": {"x": 855, "y": 80},
+        "position": {
+          "x": 855,
+          "y": 80
+        },
         "data": {
           "label": "Log: OK",
-          "config": {"message": "Health check passed — status {{http1.status}}"},
+          "config": {
+            "message": "Health check passed — status {{http1.status}}"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -70,10 +120,34 @@
       }
     ],
     "edges": [
-      {"id": "e1", "source": "trigger1", "target": "http1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e2", "source": "http1", "target": "cond1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e3", "source": "cond1", "target": "log1", "sourceHandle": "true", "targetHandle": null},
-      {"id": "e4", "source": "cond1", "target": "slack1", "sourceHandle": "false", "targetHandle": null}
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "http1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e2",
+        "source": "http1",
+        "target": "cond1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e3",
+        "source": "cond1",
+        "target": "log1",
+        "sourceHandle": "true",
+        "targetHandle": null
+      },
+      {
+        "id": "e4",
+        "source": "cond1",
+        "target": "slack1",
+        "sourceHandle": "false",
+        "targetHandle": null
+      }
     ]
   }
 }

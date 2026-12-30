@@ -1,17 +1,57 @@
 {
   "name": "GitHub Issue → Slack",
-  "description": "Fetches open GitHub issues and posts a summary to Slack. Run on a schedule or manually.",
+  "description": "Posts a summary of the open GitHub issues to Slack every weekday morning.",
   "category": "Integrations",
-  "tags": ["github", "slack", "issues", "notifications"],
+  "tags": [
+    "github",
+    "slack",
+    "issues",
+    "notifications"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_REPO",
+      "kind": "text",
+      "label": "GitHub repository",
+      "placeholder": "owner/repository"
+    },
+    {
+      "key": "my-github",
+      "kind": "credential",
+      "label": "GitHub token",
+      "types": [
+        "github_oauth",
+        "api_key",
+        "generic"
+      ],
+      "hint": "A personal access token, saved as Generic Secret"
+    },
+    {
+      "key": "my-slack",
+      "kind": "credential",
+      "label": "Slack webhook",
+      "types": [
+        "slack",
+        "webhook"
+      ]
+    }
+  ],
   "graph_data": {
     "nodes": [
       {
         "id": "trigger1",
         "type": "trigger.cron",
-        "position": {"x": 60, "y": 200},
+        "position": {
+          "x": 60,
+          "y": 200
+        },
         "data": {
           "label": "Every weekday 9am",
-          "config": {"cron": "0 9 * * 1-5", "timezone": "UTC", "description": "Weekdays at 9am"},
+          "config": {
+            "cron": "0 9 * * 1-5",
+            "timezone": "UTC",
+            "description": "Weekdays at 9am"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -20,14 +60,16 @@
       {
         "id": "github1",
         "type": "action.github",
-        "position": {"x": 325, "y": 200},
+        "position": {
+          "x": 325,
+          "y": 200
+        },
         "data": {
           "label": "Fetch open issues",
           "config": {
             "credential": "my-github",
             "action": "list_issues",
-            "owner": "your-org",
-            "repo": "your-repo"
+            "repo": "YOUR_REPO"
           },
           "disabled": false,
           "retry_max": 1,
@@ -37,11 +79,14 @@
       {
         "id": "transform1",
         "type": "action.transform",
-        "position": {"x": 590, "y": 200},
+        "position": {
+          "x": 590,
+          "y": 200
+        },
         "data": {
           "label": "Format summary",
           "config": {
-            "expression": "{'count': len(input.get('issues', [])), 'titles': [i['title'] for i in input.get('issues', [])[:5]]}"
+            "expression": "{'count': len(input['issues']), 'titles': '\\n'.join('• ' + i['title'] for i in input['issues'][:5])}"
           },
           "disabled": false,
           "retry_max": 0,
@@ -51,12 +96,15 @@
       {
         "id": "slack1",
         "type": "action.slack",
-        "position": {"x": 855, "y": 200},
+        "position": {
+          "x": 855,
+          "y": 200
+        },
         "data": {
           "label": "Post to Slack",
           "config": {
             "credential": "my-slack",
-            "message": ":github: *Open Issues Update* — {{transform1.count}} open issues\n{{transform1.titles}}"
+            "message": ":github: *Open issues in YOUR_REPO* — {{transform1.count}} open\n{{transform1.titles}}"
           },
           "disabled": false,
           "retry_max": 0,
@@ -65,9 +113,27 @@
       }
     ],
     "edges": [
-      {"id": "e1", "source": "trigger1", "target": "github1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e2", "source": "github1", "target": "transform1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e3", "source": "transform1", "target": "slack1", "sourceHandle": null, "targetHandle": null}
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "github1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e2",
+        "source": "github1",
+        "target": "transform1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e3",
+        "source": "transform1",
+        "target": "slack1",
+        "sourceHandle": null,
+        "targetHandle": null
+      }
     ]
   }
 }

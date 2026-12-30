@@ -1,30 +1,65 @@
 {
   "name": "Notion Daily Log",
-  "description": "Creates a new daily log entry in a Notion database each morning with today's date.",
+  "description": "Adds an entry with today's date to a Notion database every morning. The database needs a Name and a Date column.",
   "category": "Productivity",
-  "tags": ["notion", "daily", "log", "cron"],
+  "tags": [
+    "notion",
+    "daily",
+    "log",
+    "cron"
+  ],
+  "setup": [
+    {
+      "key": "YOUR_DATABASE_ID",
+      "kind": "text",
+      "label": "Notion database ID",
+      "placeholder": "the 32 characters in the database's address"
+    },
+    {
+      "key": "my-notion",
+      "kind": "credential",
+      "label": "Notion token",
+      "types": [
+        "notion_oauth",
+        "api_key",
+        "generic"
+      ],
+      "hint": "A Notion integration token, saved as Generic Secret"
+    }
+  ],
   "graph_data": {
     "nodes": [
       {
         "id": "trigger1",
         "type": "trigger.cron",
-        "position": {"x": 60, "y": 200},
+        "position": {
+          "x": 60,
+          "y": 200
+        },
         "data": {
           "label": "Daily at 7am",
-          "config": {"cron": "0 7 * * *", "timezone": "UTC", "description": "Daily at 7am"},
+          "config": {
+            "cron": "0 7 * * *",
+            "timezone": "UTC",
+            "description": "Daily at 7am"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
         }
       },
       {
-        "id": "script1",
-        "type": "action.run_script",
-        "position": {"x": 325, "y": 200},
+        "id": "date1",
+        "type": "action.date",
+        "position": {
+          "x": 325,
+          "y": 200
+        },
         "data": {
-          "label": "Build date string",
+          "label": "Today's date",
           "config": {
-            "script": "import datetime\ntoday = datetime.date.today().isoformat()\nresult = {'date': today, 'title': f'Daily Log — {today}'}"
+            "operation": "now",
+            "format": "%Y-%m-%d"
           },
           "disabled": false,
           "retry_max": 0,
@@ -34,14 +69,17 @@
       {
         "id": "notion1",
         "type": "action.notion",
-        "position": {"x": 590, "y": 200},
+        "position": {
+          "x": 590,
+          "y": 200
+        },
         "data": {
           "label": "Create log entry",
           "config": {
             "credential": "my-notion",
             "action": "create_page",
             "database_id": "YOUR_DATABASE_ID",
-            "properties_json": "{\"Name\":{\"title\":[{\"text\":{\"content\":\"{{script1.title}}\"}}]},\"Date\":{\"date\":{\"start\":\"{{script1.date}}\"}}}"
+            "properties_json": "{\"Name\":{\"title\":[{\"text\":{\"content\":\"Daily Log — {{date1.formatted}}\"}}]},\"Date\":{\"date\":{\"start\":\"{{date1.formatted}}\"}}}"
           },
           "disabled": false,
           "retry_max": 1,
@@ -51,10 +89,15 @@
       {
         "id": "log1",
         "type": "action.log",
-        "position": {"x": 855, "y": 200},
+        "position": {
+          "x": 855,
+          "y": 200
+        },
         "data": {
           "label": "Log page URL",
-          "config": {"message": "Created: {{notion1.url}}"},
+          "config": {
+            "message": "Created: {{notion1.url}}"
+          },
           "disabled": false,
           "retry_max": 0,
           "retry_delay": 5
@@ -62,9 +105,27 @@
       }
     ],
     "edges": [
-      {"id": "e1", "source": "trigger1", "target": "script1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e2", "source": "script1", "target": "notion1", "sourceHandle": null, "targetHandle": null},
-      {"id": "e3", "source": "notion1", "target": "log1", "sourceHandle": null, "targetHandle": null}
+      {
+        "id": "e1",
+        "source": "trigger1",
+        "target": "date1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e2",
+        "source": "date1",
+        "target": "notion1",
+        "sourceHandle": null,
+        "targetHandle": null
+      },
+      {
+        "id": "e3",
+        "source": "notion1",
+        "target": "log1",
+        "sourceHandle": null,
+        "targetHandle": null
+      }
     ]
   }
 }

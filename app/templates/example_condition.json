@@ -1,0 +1,107 @@
+{
+  "name": "⚠ Conditional Alert",
+  "description": "Checks a web address and takes a different path when it is down.",
+  "category": "Learn",
+  "tags": [
+    "condition"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex4_n1",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 200
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex4_n2",
+        "type": "action.http_request",
+        "position": {
+          "x": 280,
+          "y": 200
+        },
+        "data": {
+          "label": "Fetch Status",
+          "config": {
+            "url": "https://hacker-news.firebaseio.com/v0/maxitem.json",
+            "method": "GET",
+            "ignore_errors": "true"
+          }
+        }
+      },
+      {
+        "id": "ex4_n3",
+        "type": "action.condition",
+        "position": {
+          "x": 500,
+          "y": 200
+        },
+        "data": {
+          "label": "Is OK?",
+          "config": {
+            "expression": "input.get('ok') is True"
+          }
+        }
+      },
+      {
+        "id": "ex4_n4",
+        "type": "action.log",
+        "position": {
+          "x": 740,
+          "y": 120
+        },
+        "data": {
+          "label": "All good",
+          "config": {
+            "message": "Service is healthy ✓"
+          }
+        }
+      },
+      {
+        "id": "ex4_n5",
+        "type": "action.log",
+        "position": {
+          "x": 740,
+          "y": 300
+        },
+        "data": {
+          "label": "Alert!",
+          "config": {
+            "message": "Service may be down — status {{ex4_n2.status}}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex4_e1",
+        "source": "ex4_n1",
+        "target": "ex4_n2"
+      },
+      {
+        "id": "ex4_e2",
+        "source": "ex4_n2",
+        "target": "ex4_n3"
+      },
+      {
+        "id": "ex4_e3",
+        "source": "ex4_n3",
+        "target": "ex4_n4",
+        "sourceHandle": "true"
+      },
+      {
+        "id": "ex4_e4",
+        "source": "ex4_n3",
+        "target": "ex4_n5",
+        "sourceHandle": "false"
+      }
+    ]
+  }
+}

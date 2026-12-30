@@ -5,8 +5,6 @@ import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { GraphRow } from "./GraphRow.jsx";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 
-const EXAMPLE_RE = /^[📧🤖🔄⚠⚡🔍🧪📊🐍⏰💻📁]/u;
-
 export function Flows({ showToast }) {
   const { currentUser: user } = useAuth();
   const [graphs, setGraphs]           = useState([]);
@@ -45,15 +43,15 @@ export function Flows({ showToast }) {
 
   async function reseedExamples() {
     setConfirmState({
-      message: "Re-seed all example flows? Missing examples will be restored; existing ones are left unchanged.",
-      confirmLabel: "Re-seed",
+      message: "Create the example flows that are missing? Existing ones are left unchanged.",
+      confirmLabel: "Restore",
       fn: async () => {
         setReseeding(true);
         try {
           await api("POST", "/api/graphs/reseed");
           await load({ silent: true });
           await loadHealth();
-          showToast("Examples re-seeded");
+          showToast("Examples restored");
         } catch (e) {
           showToast(e.message, "error");
         } finally {
@@ -121,7 +119,6 @@ export function Flows({ showToast }) {
   // Collect all unique tags across all flows
   const allTags = [...new Set(graphs.flatMap(g => Array.isArray(g.tags) ? g.tags : []))].sort();
 
-  const isExample = name => EXAMPLE_RE.test(name);
   const q = search.toLowerCase();
   const filtered = graphs.filter(g => {
     if (q && !g.name.toLowerCase().includes(q) && !(g.description || "").toLowerCase().includes(q)) return false;
@@ -129,8 +126,8 @@ export function Flows({ showToast }) {
     return true;
   });
   const pinnedFlows  = filtered.filter(g => g.pinned);
-  const exampleFlows = filtered.filter(g => !g.pinned && isExample(g.name));
-  const userFlows    = filtered.filter(g => !g.pinned && !isExample(g.name));
+  const exampleFlows = filtered.filter(g => !g.pinned && g.is_example);
+  const userFlows    = filtered.filter(g => !g.pinned && !g.is_example);
   const ro = user?.role === "viewer";
 
   return (
@@ -141,7 +138,7 @@ export function Flows({ showToast }) {
         {!ro && (
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn btn-ghost" disabled={reseeding} onClick={reseedExamples} title="Restore any missing example flows">
-              {reseeding ? "Reseeding…" : "↺ Restore examples"}
+              {reseeding ? "Restoring…" : "↺ Restore examples"}
             </button>
             <a href="/canvas" className="btn btn-primary">+ New in Canvas</a>
           </div>
@@ -219,7 +216,7 @@ export function Flows({ showToast }) {
                 <GraphRow key={g.id} g={g} running={running}
                   onRun={runGraph} onToggle={toggleGraph} onDuplicate={duplicateGraph}
                   onDelete={deleteGraph} onRename={renameGraph}
-                  showToast={showToast} load={load} isExample={isExample(g.name)} ro={ro}
+                  showToast={showToast} load={load} isExample={g.is_example} ro={ro}
                   health={healthMap[g.id]} />
               ))}
             </div>

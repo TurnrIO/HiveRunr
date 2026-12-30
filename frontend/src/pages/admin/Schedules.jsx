@@ -270,6 +270,9 @@ export function Schedules({ showToast }) {
                       <td data-label="Last run">{lastRunBadge}</td>
                       <td data-label="Status">
                         <span className={`badge ${s.enabled ? "badge-succeeded" : "badge-cancelled"}`}>{s.enabled ? "active" : "paused"}</span>
+                        {s.enabled && s.graph_enabled === false && (
+                          <div style={{ fontSize: 11, color: "var(--warn)", marginTop: 4 }}>Flow is switched off</div>
+                        )}
                       </td>
                       {!ro && (
                         <td data-label="">

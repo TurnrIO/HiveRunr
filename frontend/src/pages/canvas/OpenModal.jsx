@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client.js";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 import { useFocusTrap } from "../../components/useFocusTrap.js";
-import { isTemplate } from "./canvasHelpers.js";
-
-const CAT_COLOR = {
-  Monitoring: "#0891b2", AI: "#8b5cf6", Integrations: "#0284c7",
-  Productivity: "#059669", Reporting: "#d97706", Notifications: "#7c3aed",
-  Automation: "#be185d", Data: "#0d9488", General: "#4b5563",
-};
+import { TemplateGallery } from "../../components/TemplateGallery.jsx";
 
 /**
  * OpenModal — file-picker / template gallery.
@@ -21,20 +15,14 @@ const CAT_COLOR = {
  *   onDuplicate(g)
  *   onDelete(id, name)
  *   onRename(g)
- *   onFromTemplate(created) — called after importing a built-in template
+ *   onTemplate(template) — called when a template is picked
  */
-export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDelete, onRename, onFromTemplate, showToast }) {
+export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDelete, onRename, onTemplate, showToast }) {
   const [tab,              setTab]             = useState("flows");  // "flows" | "templates"
   const [name,             setName]            = useState("");
   const [search,           setSearch]          = useState("");
   const [busyId,           setBusyId]          = useState(null);
   const [confirmState,     setConfirmState]     = useState(null);
-  // Built-in template gallery
-  const [builtinTemplates, setBuiltinTemplates] = useState([]);
-  const [tmplLoading,      setTmplLoading]      = useState(false);
-  const [tmplError,        setTmplError]        = useState("");
-  const [tmplCategory,     setTmplCategory]     = useState("All");
-  const [tmplBusy,         setTmplBusy]         = useState(null);
   const dialogRef = useRef(null);
   useFocusTrap(dialogRef, onClose);
 
@@ -42,48 +30,8 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
   const allFiltered = q
     ? graphs.filter(g => g.name.toLowerCase().includes(q) || (g.description || "").toLowerCase().includes(q))
     : graphs;
-  const templates   = allFiltered.filter(g =>  isTemplate(g.name));
-  const userFlows   = allFiltered.filter(g => !isTemplate(g.name));
-
-  // Fetch built-in templates when the Templates tab opens
-  useEffect(() => {
-    if (tab !== "templates" || builtinTemplates.length > 0) return;
-    setTmplLoading(true);
-    setTmplError("");
-    api("GET", "/api/templates")
-      .then((templates) => {
-        setBuiltinTemplates(templates);
-      })
-      .catch((err) => {
-        const message = err.message || "Failed to load templates";
-        setBuiltinTemplates([]);
-        setTmplError(message);
-        showToast?.(message, "error");
-      })
-      .finally(() => setTmplLoading(false));
-  }, [tab, builtinTemplates.length, showToast]);
-
-  async function handleUseTemplate(slug) {
-    setTmplBusy(slug);
-    try {
-      const tpl     = await api("GET", `/api/templates/${slug}`);
-      const created = await api("POST", "/api/graphs/import", {
-        name:        tpl.name,
-        description: tpl.description || "",
-        graph_data:  tpl.graph_data,
-      });
-      await onFromTemplate(created);
-    } catch (err) {
-      showToast?.(`Template import failed: ${err.message || "Unknown error"}`, "error");
-    } finally {
-      setTmplBusy(null);
-    }
-  }
-
-  const tmplCategories = ["All", ...Array.from(new Set(builtinTemplates.map(t => t.category).filter(Boolean)))];
-  const filteredTmpls  = tmplCategory === "All"
-    ? builtinTemplates
-    : builtinTemplates.filter(t => t.category === tmplCategory);
+  const templates   = allFiltered.filter(g =>  g.is_example);
+  const userFlows   = allFiltered.filter(g => !g.is_example);
 
   async function handleDuplicate(e, g) {
     e.stopPropagation();
@@ -94,7 +42,7 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
 
   function handleDelete(e, g) {
     e.stopPropagation();
-    const msg = isTemplate(g.name)
+    const msg = g.is_example
       ? `Delete example "${g.name}"?\nYou can restore it via ↺ Restore examples.\nThis cannot be undone.`
       : `Delete "${g.name}"?\nThis cannot be undone.`;
     setConfirmState({
@@ -157,7 +105,7 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
         aria-hidden="true"
         onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
       >
-        <div className="modal" role="dialog" aria-modal="true" aria-label="Flows" style={{ maxWidth: 580 }} ref={dialogRef}>
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Flows" style={{ maxWidth: tab === "templates" ? 760 : 580 }} ref={dialogRef}>
           <h2>📂 Flows</h2>
 
           {/* Tab bar */}
@@ -241,87 +189,7 @@ export function OpenModal({ graphs, onClose, onSelect, onNew, onDuplicate, onDel
           {/* ══ Templates tab ══ */}
           {tab === "templates" && (
             <>
-              {/* Category filter chips */}
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-                {tmplCategories.map(cat => (
-                  <button
-                    key={cat}
-                    onClick={() => setTmplCategory(cat)}
-                    style={{
-                      background: tmplCategory === cat ? (CAT_COLOR[cat] || "#6366f1") : "#0f1117",
-                      color:      tmplCategory === cat ? "#fff" : "#94a3b8",
-                      border:     `1px solid ${tmplCategory === cat ? (CAT_COLOR[cat] || "#6366f1") : "#374151"}`,
-                      borderRadius: 20, padding: "3px 12px", fontSize: 11,
-                      cursor: "pointer", fontFamily: "inherit",
-                    }}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-
-              {tmplLoading && (
-                <div style={{ color: "#64748b", fontSize: 12, textAlign: "center", padding: "20px 0" }}>
-                  Loading templates…
-                </div>
-              )}
-              {!tmplLoading && tmplError && (
-                <div style={{ color: "#fca5a5", fontSize: 12, textAlign: "center", padding: "20px 0" }}>
-                  {tmplError}
-                </div>
-              )}
-              {!tmplLoading && !tmplError && filteredTmpls.length === 0 && (
-                <div style={{ color: "#64748b", fontSize: 12, textAlign: "center", padding: "20px 0" }}>
-                  No templates in this category.
-                </div>
-              )}
-
-              {/* Template cards grid */}
-              <div style={{
-                display: "grid", gridTemplateColumns: "1fr 1fr",
-                gap: 10, maxHeight: 380, overflowY: "auto",
-              }}>
-                {filteredTmpls.map(t => {
-                  const catColor = CAT_COLOR[t.category] || "#4b5563";
-                  const busy     = tmplBusy === t.slug;
-                  return (
-                    <div key={t.slug} style={{
-                      background: "#13161f", border: "1px solid #2a2d3e",
-                      borderRadius: 8, padding: "12px 14px",
-                      display: "flex", flexDirection: "column", gap: 6,
-                    }}>
-                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 6 }}>
-                        <span style={{ fontWeight: 700, fontSize: 12, color: "#e2e8f0", lineHeight: 1.3 }}>
-                          {t.name}
-                        </span>
-                        <span style={{
-                          fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 20,
-                          background: catColor + "22", color: catColor, border: `1px solid ${catColor}44`, flexShrink: 0,
-                        }}>
-                          {t.category}
-                        </span>
-                      </div>
-                      <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.4, flex: 1 }}>
-                        {t.description.slice(0, 90)}{t.description.length > 90 ? "…" : ""}
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
-                        <span style={{ fontSize: 10, color: "#374151" }}>
-                          {t.node_count} node{t.node_count !== 1 ? "s" : ""}
-                          {t.tags?.length > 0 && <> · {t.tags.slice(0, 2).join(", ")}</>}
-                        </span>
-                        <button
-                          className="btn btn-primary btn-sm"
-                          style={{ fontSize: 11, padding: "3px 10px" }}
-                          disabled={busy}
-                          onClick={() => handleUseTemplate(t.slug)}
-                        >
-                          {busy ? "Creating…" : "Use template"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <TemplateGallery onChoose={onTemplate} />
             </>
           )}
 
