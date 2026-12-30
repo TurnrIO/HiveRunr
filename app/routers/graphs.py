@@ -151,6 +151,8 @@ async def api_graph_import(request: Request):
     Accepts either a full HiveRunr export bundle (with hiverunr_export header)
     or a minimal object: { name, description?, graph_data }.
     Creates a new graph in the current workspace and saves an initial version.
+    The flow is switched off, so its schedules and webhook do nothing until
+    someone has looked at it and switches it on.
     """
     user = _check_admin(request)
     if not _is_admin_or_owner(user):
@@ -178,7 +180,7 @@ async def api_graph_import(request: Request):
     if not isinstance(gd, dict):
         raise HTTPException(400, "graph_data must be a JSON object")
 
-    g = create_graph(name, desc, json.dumps(gd), workspace_id=workspace_id)
+    g = create_graph(name, desc, json.dumps(gd), workspace_id=workspace_id, enabled=False)
     _sync_cron_triggers(g["id"], gd)
     save_graph_version(g["id"], name, json.dumps(gd), note="Imported")
     log_audit(user["username"], "graph.import", "graph", g["id"],

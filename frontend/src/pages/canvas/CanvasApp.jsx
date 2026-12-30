@@ -862,8 +862,9 @@ function CanvasApp() {
       const data    = JSON.parse(text);
       const name    = (data.name || file.name.replace(/\.flow\.json$/i, "").replace(/_/g, " ")) + " (imported)";
       const gd      = data.graph_data || data;
-      const created = await api("POST", "/api/graphs", { name, description: data.description || "", graph_data: gd });
-      showToast(`Imported as "${created.name}"`);
+      if (!Array.isArray(gd.nodes)) throw new Error("this file does not contain a flow");
+      const created = await api("POST", "/api/graphs/import", { name, description: data.description || "", graph_data: gd });
+      showToast(`Imported as "${created.name}". It is switched off`);
       await loadGraphList();
       onSelectGraph(created);
     } catch (err) { showToast("Import failed: " + err.message, "error"); }
