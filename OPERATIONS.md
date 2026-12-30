@@ -246,6 +246,11 @@ To check what changed: `git log --oneline origin/main` and review `CHANGELOG.md`
 
 ## Environment variables reference
 
+Settings are checked at startup by `app/core/settings.py`: fatal ones stop the
+container with a list of what to correct, others are logged as `settings: …` and
+shown on the System page. Apply changes with `docker compose up -d`; `restart`
+keeps the old values.
+
 See `.env.example` for the full annotated list. Critical ones:
 
 | Variable | Required | Purpose |
@@ -254,7 +259,7 @@ See `.env.example` for the full annotated list. Critical ones:
 | `REDIS_URL` | ✅ Fatal | Redis connection (Celery broker + result backend) |
 | `SECRET_KEY` | ⚠ Warning | Fernet key for credential encryption |
 | `APP_URL` | ⚠ Warning | Public base URL — must be `https://` in production |
-| `API_KEY` | ⚠ Warning | Gates webhook endpoints — change from default |
+| `API_KEY` | ✅ Fatal | Gates webhook endpoints — change from default |
 | `AGENTMAIL_API_KEY` | Optional | Email alerts and password reset |
 | `AGENTMAIL_FROM` | Optional | Sender address (full inbox address) |
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |

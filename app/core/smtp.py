@@ -13,12 +13,13 @@ Usage:
     send_message(host, port, user, pwd, from_addr, to_addr, msg.as_string())
 """
 import logging
-import os
 import ssl
 import smtplib
 
+from app.core.settings import env_int
+
 logger = logging.getLogger(__name__)
-_DEFAULT_TIMEOUT = int(os.environ.get('SMTP_TIMEOUT', '30'))
+_DEFAULT_TIMEOUT = env_int('SMTP_TIMEOUT')
 
 
 def send_message(

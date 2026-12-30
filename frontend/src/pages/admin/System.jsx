@@ -12,6 +12,7 @@ const CHECKS = [
   { id: "redis",      title: "Redis" },
   { id: "worker",     title: "Celery Workers" },
   { id: "scheduler",  title: "APScheduler" },
+  { id: "settings",   title: "Settings (.env)" },
   { id: "email",      title: "Email (AgentMail)" },
   { id: "encryption", title: "Credential Encryption" },
   { id: "security",   title: "Security Posture" },

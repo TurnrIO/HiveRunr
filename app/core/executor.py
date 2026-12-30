@@ -64,6 +64,7 @@ class LoggingLoggerAdapter:
         return f"<LoggingLoggerAdapter({self._target!r})>"
 
 # ── re-export _render for backward compatibility (call_graph etc) ──────────
+from app.core.settings import env_int
 from app.nodes._utils import _render  # noqa: F401
 
 # ── OpenTelemetry (noop when package absent or OTLP endpoint unset) ──────────
@@ -480,7 +481,7 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
     # Determine execution mode
     parallel    = graph_data.get('parallel', False) or \
                   os.environ.get('EXECUTOR_PARALLEL', '').lower() == 'true'
-    max_workers = int(os.environ.get('EXECUTOR_MAX_WORKERS', '8'))
+    max_workers = env_int('EXECUTOR_MAX_WORKERS')
 
     # ── OTEL: root span for this graph run ────────────────────────────────
     _tracer = _get_tracer("hiverunr.executor")

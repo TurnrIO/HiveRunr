@@ -9,6 +9,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import smtplib
 from app.nodes._utils import _render, _resolve_cred_raw
+from app.core.settings import env_int
 from app.core.smtp import send_message
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     host      = host or os.environ.get('SMTP_HOST', '')
     user      = user or os.environ.get('SMTP_USER', '')
     pwd       = pwd  or os.environ.get('SMTP_PASS', '')
-    smtp_port = int(port or os.environ.get('SMTP_PORT', 587))
+    smtp_port = int(port or env_int('SMTP_PORT'))
 
     if not host:
         raise ValueError("Send Email: no SMTP host configured")

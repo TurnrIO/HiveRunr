@@ -1,6 +1,7 @@
 import os, json, logging, io, sys, runpy
 from pathlib import Path
 from celery import Celery
+from celery.signals import celeryd_init
 
 # Load secrets before any env-var reads (Celery broker URL, AgentMail creds, etc.)
 from app.core.secrets import load_secrets
@@ -22,6 +23,14 @@ app    = Celery("hiverunr", broker=broker, backend=broker)
 app.conf.task_serializer   = "json"
 app.conf.result_serializer = "json"
 app.conf.accept_content    = ["json"]
+
+
+@celeryd_init.connect
+def _check_settings(**_):
+    """Runs when a worker starts, not when the API imports this module."""
+    from app.core.settings import exit_on_errors, log_warnings
+    exit_on_errors()
+    log_warnings()
 
 
 # ── Alert helpers ─────────────────────────────────────────────────────────────
