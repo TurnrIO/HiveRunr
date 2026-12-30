@@ -260,6 +260,13 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .custom-node .node-header .nh-title{font-size:11px;font-weight:600;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .custom-node .node-header .nh-type{font-size:9px;color:var(--text-muted-2);white-space:nowrap}
 .custom-node .node-body{padding:5px 10px;font-size:10px;color:var(--text-muted);min-height:22px}
+.switch-paths > div{position:relative;padding:3px 14px 3px 10px;font-size:10px;text-align:right;color:var(--text)}
+.switch-paths span{display:block;max-width:180px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.switch-paths .else,.switch-paths .always{color:var(--text-muted-2);font-style:italic}
+.switch-paths .react-flow__handle{background:var(--accent)}
+.switch-paths .else .react-flow__handle,.switch-paths .always .react-flow__handle{background:var(--text-muted-2)}
+.switch-paths .lost{color:var(--danger);text-decoration:line-through}
+.switch-paths .lost .react-flow__handle{background:var(--danger)}
 .custom-node .node-footer{display:flex;align-items:center;justify-content:space-between;padding:3px 10px 6px}
 .custom-node .node-id{font-size:9px;color:var(--text-muted-3);font-family:monospace}
 .node-status-badge{display:flex;align-items:center;gap:3px;font-size:9px;font-weight:600;border-radius:4px;padding:1px 5px;letter-spacing:.02em}

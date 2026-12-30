@@ -376,6 +376,7 @@ OWNER_EMAIL=
 | Token workspace | API tokens only work in their own workspace; `tests/test_token_workspace.py` tries every route |
 | First steps | Checklist on the Dashboard (`FirstSteps.jsx`, `GET /api/first-steps`): ticks come from what is in the workspace; `first_steps_hidden:<workspace>` in `app_settings` keeps it away |
 | Step help | `StepHelp.jsx` shows the texts of `stepHelp.json` in the step editor; `tests/test_step_help.py` compares them with what each step reads and returns. The old `ConfigPanel` is gone |
+| Switch | Each case has a path: `sourceHandle` is `case:<name>` or `else`, made by `path_of()` in `action_switch.py` and `switchPaths()` in `canvasHelpers.js`, which must agree; a connection without one runs for every case; `tests/test_switch.py` |
 
 ---
 

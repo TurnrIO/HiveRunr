@@ -1,8 +1,37 @@
-import { useContext } from "react";
-import { Handle, Position } from "reactflow";
+import { useContext, useEffect } from "react";
+import { Handle, Position, useStore, useUpdateNodeInternals } from "reactflow";
 import { NODE_DEFS } from "./nodeDefs.js";
 import { StickyNote } from "./StickyNote.jsx";
 import { ValidationContext } from "./CanvasApp.jsx";
+import { switchPaths } from "./canvasHelpers.js";
+
+/** The paths out of a Switch step, one below the other, each with its name. */
+function SwitchPaths({ id, config }) {
+  // Handles that connections use; as text, so that this only redraws when they change
+  const used  = useStore(s => JSON.stringify([...new Set(s.edges.filter(e => e.source === id).map(e => e.sourceHandle || ""))]));
+  const paths = switchPaths(config);
+  const lost  = JSON.parse(used).filter(h => h && !paths?.some(p => p.id === h));
+  const rows  = [
+    // First: React Flow draws a connection without a handle from the first one
+    ...(JSON.parse(used).includes("") ? [{ id: undefined, name: "every case", kind: "always" }] : []),
+    ...(paths || []).map(p => p.id === "else" ? { ...p, kind: "else" } : p),
+    ...lost.map(h => ({ id: h, name: h.replace("case:", ""), kind: paths ? "lost" : "" })),
+  ];
+  const drawn  = JSON.stringify(rows.map(r => r.id));
+  const update = useUpdateNodeInternals();
+  useEffect(() => { update(id); }, [id, drawn, update]);   // tell React Flow where the handles are now
+
+  return (
+    <div className="switch-paths">
+      {rows.map(r => (
+        <div key={r.id ?? ""} className={r.kind || ""} title={r.kind === "lost" ? "There is no case with this name" : r.name}>
+          <span>{r.name}</span>
+          <Handle type="source" position={Position.Right} id={r.id} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function CustomNode({ id, data, selected }) {
   if (data.type === "note") return <StickyNote id={id} data={data} selected={selected} />;
@@ -22,7 +51,7 @@ export function CustomNode({ id, data, selected }) {
   const isCron    = data.type === "trigger.cron";
   const cronExpr  = isCron ? ((data.config || {}).cron || "not set") : null;
   const cronDesc  = isCron ? ((data.config || {}).description || null) : null;
-  const summary   = isCron ? null : Object.entries(data.config || {})
+  const summary   = isCron ? null : data.type === "action.switch" ? (data.config || {}).value : Object.entries(data.config || {})
     .filter(([k, v]) => v && !["smtp_pass", "api_key", "bot_token"].includes(k))
     .map(([k, v]) => `${k}: ${String(v).slice(0, 22)}`).join(" · ").slice(0, 55);
 
@@ -63,6 +92,8 @@ export function CustomNode({ id, data, selected }) {
         <div className="node-body">{summary}</div>
       ) : null}
 
+      {data.type === "action.switch" && <SwitchPaths id={id} config={data.config} />}
+
       <div className="node-footer">
         <span className="node-id">#{id}</span>
         {issues.length > 0 && !runStatus && (
@@ -99,7 +130,7 @@ export function CustomNode({ id, data, selected }) {
           <Handle type="source" position={Position.Right}  id="body" style={{ top: "35%", background: def.color }} title="Loop body" />
           <Handle type="source" position={Position.Bottom} id="done" style={{ background: "#64748b" }} title="After loop" />
         </>
-      ) : (
+      ) : data.type !== "action.switch" && (
         <Handle type="source" position={Position.Right} style={{ background: def.color }} />
       )}
     </div>

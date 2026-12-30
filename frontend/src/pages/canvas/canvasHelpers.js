@@ -141,6 +141,29 @@ export function extractSubflow(allNodes, allEdges, callId) {
   };
 }
 
+// ── Switch paths ───────────────────────────────────────────────────────────────
+/**
+ * The paths of a Switch step: [{ id, name }], one for each case and one for no match.
+ * null while the cases are not valid JSON. path_of() in action_switch.py makes the same ids.
+ */
+export function switchPaths(config) {
+  let cases;
+  try { cases = JSON.parse(config?.cases || "[]"); } catch { return null; }
+  if (!Array.isArray(cases) || cases.some(c => !c || typeof c !== "object")) return null;
+  const names = cases.map(c => c.label || ("match" in c ? c.match : "")).map(n => typeof n === "string" ? n : JSON.stringify(n));
+  return [...[...new Set(names)].map(name => ({ id: `case:${name}`, name })), { id: "else", name: "no match" }];
+}
+
+/** The edges after the settings of a Switch changed: a case that got another name keeps its connections. */
+export function renameSwitchPaths(edges, nodeId, before, after) {
+  const [old, now] = [switchPaths(before), switchPaths(after)];
+  if (!old || !now || old.length !== now.length) return edges;
+  const gone = old.filter(p => !now.some(q => q.id === p.id));
+  const made = now.filter(p => !old.some(q => q.id === p.id));
+  if (gone.length !== 1 || made.length !== 1) return edges;
+  return edges.map(e => e.source === nodeId && e.sourceHandle === gone[0].id ? { ...e, sourceHandle: made[0].id } : e);
+}
+
 // ── Flow validation ────────────────────────────────────────────────────────────
 export const REQUIRED_FIELDS = {
   "trigger.cron":         ["cron"],
@@ -158,6 +181,7 @@ export const REQUIRED_FIELDS = {
   "action.run_script":    ["script"],
   "action.transform":     ["expression"],
   "action.condition":     ["expression"],
+  "action.switch":        ["value", "cases"],
   "action.github":        ["repo", "action"],
   "action.google_sheets": ["spreadsheet_id", "action"],
   "action.notion":        ["action"],
@@ -198,6 +222,19 @@ export function nodeIssues(node, edges, credNames) {
     if (!cfg[f] || !String(cfg[f]).trim())
       issues.push({ level: "warning", msg: `Required field "${f}" is empty` });
   });
+
+  // Paths of a Switch
+  if (node.data.type === "action.switch") {
+    const paths = switchPaths(cfg);
+    const used  = edges.filter(e => e.source === node.id).map(e => e.sourceHandle);
+    if (!paths) issues.push({ level: "warning", msg: "The cases are not valid JSON" });
+    else new Set(used).forEach(h => {
+      if (h && !paths.some(p => p.id === h))
+        issues.push({ level: "warning", msg: `A path leaves from the case "${h.replace("case:", "")}", which is not there` });
+    });
+    if (used.some(h => !h))
+      issues.push({ level: "warning", msg: "A connection is not tied to a case, so it is followed every time" });
+  }
 
   // Credential field by name (when a "credential" field is used)
   const credField = cfg.credential;

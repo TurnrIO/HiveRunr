@@ -769,6 +769,55 @@ def test_step_help(page, make_flow):
     expect(help_.get_by_role("link", name="Credentials")).to_be_hidden()
 
 
+def test_switch_paths(page, make_flow):
+    """Each case has a path of its own: connect them, run, rename a case, and take one away."""
+    cases = [{"match": "a", "label": "Apple"}, {"match": 3}]
+    graph_id = make_flow("e2e switch", ("trigger.manual", {}),
+                         ("action.switch", {"value": "3", "cases": json.dumps(cases)}),
+                         ("action.log", {"message": "x"}), ("action.log", {"message": "y"}))
+    flow = page.request.get(f"/api/graphs/{graph_id}").json()["graph_data"]
+    flow["edges"] = flow["edges"][:1]
+    for n, y in zip(flow["nodes"], (120, 120, 60, 260)):
+        n["position"] = {"x": 60 + 240 * min(int(n["id"][1]), 2), "y": y}
+    assert page.request.put(f"/api/graphs/{graph_id}", data={"graph_data": flow}).ok
+
+    page.goto(f"/canvas#graph-{graph_id}")
+    paths = page.locator(".switch-paths > div")
+    expect(paths).to_have_text(["Apple", "3", "no match"])
+    for name, target in (("Apple", "n2"), ("3", "n3")):
+        paths.filter(has_text=name).locator(".react-flow__handle").drag_to(
+            page.locator(f'.react-flow__node[data-id="{target}"] .react-flow__handle-left'))
+    expect(page.locator(".react-flow__edge")).to_have_count(3)
+    page.get_by_role("button", name="Save").first.click()
+    expect(page.get_by_text("Unsaved")).to_have_count(0)
+
+    def handles():
+        edges = page.request.get(f"/api/graphs/{graph_id}").json()["graph_data"]["edges"]
+        return {e["target"]: e["sourceHandle"] for e in edges if e["source"] == "n1"}
+    assert handles() == {"n2": "case:Apple", "n3": "case:3"}
+
+    page.get_by_role("button", name="Run", exact=False).filter(has_text="▶ Run").first.click()
+    status = page.locator('.react-flow__node[data-id="n3"] .node-status-badge')
+    expect(status).to_contain_text("✓", timeout=20000)
+    expect(page.locator('.react-flow__node[data-id="n2"] .node-status-badge')).to_contain_text("skip")
+
+    page.locator('.react-flow__node[data-id="n1"]').click(position={"x": 40, "y": 15})
+    field = page.locator("textarea").filter(has_text="Apple")
+    field.press("Home")
+    text = field.input_value()
+    field.evaluate("(e, i) => e.setSelectionRange(i, i)", text.index("Apple") + 5)
+    page.keyboard.type("s!")                      # letter by letter: the connection keeps up
+    page.keyboard.press("Escape")
+    expect(paths).to_have_text(["Apples!", "3", "no match"])
+    expect(page.locator(".react-flow__edge")).to_have_count(3)
+    page.locator('.react-flow__node[data-id="n1"]').click(position={"x": 40, "y": 15})
+    page.locator("textarea").filter(has_text="Apples!").fill('[{"match": 3}]')
+    page.keyboard.press("Escape")
+    expect(paths).to_have_text(["3", "no match", "Apples!"])
+    expect(page.locator(".switch-paths .lost")).to_have_text("Apples!")
+    expect(page.locator(".react-flow__edge")).to_have_count(3)
+
+
 def test_every_step_has_help(page, make_flow):
     types = json.loads((Path(__file__).parents[2] / "frontend/src/pages/canvas/stepHelp.json").read_text())
     types = [t for t in types if t != "note"]
