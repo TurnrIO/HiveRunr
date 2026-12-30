@@ -40,6 +40,11 @@ All notable changes are documented here, newest first.
 - **Redirects** — a redirect to another site no longer takes tokens and other headers along. The Jira, Linear, Twilio and OpenAI Assistant steps refuse such a redirect. After a redirect, POST becomes GET as in a browser, and more than 10 redirects fail the run
 - **Credentials** — the types *API Key* (with its header name) and *HTTP Basic Auth* work. A credential that does not exist fails the run instead of being left out
 
+### Testing credentials
+- **The Test button works** on the Credentials page. It signs in the way the step does, without sending or changing anything. For an API key, a user name with password, or a webhook other than Slack and Discord it says that only a step can tell
+- **SSH** uses the private key of its credential; until now it was ignored. The password is then the passphrase of the key
+- **Email Trigger** gives up after 30 seconds when the mail server does not answer
+
 ### Installing
 - **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
 

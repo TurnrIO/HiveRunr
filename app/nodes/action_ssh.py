@@ -1,10 +1,11 @@
 """SSH command action node."""
+import io
 import ipaddress
 import logging
 import json
 import socket
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import StepError, _render, _resolve_cred_raw
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,19 @@ def _check_ssrf(host: str, port: int = 22) -> None:
             raise ValueError(f"SSH: host {host} resolved to blocked IP {ip_str}")
 
 
+def _private_key(text: str, passphrase: str):
+    """Read a private key of any type. The password of the credential may be its passphrase."""
+    import paramiko
+    for kind in (paramiko.Ed25519Key, paramiko.ECDSAKey, paramiko.RSAKey):
+        try:
+            return kind.from_private_key(io.StringIO(text.strip() + "\n"), password=passphrase or None)
+        except paramiko.PasswordRequiredException:
+            raise StepError("The private key needs a passphrase: enter it as the password of the credential") from None
+        except (paramiko.SSHException, ValueError, IndexError):
+            continue
+    raise StepError("The private key cannot be read. Paste the whole file, including the BEGIN and END lines")
+
+
 def run(config, inp, context, logger, creds=None, **kwargs):
     """Execute command over SSH."""
     logger.info("SSH action started")
@@ -67,6 +81,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     command = _render(config.get('command', ''), context, creds)
 
     # Structured credential shortcut
+    key = ''
     cred_name = _render(config.get('credential', ''), context, creds)
     if cred_name and creds:
         raw = _resolve_cred_raw(cred_name, creds)
@@ -77,6 +92,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                 port_str = port_str or str(c.get('port', ''))
                 username = username or c.get('username', '')
                 password = password or c.get('password', '')
+                key = c.get('key', '')
             except (JSONDecodeError, AttributeError):
                 pass
 
@@ -92,12 +108,13 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     # SSRF check before connecting
     _check_ssrf(host, port)
 
+    pkey = _private_key(key, password) if key else None
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
     try:
         client.connect(host, port=port, username=username or None,
-                       password=password or None, timeout=30)
+                       password=password or None, pkey=pkey, timeout=30)
     except (socket.error, OSError, paramiko.AuthenticationException, paramiko.SSHException) as exc:
         logger.error("SSH connection to %s:%s failed: %s", host, port, exc)
         return {'__error': f'SSH connection failed: {exc}', 'stdout': '', 'stderr': str(exc), 'exit_code': -1, 'success': False}

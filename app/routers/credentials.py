@@ -1,10 +1,11 @@
 """Credentials router."""
 from typing import Optional
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.deps import _check_admin, _require_writer, _resolve_workspace
-from app.core.db import list_credentials, upsert_credential, update_credential, delete_credential
+from app.core.credential_test import check_credential
+from app.core.db import get_credential, list_credentials, upsert_credential, update_credential, delete_credential
 
 router = APIRouter()
 
@@ -39,7 +40,6 @@ def api_cred_update(cred_id: int, body: CredUpdate, request: Request):
     workspace_id = _resolve_workspace(request, user)
     result = update_credential(cred_id, body.type, body.secret or "", body.note, workspace_id=workspace_id)
     if result is None:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Credential not found in workspace")
     return result
 
@@ -50,6 +50,18 @@ def api_cred_delete(cred_id: int, request: Request):
     workspace_id = _resolve_workspace(request, user)
     deleted = delete_credential(cred_id, workspace_id=workspace_id)
     if not deleted:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Credential not found in workspace")
     return {"deleted": True}
+
+
+@router.post("/api/credentials/{cred_id}/test")
+def api_cred_test(cred_id: int, request: Request):
+    """Sign in with a saved credential, to see whether it works.
+
+    `ok` is null when a credential cannot be tested on its own.
+    """
+    user = _require_writer(request)
+    cred = get_credential(cred_id, _resolve_workspace(request, user))
+    if cred is None:
+        raise HTTPException(status_code=404, detail="Credential not found in workspace")
+    return check_credential(cred["type"], cred["secret"])
