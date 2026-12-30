@@ -35,8 +35,10 @@ export function FirstRunHint({ type, graph, nodeConfig, disabled, runStatus }) {
       This step only checks for new items when the flow runs. To try it now, {run}.
       To check regularly, add a <strong>Cron Schedule</strong> step to this flow; it needs no connection.
     </>;
+  } else if (disabled) {
+    text = <>This step is disabled, so the address refuses requests. To try the flow now, {run}.</>;
   } else if (graph.enabled === false) {
-    text = <>This flow is disabled, so its webhook refuses requests. Enable it on the Flows page first.</>;
+    text = <>This flow is switched off, so its webhook refuses requests. Switch it on first.</>;
   } else if ((nodeConfig.secret || "").trim()) {
     text = <>
       Add the URL and the secret to the service that will call it, then trigger an event there.

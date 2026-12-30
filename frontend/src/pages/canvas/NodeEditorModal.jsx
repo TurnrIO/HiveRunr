@@ -7,7 +7,7 @@ import { FirstRunHint } from "./FirstRunHint.jsx";
 import { buildVarList } from "./canvasHelpers.js";
 
 // ── WebhookUrlPanel ────────────────────────────────────────────────────────────
-function WebhookUrlPanel({ graph, nodeConfig }) {
+function WebhookUrlPanel({ graph, nodeConfig, disabled }) {
   const [copied, setCopied] = useState(false);
 
   if (!graph) {
@@ -48,6 +48,11 @@ function WebhookUrlPanel({ graph, nodeConfig }) {
       padding: "10px 12px", fontSize: 11, color: "var(--text-muted)", marginTop: 8,
     }}>
       <div style={{ fontWeight: 700, color: "var(--info)", marginBottom: 6, fontSize: 11 }}>🔗 Webhook URL</div>
+      {(disabled || graph.enabled === false) && (
+        <div style={{ color: "var(--warn)", marginBottom: 8 }}>
+          {disabled ? "This step is disabled" : "This flow is switched off"}, so calls to this address are refused.
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
         <code style={{
           flex: 1, background: "var(--bg-elev-2)", border: "1px solid var(--border-strong)", borderRadius: 4,
@@ -93,7 +98,7 @@ function WebhookUrlPanel({ graph, nodeConfig }) {
 }
 
 // ── Node type hint panels ──────────────────────────────────────────────────────
-function NodeHints({ type, currentGraph, nodeConfig }) {
+function NodeHints({ type, currentGraph, nodeConfig, disabled }) {
   const hintBox = { background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 6, padding: "8px 10px", fontSize: 10, color: "var(--text-muted)", marginTop: 6 };
   const grid2   = { display: "grid", gridTemplateColumns: "auto 1fr", gap: "0 10px" };
 
@@ -237,7 +242,7 @@ function NodeHints({ type, currentGraph, nodeConfig }) {
       </div>
     </div>
   );
-  if (type === "trigger.webhook") return <WebhookUrlPanel graph={currentGraph} nodeConfig={nodeConfig || {}} />;
+  if (type === "trigger.webhook") return <WebhookUrlPanel graph={currentGraph} nodeConfig={nodeConfig || {}} disabled={disabled} />;
   if (type === "action.merge") return (
     <div style={{ ...hintBox, lineHeight: 1.9 }}>
       <div style={{ color: "var(--accent-2)", fontWeight: 600, marginBottom: 4 }}>⇒ Merge / Join</div>
@@ -593,7 +598,7 @@ export function NodeEditorModal({
             })}
 
             {/* Node-type hint panels */}
-            <NodeHints type={node.data.type} currentGraph={currentGraph} nodeConfig={node.data.config || {}} />
+            <NodeHints type={node.data.type} disabled={isDisabled} currentGraph={currentGraph} nodeConfig={node.data.config || {}} />
             <FirstRunHint disabled={isDisabled} type={node.data.type} graph={currentGraph} nodeConfig={node.data.config || {}} runStatus={runStatus} />
 
             {/* Retry Policy */}

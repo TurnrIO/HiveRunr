@@ -43,21 +43,32 @@ def _check_webhook_rate(token: str) -> tuple[bool, int, int]:
         return False, limit, window
 
 
-def _get_webhook_trigger_config(g: dict) -> dict:
-    """Extract the config of the first trigger.webhook node from graph_data."""
+def _webhook_steps(g: dict) -> list[dict]:
+    """The data of a flow's Webhook Trigger steps. *g* is a row of graph_workflows.
+
+    Raises ValueError for a flow that cannot be read: its secret is unknown then,
+    so the call must be refused.
+    """
     try:
-        graph_data = g.get("graph_data") or {}
-        if isinstance(graph_data, str):
-            graph_data = json.loads(graph_data)
-        nodes = graph_data.get("nodes", [])
-        for node in nodes:
-            if node.get("type") == "trigger.webhook" or node.get("data", {}).get("type") == "trigger.webhook":
-                return node.get("data", {}).get("config", {})
-    except JSONDecodeError:
-        log.warning("webhook trigger config parse failed: graph_data is not valid JSON")
-    except (AttributeError, KeyError, TypeError) as exc:
-        log.warning("webhook trigger config parse failed accessing graph_data: %s", exc)
-    return {}
+        nodes = json.loads(g.get("graph_json") or "{}").get("nodes") or []
+        steps = [n.get("data") or {} for n in nodes
+                 if "trigger.webhook" in (n.get("type"), (n.get("data") or {}).get("type"))]
+        return [{**s, "config": s.get("config") or {}} for s in steps]
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ValueError(f"flow {g.get('id')} cannot be read: {exc}") from exc
+
+
+def _webhook_config(g: dict) -> dict | None:
+    """The settings of the first Webhook Trigger step that is on.
+
+    {} for a flow without such a step, which its address starts as well;
+    None when every one of them is disabled.
+    """
+    steps = _webhook_steps(g)
+    enabled = [s["config"] for s in steps if not s.get("disabled")]
+    if enabled:
+        return enabled[0]
+    return None if steps else {}
 
 
 def _verify_hmac(secret: str, body: bytes, signature_header: str) -> bool:
@@ -102,10 +113,16 @@ async def webhook_trigger(token: str, request: Request):
     if not allowed:
         raise HTTPException(429, f"Rate limit exceeded — max {limit} calls per {window}s")
 
-    cfg = _get_webhook_trigger_config(g)
+    try:
+        cfg = _webhook_config(g)
+    except ValueError as exc:
+        log.error("Webhook call refused: %s", exc)
+        raise HTTPException(500, "This flow cannot be read")
+    if cfg is None:
+        raise HTTPException(403, "The Webhook Trigger step of this flow is disabled")
 
     # ── CORS / allowed origins ─────────────────────────────────────────────
-    allowed_origins_raw = cfg.get("allowed_origins", "").strip()
+    allowed_origins_raw = (cfg.get("allowed_origins") or "").strip()
     origin = request.headers.get("origin", "")
     if allowed_origins_raw and origin:
         allowed_list = [o.strip() for o in allowed_origins_raw.splitlines() if o.strip()]
@@ -120,7 +137,7 @@ async def webhook_trigger(token: str, request: Request):
         raise HTTPException(413, f"Payload too large — maximum {GRAPH_IMPORT_MAX_BYTES // (1024*1024)} MB")
 
     # ── HMAC-SHA256 signature verification ────────────────────────────────
-    secret = cfg.get("secret", "").strip()
+    secret = (cfg.get("secret") or "").strip()
     if secret:
         sig_header = request.headers.get("x-hub-signature-256", "")
         if not sig_header:
@@ -160,8 +177,11 @@ async def webhook_trigger(token: str, request: Request):
 async def webhook_preflight(token: str, request: Request):
     """Handle CORS preflight for webhook endpoints."""
     g = get_graph_by_token(token)
-    cfg = _get_webhook_trigger_config(g) if g else {}
-    allowed_origins_raw = cfg.get("allowed_origins", "").strip()
+    try:
+        cfg = (_webhook_config(g) if g else None) or {}
+    except ValueError:
+        cfg = {}   # the call itself is refused
+    allowed_origins_raw = (cfg.get("allowed_origins") or "").strip()
     origin = request.headers.get("origin", "*")
 
     allow_origin = "*"

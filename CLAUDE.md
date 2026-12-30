@@ -373,6 +373,7 @@ OWNER_EMAIL=
 | Missing packages | MySQL, MongoDB and S3 work on a normal install; PDF is ready but its package is left out of `requirements.txt` until Pillow is fixed, and its tests run once it is added; HTTP Request keeps headers on the site they were meant for, and steps that use urllib open addresses with `_open_url()` from `app/nodes/_utils.py`; `tests/test_packages.py` |
 | Credential test | `POST /api/credentials/{id}/test` (`app/core/credential_test.py`) runs the step a credential is for with a harmless instruction; `ok: null` means it cannot be tested on its own. A new credential type needs an entry in `TESTS`; `tests/test_credential_check.py` |
 | Safe imports | Imported flows are created switched off; `sync_graph_schedules()` gives a disabled Cron step no schedule (migration 0022 clears old ones); `tests/test_disabled_cron.py` |
+| Copies and webhooks | Copied flows start switched off; the settings of the Webhook Trigger step (`_webhook_config()` in `webhooks.py`) are read from `graph_json`, and a disabled step refuses calls; `tests/test_webhook_settings.py` |
 
 ---
 
