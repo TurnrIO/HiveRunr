@@ -72,6 +72,7 @@ _MIGRATED_PAGES: set[str] = {
     "admin.html",
     # F9 — canvas editor migrated to Vite + React
     "canvas.html",
+    "docs.html",
 }
 
 
@@ -198,17 +199,17 @@ if _origins:
     )
 
 # ── Include routers ───────────────────────────────────────────────────────────
-app.include_router(auth_router)
-app.include_router(graphs_router)
-app.include_router(runs_router)
-app.include_router(schedules_router)
-app.include_router(credentials_router)
-app.include_router(webhooks_router)
-app.include_router(admin_router)
-app.include_router(workspaces_router)
-app.include_router(oauth_router)
-app.include_router(templates_router)
-app.include_router(approvals_router)
+app.include_router(auth_router, tags=["Sign-in, users and tokens"])
+app.include_router(graphs_router, tags=["Flows"])
+app.include_router(runs_router, tags=["Runs"])
+app.include_router(schedules_router, tags=["Schedules"])
+app.include_router(credentials_router, tags=["Credentials"])
+app.include_router(webhooks_router, tags=["Webhooks"])
+app.include_router(admin_router, tags=["Administration"])
+app.include_router(workspaces_router, tags=["Workspaces"])
+app.include_router(oauth_router, tags=["Connected accounts"])
+app.include_router(templates_router, tags=["Templates"])
+app.include_router(approvals_router, tags=["Approvals"])
 
 # ── Duplicate route guard ─────────────────────────────────────────────────────
 # Detects shadowed routes at startup so problems are caught immediately
@@ -329,7 +330,7 @@ def startup():
 
 
 # ── Health ────────────────────────────────────────────────────────────────────
-@app.get("/health")
+@app.get("/health", tags=["Health"])
 def health():
     checks = {}
     overall = "ok"
@@ -383,7 +384,7 @@ def health():
 
 
 # ── Healthz (k8s readiness) ─────────────────────────────────────────────────
-@app.get("/healthz")
+@app.get("/healthz", tags=["Health"])
 def healthz():
     """Kubernetes readiness probe — returns 200 if DB + Redis are reachable."""
     try:
@@ -405,7 +406,7 @@ def healthz():
 
 
 # ── Page routes ───────────────────────────────────────────────────────────────
-@app.get("/login")
+@app.get("/login", include_in_schema=False)
 def login_page(request: Request):
     from app.core.db import users_exist
     if not users_exist():
@@ -416,7 +417,7 @@ def login_page(request: Request):
     return _serve_page("login.html")
 
 
-@app.get("/setup")
+@app.get("/setup", include_in_schema=False)
 def setup_page(request: Request):
     from app.core.db import users_exist
     if users_exist():
@@ -424,7 +425,7 @@ def setup_page(request: Request):
     return FileResponse(str(STATIC_DIR / "setup.html"), media_type="text/html")
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def root(request: Request):
     redir = _auth_redirect(request)
     if redir:
@@ -432,7 +433,7 @@ def root(request: Request):
     return _serve_page("admin.html")
 
 
-@app.get("/admin")
+@app.get("/admin", include_in_schema=False)
 def admin_redirect(request: Request):
     """Redirect /admin → / so the React SPA routes work correctly."""
     redir = _auth_redirect(request)
@@ -441,7 +442,7 @@ def admin_redirect(request: Request):
     return RedirectResponse("/", status_code=302)
 
 
-@app.get("/admin/{rest:path}")
+@app.get("/admin/{rest:path}", include_in_schema=False)
 def admin_path_redirect(request: Request, rest: str = ""):
     """Redirect /admin/<path> → /<path> (e.g. /admin/graphs → /graphs)."""
     redir = _auth_redirect(request)
@@ -471,18 +472,18 @@ for _path in _ADMIN_SPA_PATHS:
     app.add_api_route(f"/{_path}", _make_admin_spa_handler(), methods=["GET"], include_in_schema=False)
 
 
-@app.get("/reset-password")
+@app.get("/reset-password", include_in_schema=False)
 def reset_password_page():
     return _serve_page("reset.html")
 
 
-@app.get("/invite/accept")
+@app.get("/invite/accept", include_in_schema=False)
 def invite_accept_page():
     return _serve_page("invite.html")
 
 
-@app.get("/canvas")
-@app.get("/admin/canvas")
+@app.get("/canvas", include_in_schema=False)
+@app.get("/admin/canvas", include_in_schema=False)
 def canvas_page(request: Request):
     redir = _auth_redirect(request)
     if redir:
@@ -504,17 +505,12 @@ def docs_page(request: Request):
     redir = _auth_redirect(request)
     if redir:
         return redir
-    from fastapi.openapi.docs import get_swagger_ui_html
-    return get_swagger_ui_html(openapi_url="/openapi.json", title="HiveRunr API")
+    return _serve_page("docs.html")
 
 
 @app.get("/redoc", include_in_schema=False)
-def redoc_page(request: Request):
-    redir = _auth_redirect(request)
-    if redir:
-        return redir
-    from fastapi.openapi.docs import get_redoc_html
-    return get_redoc_html(openapi_url="/openapi.json", title="HiveRunr API")
+def redoc_page():
+    return RedirectResponse("/docs")
 
 
 # ── Legacy workflow trigger ───────────────────────────────────────────────────
@@ -527,7 +523,7 @@ class RunRequest(BaseModel):
     payload: dict = {}
 
 
-@app.post("/run/{workflow}")
+@app.post("/run/{workflow}", tags=["Python workflows"])
 def run_workflow(workflow: str, req: RunRequest, x_api_key: str = Header(default="")):
     _check_api_key(x_api_key)
     if workflow not in WORKFLOWS:
@@ -537,14 +533,14 @@ def run_workflow(workflow: str, req: RunRequest, x_api_key: str = Header(default
 
 
 # ── Workflows (legacy script runner) ─────────────────────────────────────────
-@app.get("/api/workflows")
+@app.get("/api/workflows", tags=["Python workflows"])
 def api_workflows(request: Request):
     from app.deps import _check_admin
     _check_admin(request)
     return list_workflows()
 
 
-@app.post("/api/workflows/{name}/toggle")
+@app.post("/api/workflows/{name}/toggle", tags=["Python workflows"])
 def api_toggle_workflow(name: str, request: Request):
     from app.deps import _require_writer
     from app.core.db import toggle_workflow
@@ -552,7 +548,7 @@ def api_toggle_workflow(name: str, request: Request):
     return toggle_workflow(name) or {"name": name}
 
 
-@app.post("/api/workflows/{name}/run")
+@app.post("/api/workflows/{name}/run", tags=["Python workflows"])
 async def api_run_workflow(name: str, request: Request):
     import uuid as _uuid
     from app.deps import _require_writer, _resolve_workspace

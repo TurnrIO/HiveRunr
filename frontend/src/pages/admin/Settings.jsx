@@ -421,7 +421,7 @@ export function Settings({ showToast }) {
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-primary btn-sm" onClick={() => window.open("/canvas")}>⚡ Open Canvas →</button>
           {!ro && <a href="/flower/" target="_blank" className="btn btn-ghost btn-sm">🌸 Flower monitor ↗</a>}
-          <a href="/docs" target="_blank" className="btn btn-ghost btn-sm">📖 Swagger docs ↗</a>
+          <a href="/docs" target="_blank" className="btn btn-ghost btn-sm">📖 API docs ↗</a>
         </div>
       </div>
 

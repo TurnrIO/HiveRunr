@@ -1,0 +1,8 @@
+body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #f4f7fb; }
+.docs-bar { display: flex; align-items: center; gap: 14px; padding: 12px 24px; font-size: 13px; color: #475569; background: #fff; border-bottom: 1px solid #d7deea; }
+.docs-bar a { color: #6d28d9; text-decoration: none; }
+.docs-bar a:first-child { font-size: 16px; font-weight: 700; }
+.docs-bar a:last-child { margin-left: auto; }
+html.dark-mode body { background: #0f1117; }
+html.dark-mode .docs-bar { color: #94a3b8; background: #1a1d2e; border-color: #2a2d3e; }
+html.dark-mode .docs-bar a { color: #a78bfa; }
