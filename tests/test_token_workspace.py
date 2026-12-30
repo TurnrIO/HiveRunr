@@ -23,7 +23,8 @@ SHARED = {
 }
 # Need a real request; they use _resolve_workspace, or are tested below
 OTHERS = {("GET", "/api/workspaces"), ("GET", "/api/credentials"), ("GET", "/api/oauth/{provider}/start"),
-          ("POST", "/api/runs/bulk-delete"), ("POST", "/api/schedules")}
+          ("POST", "/api/runs/bulk-delete"), ("POST", "/api/schedules"),
+          ("GET", "/api/first-steps"), ("POST", "/api/first-steps/hide")}
 GUARDED = sorted(k for k in ROUTES if k[1].startswith("/api/") and k[0] not in ("HEAD", "OPTIONS")
                  and k not in PUBLIC and k[1] not in SHARED and k not in OTHERS)
 
@@ -92,6 +93,15 @@ def test_token_of_the_default_workspace_manages_the_install(token, monkeypatch):
     token["workspace_id"] = 1
     monkeypatch.setattr("app.routers.auth.list_users", lambda: [])
     assert call(("GET", "/api/users")).status_code == 200
+
+
+def test_first_steps_are_those_of_its_own_workspace(token, monkeypatch):
+    asked = []
+    monkeypatch.setattr("app.core.db.get_setting", lambda key, default="": asked.append(key))
+    monkeypatch.setattr("app.core.db.set_setting", lambda key, value: asked.append(key))
+    monkeypatch.setattr("app.core.db.get_first_steps", lambda ws, names: asked.append(ws) or {"run": False, "example_id": None})
+    assert call(("GET", "/api/first-steps")).status_code == call(("POST", "/api/first-steps/hide")).status_code == 200
+    assert asked == ["first_steps_hidden:2", 2, "first_steps_hidden:2"]
 
 
 def test_token_cannot_schedule_a_script(token):

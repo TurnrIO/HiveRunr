@@ -1440,6 +1440,24 @@ def set_setting(key: str, value: str) -> None:
             ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()
         """, (key, value))
 
+def get_first_steps(workspace_id: int, examples: list[str]) -> dict:
+    """What has been done in this workspace, for the checklist on the Dashboard.
+
+    example_id is an example flow to try: the first of *examples* (names) that is there and on.
+    """
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM credentials WHERE workspace_id = %(ws)s) AS credential,"
+            " EXISTS (SELECT 1 FROM runs WHERE workspace_id = %(ws)s AND graph_id IS NOT NULL"
+            "         AND status = 'succeeded') AS run,"
+            " EXISTS (SELECT 1 FROM graph_workflows WHERE workspace_id = %(ws)s AND NOT is_example) AS flow,"
+            " (SELECT id FROM graph_workflows WHERE workspace_id = %(ws)s AND is_example AND enabled"
+            "   AND name = ANY(%(names)s) ORDER BY array_position(%(names)s, name) LIMIT 1) AS example_id",
+            {"ws": workspace_id, "names": examples},
+        )
+        return dict(cur.fetchone())
+
 def get_ratelimit_policy() -> dict:
     """Return the webhook rate-limit policy with typed values."""
     return {

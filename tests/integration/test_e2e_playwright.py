@@ -298,6 +298,39 @@ def test_search_opens_the_matching_page(page):
     expect(heading(page, "/metrics")).to_be_visible()
 
 
+# ── first steps ───────────────────────────────────────────────────────────────
+
+def test_first_steps_are_ticked_and_can_be_hidden(browser, page, make_flow):
+    """In a workspace of its own, as hiding the list lasts."""
+    ws = page.request.post("/api/workspaces", data={"name": "e2e first steps"}).json()["id"]
+    try:
+        assert page.request.post(f"/api/workspaces/{ws}/switch").ok
+        page.goto("/")
+        steps = page.get_by_role("region", name="First steps")
+        expect(steps).to_contain_text("0 of 4 done")
+        expect(steps.get_by_role("link", name="See templates")).to_be_visible()   # no examples here
+        make_flow("e2e first", ("trigger.manual", {}), ("action.log", {"message": "x"}))
+        page.request.post("/api/credentials", data={"name": "e2e", "type": "generic", "secret": "x"})
+        page.reload()
+        expect(steps).to_contain_text("2 of 4 done")
+        page.get_by_role("button", name="Run e2e first").click()
+        expect(steps).to_contain_text("3 of 4 done", timeout=20000)   # without a reload
+        steps.get_by_role("link", name="System").click()
+        expect(heading(page, "/system")).to_be_visible()
+        page.goto("/")
+        steps.get_by_role("button", name="Hide").click()
+        expect(steps).to_have_count(0)
+        page.reload()
+        expect(page.get_by_text("Recent runs")).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        expect(steps).to_have_count(0)
+    finally:
+        first = page.request.get("/api/workspaces").json()
+        main = next(w["id"] for w in first if w["slug"] == "default")
+        page.request.post(f"/api/workspaces/{main}/switch")
+        page.request.delete(f"/api/workspaces/{ws}")
+
+
 # ── templates ─────────────────────────────────────────────────────────────────
 
 def test_template_is_filled_in_and_then_switched_on(page):

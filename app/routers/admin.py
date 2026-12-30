@@ -2,6 +2,7 @@
 import json
 import httpx
 import logging
+import os
 from json import JSONDecodeError
 import re as _re
 import uuid
@@ -356,6 +357,44 @@ def _version_gt(a: str, b: str) -> bool:
         return _parts(a) > _parts(b)
     except (ValueError, AttributeError):
         return False
+
+
+# ── First steps ───────────────────────────────────────────────────────────────
+@router.get("/api/first-steps")
+def api_first_steps(request: Request):
+    """The checklist on the Dashboard: what is done, and whether to show it.
+
+    Once everything is done, or someone hides it, it stays away in this workspace.
+    """
+    from app.core.db import get_first_steps, get_setting, set_setting
+    from app.deps import _resolve_workspace
+    from app.email import _is_configured
+    from app.seeds import example_templates
+    user = _require_writer(request, "read")
+    workspace_id = _resolve_workspace(request, user)
+    hidden = f"first_steps_hidden:{workspace_id}"
+    if get_setting(hidden):
+        return {"show": False}
+    # The simplest example first
+    names = sorted((t["name"] for t in example_templates()), key=lambda n: "Transform" not in n)
+    done = get_first_steps(workspace_id, names)
+    example_id = done.pop("example_id")
+    done["email"] = _is_configured() and bool(os.environ.get("OWNER_EMAIL", "").strip())
+    if all(done.values()):
+        set_setting(hidden, "done")
+        return {"show": False}
+    if user.get("role") != "owner":
+        del done["email"]   # it is set in .env, which is the owner's
+    return {"show": not all(done.values()), "done": done, "example_id": example_id}
+
+
+@router.post("/api/first-steps/hide")
+def api_hide_first_steps(request: Request):
+    from app.core.db import set_setting
+    from app.deps import _resolve_workspace
+    user = _require_writer(request)
+    set_setting(f"first_steps_hidden:{_resolve_workspace(request, user)}", "hidden")
+    return {"ok": True}
 
 
 # ── Metrics ───────────────────────────────────────────────────────────────────

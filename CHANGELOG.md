@@ -6,6 +6,9 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### First steps
+- **A short list on the Dashboard** shows how to get going: run an example, build a flow, add a credential, set up email. Steps are ticked off by themselves, and the list goes away when all are done or when you hide it. Viewers do not see it
+
 ### API tokens
 - **A token only works in the workspace it was made in.** It lists and changes only what is in there, and asking for another workspace with `X-Workspace-Id` is refused with status 403. Installs with one workspace notice nothing
 - **Users, scripts, Python workflows, logs, general settings and other workspaces** need a token made in the default workspace
