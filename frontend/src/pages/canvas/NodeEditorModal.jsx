@@ -594,7 +594,7 @@ export function NodeEditorModal({
 
             {/* Node-type hint panels */}
             <NodeHints type={node.data.type} currentGraph={currentGraph} nodeConfig={node.data.config || {}} />
-            <FirstRunHint type={node.data.type} graph={currentGraph} nodeConfig={node.data.config || {}} runStatus={runStatus} />
+            <FirstRunHint disabled={isDisabled} type={node.data.type} graph={currentGraph} nodeConfig={node.data.config || {}} runStatus={runStatus} />
 
             {/* Retry Policy */}
             {!isNote && !isTrigger && (

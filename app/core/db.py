@@ -644,14 +644,15 @@ def sync_graph_schedules(graph_id: int, nodes: list):
     """Make a flow's canvas schedules match the trigger.cron steps in its nodes.
 
     Only touches schedules that came from a step (node_id is set). A step that
-    is still there keeps its row, so a paused schedule stays paused.
+    is still there keeps its row, so a paused schedule stays paused. A disabled
+    step has no schedule.
     """
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT id, node_id FROM schedules WHERE graph_id=%s AND node_id IS NOT NULL", (graph_id,))
         existing = {r["node_id"]: r["id"] for r in cur.fetchall()}
         for i, node in enumerate(nodes):
-            if node.get('type') != 'trigger.cron':
+            if node.get('type') != 'trigger.cron' or node.get('data', {}).get('disabled'):
                 continue
             node_id = str(node.get('id') or f'node-{i}')
             cfg  = node.get('data', {}).get('config', {})

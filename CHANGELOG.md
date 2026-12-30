@@ -45,6 +45,11 @@ All notable changes are documented here, newest first.
 - **SSH** uses the private key of its credential; until now it was ignored. The password is then the passphrase of the key
 - **Email Trigger** gives up after 30 seconds when the mail server does not answer
 
+### Flows that start by themselves
+- **Imported flows start switched off** — an imported flow with a schedule used to start running at once. The canvas shows that it is off, with a button to switch it on. This also goes for `POST /api/graphs/import`
+- **A disabled Cron step no longer starts its flow.** It has no schedule until it is enabled again. Schedules left by steps that are disabled already are removed with this update
+- Importing a file without a flow in it gives a message instead of an empty flow
+
 ### Installing
 - **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
 

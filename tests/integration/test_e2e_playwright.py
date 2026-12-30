@@ -395,6 +395,45 @@ def test_schedules_page_handles_canvas_and_own_schedules(page, make_flow):
     expect(canvas_row).to_have_count(1)
 
 
+def test_disabled_cron_step_has_no_schedule(page, make_flow):
+    graph_id = make_flow("e2e cron off", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
+
+    def schedules():
+        return [s for s in page.request.get("/api/schedules").json() if s["graph_id"] == graph_id]
+
+    assert len(schedules()) == 1
+    page.goto(f"/canvas#graph-{graph_id}")
+    step = page.locator(".react-flow__node", has_text="step 0")
+    for item, count in (("Disable", 0), ("Enable", 1)):
+        step.click(button="right")
+        page.get_by_text(item, exact=False).first.click()
+        with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith(f"/api/graphs/{graph_id}")):
+            page.keyboard.press("Control+s")
+        assert len(schedules()) == count
+
+
+def test_imported_flow_starts_switched_off(page, tmp_path):
+    cron = {"id": "a", "type": "trigger.cron", "position": {"x": 80, "y": 120},
+            "data": {"type": "trigger.cron", "label": "Every minute", "config": {"cron": "* * * * *"}}}
+    file, other = tmp_path / "e2e.flow.json", tmp_path / "other.json"
+    file.write_text(json.dumps({"hiverunr_export": 1, "name": "e2e moved", "graph_data": {"nodes": [cron], "edges": []}}))
+    other.write_text('{"name": "something else"}')
+    page.goto("/canvas")
+    page.locator("input[type=file]").set_input_files(other)
+    expect(page.get_by_text("does not contain a flow")).to_be_visible()
+    page.locator("input[type=file]").set_input_files(file)
+    banner = page.locator(".setup-banner")
+    expect(banner).to_contain_text("Switched off")
+    flow = next(g for g in page.request.get("/api/graphs").json()["graphs"] if g["name"] == "e2e moved (imported)")
+    try:
+        assert not flow["enabled"]
+        banner.get_by_role("button", name="Switch on").click()
+        expect(banner).to_have_count(0)
+        assert page.request.get(f"/api/graphs/{flow['id']}").json()["enabled"]
+    finally:
+        page.request.delete(f"/api/graphs/{flow['id']}")
+
+
 # ── scripts ───────────────────────────────────────────────────────────────────
 
 def test_script_can_be_edited_and_saved(page):

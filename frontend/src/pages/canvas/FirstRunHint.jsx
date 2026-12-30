@@ -4,7 +4,7 @@ import { api, webhookUrl } from "../../api/client.js";
 const POLLING = ["trigger.rss", "trigger.email", "trigger.file_watch"];
 
 /** Explains how to start a flow for the first time; shown on trigger steps until the flow has a run. */
-export function FirstRunHint({ type, graph, nodeConfig, runStatus }) {
+export function FirstRunHint({ type, graph, nodeConfig, disabled, runStatus }) {
   const [neverRun, setNeverRun] = useState(false);
   const relevant = type === "trigger.cron" || type === "trigger.webhook" || POLLING.includes(type);
 
@@ -24,7 +24,11 @@ export function FirstRunHint({ type, graph, nodeConfig, runStatus }) {
 
   const run = <>close this panel and press <strong>▶ Run</strong></>;
   let text;
-  if (type === "trigger.cron") {
+  if (type === "trigger.cron" && disabled) {
+    text = <>This step is disabled, so it does not start the flow. To try the flow now, {run}.</>;
+  } else if (type === "trigger.cron" && graph?.enabled === false) {
+    text = <>This flow is switched off, so it does not start by itself. To try it now, {run}.</>;
+  } else if (type === "trigger.cron") {
     text = <>Once saved, it starts by itself at the next scheduled time. To try it now, {run}.</>;
   } else if (POLLING.includes(type)) {
     text = <>
