@@ -365,6 +365,7 @@ OWNER_EMAIL=
 | Scripts and schedules | Only admins and owners can see scripts and Python workflows; a schedule only starts flows of its own workspace |
 | Failed steps | A returned `__error` counts as a failure (`_returned_error()` in `executor.py`), also inside loops; failed runs keep their traces |
 | Loops | Every step in a loop runs exactly once per item (`_LoopPlan`), with its own conditions, retries and inner loops; Aggregate gets every item; `tests/test_loops.py` |
+| V3 | Release v0.4.0 — the version is in `app/_version.py`, `pyproject.toml` and `frontend/package.json` (+ lock); `tests/test_version.py` checks that they and the changelog agree |
 
 ---
 
