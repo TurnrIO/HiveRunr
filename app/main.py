@@ -21,7 +21,7 @@ from app.core.db import init_db, list_workflows, upsert_workflow
 from app.core.dispatch import INLINE_API, fail_interrupted_inline_runs
 from app.worker import enqueue_workflow
 from app.deps import _auth_redirect
-from app.seeds import seed_example_graphs
+from app.seeds import seed_new_install
 from app.observability import configure_logging, PrometheusMiddleware
 from app.telemetry import setup_tracing
 
@@ -122,7 +122,7 @@ def _startup():
         import sys; sys.exit(1)
     init_db()
     fail_interrupted_inline_runs(INLINE_API)
-    seed_example_graphs()
+    seed_new_install()
     for name in WORKFLOWS:
         try:
             upsert_workflow(name)

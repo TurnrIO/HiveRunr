@@ -221,6 +221,14 @@ def test_search_opens_the_matching_page(page):
     expect(heading(page, "/metrics")).to_be_visible()
 
 
+# ── flows ─────────────────────────────────────────────────────────────────────
+
+def test_new_install_lists_the_example_flows(page):
+    page.goto("/graphs")
+    expect(page.get_by_text("Example Flows")).to_contain_text("(6)")
+    expect(page.get_by_text("Scheduled Cron Flow")).to_be_visible()
+
+
 # ── schedules ─────────────────────────────────────────────────────────────────
 
 def test_schedules_page_handles_canvas_and_own_schedules(page, make_flow):

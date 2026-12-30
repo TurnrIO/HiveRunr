@@ -133,3 +133,28 @@ def test_run_data_can_be_limited_to_some_flows(db):
             conn.cursor().execute("DELETE FROM runs WHERE task_id LIKE 'limit-%'")
         db.delete_graph(shown)
         db.delete_graph(hidden)
+
+
+def test_example_flows_are_visible_and_stay_deleted(db, monkeypatch):
+    from app import seeds
+    for name in ("create_graph", "get_default_workspace", "get_graph_by_name", "get_setting", "set_setting"):
+        monkeypatch.setattr(seeds, name, getattr(db, name))
+    ws = db.get_default_workspace()["id"]
+    names = {eg["name"] for eg in seeds.EXAMPLE_GRAPHS}
+
+    def examples():
+        return {g["name"]: g["id"] for g in db.list_graphs(ws, page_size=100) if g["name"] in names}
+
+    try:
+        db.set_setting("examples_seeded", "")
+        seeds.seed_new_install()
+        assert set(examples()) == names
+        gone = "🤖 LLM Summariser"
+        db.delete_graph(examples()[gone])
+        seeds.seed_new_install()                     # the next start
+        assert set(examples()) == names - {gone}
+        assert seeds.seed_example_graphs(ws) == 1    # Restore examples
+        assert set(examples()) == names
+    finally:
+        for graph_id in examples().values():
+            db.delete_graph(graph_id)

@@ -33,7 +33,7 @@ app/
   main.py             — FastAPI app + middleware
   nodes/              — built-in node modules (one file per node type)
   nodes/custom/       — hot-reloadable custom nodes (no restart needed)
-migrations/versions/  — Alembic migration files (0001 … 0019)
+migrations/versions/  — Alembic migration files (0001 … 0020)
 frontend/             — Vite + React source (see Frontend architecture below)
 install.sh            — curl | bash one-liner installer
 setup.sh              — interactive first-run configurator
@@ -344,6 +344,7 @@ OWNER_EMAIL=
 | Permissions | Viewers and limited API tokens are refused on every endpoint that changes something. `tests/test_endpoint_permissions.py` walks all routes |
 | Live feed | Run events go to a short-lived Redis stream (`run:<task_id>:stream`) instead of pub/sub, so a canvas that connects after a run started still gets every step |
 | Viewer data | Viewers only see runs, metrics and schedules of flows they were given access to, and no script runs |
+| Example flows | The examples belong to the default workspace, so they are listed (migration 0020), and are created once: deleted ones only return with Restore examples |
 
 ---
 

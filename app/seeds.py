@@ -2,7 +2,7 @@
 import json
 import logging
 
-from app.core.db import create_graph, get_graph_by_name
+from app.core.db import create_graph, get_default_workspace, get_graph_by_name, get_setting, set_setting
 
 log = logging.getLogger(__name__)
 
@@ -118,15 +118,25 @@ EXAMPLE_GRAPHS = [
 ]
 
 
-def seed_example_graphs() -> int:
-    """Seed missing example graphs into the database. Returns count of newly seeded graphs."""
+def seed_example_graphs(workspace_id: int) -> int:
+    """Create the example flows this workspace is missing. Returns how many were created."""
     seeded = 0
     for eg in EXAMPLE_GRAPHS:
         try:
-            if not get_graph_by_name(eg["name"]):
-                create_graph(eg["name"], eg["description"], json.dumps(eg["graph_data"]))
+            if not get_graph_by_name(eg["name"], workspace_id):
+                create_graph(eg["name"], eg["description"], json.dumps(eg["graph_data"]), workspace_id=workspace_id)
                 log.info(f"Seeded example graph: {eg['name']}")
                 seeded += 1
         except (ValueError, TypeError, OSError, RuntimeError) as e:
             log.warning(f"Could not seed '{eg['name']}': {e}")
     return seeded
+
+
+def seed_new_install() -> None:
+    """Create the example flows once, so that deleted ones stay deleted."""
+    if get_setting("examples_seeded"):
+        return
+    workspace = get_default_workspace()
+    if workspace:
+        seed_example_graphs(workspace["id"])
+        set_setting("examples_seeded", "1")

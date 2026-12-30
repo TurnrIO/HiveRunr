@@ -25,7 +25,7 @@ function tagColour(tag) {
 function HealthBadge({ health }) {
   if (!health || health.total === 0) return null;
   const { error_rate, total, last_run } = health;
-  const pct = Math.round((error_rate || 0) * 100);
+  const pct = Math.round(error_rate || 0);   // already a percentage
   // colour: green ≤5%, amber ≤25%, red >25%
   const colour = pct <= 5 ? "#4ade80" : pct <= 25 ? "#fbbf24" : "#f87171";
   const bg     = pct <= 5 ? "#052e16" : pct <= 25 ? "#1c1200" : "#2d0a0a";
@@ -84,7 +84,7 @@ function VersionHistoryModal({ g, ro, versions, previewVersion, loadingPreview, 
           {previewVersion && (
             <div style={{ borderLeft: "1px solid #2a2d3e", paddingLeft: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <span style={{ fontWeight: 600, color: "#e2e8f0" }}>v{previewVersion.version} preview</span>
+                <span style={{ fontWeight: 600, color: "var(--text)" }}>v{previewVersion.version} preview</span>
                 <div style={{ display: "flex", gap: 6 }}>
                   {!ro && (
                     <button className="btn btn-primary btn-sm" onClick={() => onRestore(previewVersion.version)}>
@@ -109,7 +109,7 @@ function VersionHistoryModal({ g, ro, versions, previewVersion, loadingPreview, 
                 {(previewVersion.graph_data?.nodes || []).filter(n => n.type !== "note").map((n) => (
                   <div key={n.id} style={{ display: "flex", gap: 8, padding: "3px 0", borderBottom: "1px solid #1e2130", fontSize: 12 }}>
                     <span style={{ color: "#94a3b8", fontFamily: "monospace", fontSize: 10, flex: "none", width: 90, overflow: "hidden", textOverflow: "ellipsis" }}>{n.type}</span>
-                    <span style={{ color: "#e2e8f0" }}>{n.data?.label || n.id}</span>
+                    <span style={{ color: "var(--text)" }}>{n.data?.label || n.id}</span>
                   </div>
                 ))}
               </div>
@@ -299,11 +299,11 @@ export function GraphRow({ g, running, onRun, onToggle, onDuplicate, onDelete, o
 
   return (
     <>
-      <div style={{ borderBottom: "1px solid #1e2235", paddingBottom: 12, marginBottom: 12 }}>
+      <div style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-              <span style={{ fontWeight: 600, fontSize: 14, color: "#e2e8f0" }}>{g.name}</span>
+              <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>{g.name}</span>
               <span className={`badge ${g.enabled ? "badge-succeeded" : "badge-cancelled"}`}>{g.enabled ? "enabled" : "disabled"}</span>
               <HealthBadge health={health} />
               <span style={{ fontSize: 11, color: "#4b5563" }}>#{g.id} · {nodeCount} node{nodeCount !== 1 ? "s" : ""}</span>
