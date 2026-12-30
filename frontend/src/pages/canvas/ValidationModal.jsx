@@ -10,7 +10,6 @@ export function ValidationModal({ issues, onClose, onRunAnyway }) {
   return (
     <div
       className="modal-overlay"
-      aria-hidden="true"
       onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
     >
       <div
@@ -29,7 +28,7 @@ export function ValidationModal({ issues, onClose, onRunAnyway }) {
         </h2>
 
         {issues.length === 0 ? (
-          <p style={{ color: "#94a3b8", fontSize: 13, marginBottom: 12 }}>
+          <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 12 }}>
             No issues found. The flow is ready to run.
           </p>
         ) : (
@@ -39,13 +38,13 @@ export function ValidationModal({ issues, onClose, onRunAnyway }) {
                 key={i}
                 style={{
                   display: "flex", gap: 8, alignItems: "flex-start",
-                  padding: "6px 0", borderBottom: "1px solid #2a2d3e", fontSize: 12,
+                  padding: "6px 0", borderBottom: "1px solid var(--border)", fontSize: 12,
                 }}
               >
-                <span style={{ color: iss.level === "error" ? "#f87171" : "#fbbf24", flexShrink: 0 }}>
+                <span style={{ color: iss.level === "error" ? "var(--danger)" : "var(--warn)", flexShrink: 0 }}>
                   {iss.level === "error" ? "✗" : "⚠"}
                 </span>
-                <span style={{ color: "#cbd5e1" }}>{iss.msg}</span>
+                <span style={{ color: "var(--text)" }}>{iss.msg}</span>
               </div>
             ))}
           </div>

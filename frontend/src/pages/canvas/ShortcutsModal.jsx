@@ -54,7 +54,6 @@ export function ShortcutsModal({ onClose }) {
   return (
     <div
       className="modal-overlay"
-      aria-hidden="true"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div

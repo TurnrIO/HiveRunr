@@ -13,7 +13,6 @@ import { ReplayEditModal }  from "../../components/ReplayEditModal.jsx";
 import { nodeTypes }        from "./CustomNode.jsx";
 import { NODE_DEFS }        from "./nodeDefs.js";
 import { Palette }          from "./Palette.jsx";
-import { ConfigPanel }      from "./ConfigPanel.jsx";
 import { NodeContextMenu }  from "./NodeContextMenu.jsx";
 import { NodeEditorModal }  from "./NodeEditorModal.jsx";
 import { OpenModal }        from "./OpenModal.jsx";
@@ -49,7 +48,7 @@ function uid() {
 const EDGE_STYLE = {
   type: "smoothstep", animated: true,
   style: { stroke: "#7c3aed", strokeWidth: 2 },
-  markerEnd: { type: MarkerType.ArrowClosed, color: "#7c3aed" },
+  markerEnd: { type: MarkerType.ArrowClosed, color: "var(--accent)" },
 };
 function styledEdge(e) { return { ...e, ...EDGE_STYLE }; }
 
@@ -115,8 +114,8 @@ function RunOverlayBar({ run, nodes, onClear }) {
       <span style={{ color: "var(--text-muted-2)", fontSize: 11 }}>Run</span>
       <span style={{ fontWeight: 700, color: "var(--text)" }}>#{run.id}</span>
       <span style={{ fontWeight: 600, color: statusColor, fontSize: 11 }}>{run.status}</span>
-      <span style={{ color: "#4ade80" }}>✓ {counts.ok}</span>
-      {counts.err > 0    && <span style={{ color: "#f87171" }}>✗ {counts.err}</span>}
+      <span style={{ color: "var(--success)" }}>✓ {counts.ok}</span>
+      {counts.err > 0    && <span style={{ color: "var(--danger)" }}>✗ {counts.err}</span>}
       {counts.skip > 0   && <span style={{ color: "var(--text-muted)" }}>— {counts.skip}</span>}
       {counts.unreached > 0 && <span style={{ color: "var(--text-muted-3)" }}>? {counts.unreached}</span>}
       <button onClick={onClear} title="Clear overlay" style={{
@@ -1529,7 +1528,6 @@ function CanvasApp() {
             )}
           </ReactFlow>
         </div>
-        <ConfigPanel node={null} onChange={onNodeChange} onDelete={onDeleteNode} edges={edges}/>
       </div>
 
       {/* ── Node editor modal (slide-in panel when node selected) ── */}

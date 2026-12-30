@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useWorkspace } from "../../contexts/WorkspaceContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 
-const WS_ROLE_COLORS = { owner: "#f59e0b", admin: "#a78bfa", viewer: "#64748b" };
+const WS_ROLE_COLORS = { owner: "var(--warn)", admin: "var(--accent-2)", viewer: "var(--text-muted-2)" };
 
 export function Workspaces({ showToast }) {
   const { currentUser: user } = useAuth();
@@ -169,7 +170,7 @@ export function Workspaces({ showToast }) {
 
   return (
     <div className="page">
-      <h1 className="page-title">🏢 Workspaces</h1>
+      <PageHeader title="Workspaces" desc="Each workspace has its own flows, runs, schedules, credentials and members." />
 
       {!ws && (
         <div className="card theme-panel-warn">
@@ -227,10 +228,10 @@ export function Workspaces({ showToast }) {
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <div style={{
                           width: 26, height: 26, borderRadius: "50%", flexShrink: 0,
-                          background: (WS_ROLE_COLORS[m.role] || "#64748b") + "22",
+                          background: (WS_ROLE_COLORS[m.role] || "var(--text-muted-2)") + "22",
                           border: `1px solid ${(WS_ROLE_COLORS[m.role] || "#64748b")}55`,
                           display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 11, fontWeight: 700, color: WS_ROLE_COLORS[m.role] || "#64748b",
+                          fontSize: 11, fontWeight: 700, color: WS_ROLE_COLORS[m.role] || "var(--text-muted-2)",
                         }}>
                           {(m.username || "?")[0].toUpperCase()}
                         </div>
@@ -248,7 +249,7 @@ export function Workspaces({ showToast }) {
                           <option value="owner">owner</option>
                         </select>
                       ) : (
-                        <span style={{ fontSize: 12, color: WS_ROLE_COLORS[m.role] || "#64748b", fontWeight: 600, textTransform: "capitalize" }}>{m.role}</span>
+                        <span style={{ fontSize: 12, color: WS_ROLE_COLORS[m.role] || "var(--text-muted-2)", fontWeight: 600, textTransform: "capitalize" }}>{m.role}</span>
                       )}
                     </td>
                     {isAdmin && (
@@ -262,6 +263,7 @@ export function Workspaces({ showToast }) {
                   </tr>
                 );
               })}
+              {members.length === 0 && <tr><td colSpan={3} className="theme-subtle">No members have been added.</td></tr>}
             </tbody>
           </table>
           {isAdmin && nonMemberUsers.length > 0 && (
@@ -304,7 +306,7 @@ export function Workspaces({ showToast }) {
             </button>
           </div>
           {showCreate && (
-            <form onSubmit={createWorkspace} style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 16, paddingBottom: 14, borderBottom: "1px solid #2a2d3e" }}>
+            <form onSubmit={createWorkspace} style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 16, paddingBottom: 14, borderBottom: "1px solid var(--border)" }}>
               <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
                 <label>Workspace Name</label>
                 <input value={createName} onChange={e => setCreateName(e.target.value)}

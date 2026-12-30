@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useTheme } from "../../contexts/ThemeContext.jsx";
@@ -9,7 +10,7 @@ const CodeEditor = lazy(() => import("../../components/CodeEditor.jsx"));
 
 const RUN_STATUS_COLOR = {
   succeeded: "var(--success)", failed: "var(--danger)", dead: "var(--danger)",
-  running: "#34d399", queued: "#60a5fa", retrying: "#fb923c",
+  running: "var(--success)", queued: "var(--info)", retrying: "var(--warn)",
 };
 
 export function Scripts({ showToast }) {
@@ -183,8 +184,8 @@ export function Scripts({ showToast }) {
   const ro = user?.role === "viewer";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <h1 className="page-title">Scripts</h1>
+    <div>
+      <PageHeader title="Scripts" desc="Python scripts you can run by hand, on a schedule or from a flow." />
       {ro && <ViewerBanner />}
 
       <div className="scripts-split">

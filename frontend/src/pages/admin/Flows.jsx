@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api, listGraphs } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
@@ -133,17 +134,17 @@ export function Flows({ showToast }) {
   return (
     <div>
       {ro && <ViewerBanner />}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <h1 className="page-title" style={{ marginBottom: 0 }}>Canvas Flows</h1>
+      <PageHeader title="Flows" desc="Steps connected in the canvas, started by hand, on a schedule or by a webhook.">
         {!ro && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-ghost" disabled={reseeding} onClick={reseedExamples} title="Restore any missing example flows">
-              {reseeding ? "Restoring…" : "↺ Restore examples"}
+          <>
+            <button className="btn btn-ghost" disabled={reseeding} onClick={reseedExamples} title="Create the example flows that are missing">
+              {reseeding ? "Restoring…" : "Restore examples"}
             </button>
-            <a href="/canvas" className="btn btn-primary">+ New in Canvas</a>
-          </div>
+            <a href="/templates" className="btn btn-ghost">From a template</a>
+            <a href="/canvas" className="btn btn-primary">+ New flow</a>
+          </>
         )}
-      </div>
+      </PageHeader>
 
       <div style={{ marginBottom: allTags.length > 0 ? 8 : 16 }}>
         <input
@@ -156,7 +157,7 @@ export function Flows({ showToast }) {
             padding: "8px 12px",
             fontSize: 13,
           }}
-          placeholder="🔍  Search flows…"
+          placeholder="Search flows…" aria-label="Search flows"
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -194,9 +195,9 @@ export function Flows({ showToast }) {
       ) : graphs.length === 0 ? (
         <div className="card">
           <div className="empty-state" style={{ padding: "40px 0" }}>
-            No graphs yet.<br />
-            <a href="/canvas" style={{ color: "#a78bfa", textDecoration: "none", marginTop: 8, display: "inline-block" }}>
-              Open the canvas to create your first flow →
+            <strong>No flows yet</strong>
+            <a href="/canvas" style={{ color: "var(--accent-2)", textDecoration: "none", marginTop: 8, display: "inline-block" }}>
+              Create your first flow in the canvas →
             </a>
           </div>
         </div>
@@ -205,11 +206,10 @@ export function Flows({ showToast }) {
       ) : (
         <div>
           {pinnedFlows.length > 0 && (
-            <div className="card" style={{ marginBottom: 16, borderColor: "#4338ca66" }}>
+            <div className="card" style={{ marginBottom: 16, borderColor: "var(--accent-border)" }}>
               <div style={{ display: "flex", alignItems: "center", marginBottom: 12, gap: 8 }}>
-                <span style={{ fontSize: 14 }}>📌</span>
-                <div className="card-title" style={{ marginBottom: 0 }}>
-                  Pinned <span style={{ fontSize: 11, color: "#64748b", fontWeight: 400 }}>({pinnedFlows.length})</span>
+                                <div className="card-title" style={{ marginBottom: 0 }}>
+                  Pinned <span style={{ fontSize: 11, color: "var(--text-muted-2)", fontWeight: 400 }}>({pinnedFlows.length})</span>
                 </div>
               </div>
               {pinnedFlows.map(g => (
@@ -221,28 +221,11 @@ export function Flows({ showToast }) {
               ))}
             </div>
           )}
-          {exampleFlows.length > 0 && (
-            <div className="card" style={{ marginBottom: 16 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                <div className="card-title" style={{ marginBottom: 0 }}>
-                  Example Flows <span style={{ fontSize: 11, color: "#64748b", fontWeight: 400 }}>({exampleFlows.length})</span>
-                </div>
-                <span style={{ fontSize: 11, color: "#64748b" }}>Duplicate to make your own copy</span>
-              </div>
-              {exampleFlows.map(g => (
-                <GraphRow key={g.id} g={g} running={running}
-                  onRun={runGraph} onToggle={toggleGraph} onDuplicate={duplicateGraph}
-                  onDelete={deleteGraph} onRename={renameGraph}
-                  showToast={showToast} load={load} isExample={true} ro={ro}
-                  health={healthMap[g.id]} />
-              ))}
-            </div>
-          )}
           {userFlows.length > 0 && (
             <div className="card">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                 <div className="card-title" style={{ marginBottom: 0 }}>
-                  Your Flows <span style={{ fontSize: 11, color: "#64748b", fontWeight: 400 }}>({userFlows.length})</span>
+                  Your Flows <span style={{ fontSize: 11, color: "var(--text-muted-2)", fontWeight: 400 }}>({userFlows.length})</span>
                 </div>
               </div>
               {userFlows.map(g => (
@@ -250,6 +233,23 @@ export function Flows({ showToast }) {
                   onRun={runGraph} onToggle={toggleGraph} onDuplicate={duplicateGraph}
                   onDelete={deleteGraph} onRename={renameGraph}
                   showToast={showToast} load={load} isExample={false} ro={ro}
+                  health={healthMap[g.id]} />
+              ))}
+            </div>
+          )}
+          {exampleFlows.length > 0 && (
+            <div className="card" style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                <div className="card-title" style={{ marginBottom: 0 }}>
+                  Example Flows <span style={{ fontSize: 11, color: "var(--text-muted-2)", fontWeight: 400 }}>({exampleFlows.length})</span>
+                </div>
+                <span style={{ fontSize: 11, color: "var(--text-muted-2)" }}>Duplicate to make your own copy</span>
+              </div>
+              {exampleFlows.map(g => (
+                <GraphRow key={g.id} g={g} running={running}
+                  onRun={runGraph} onToggle={toggleGraph} onDuplicate={duplicateGraph}
+                  onDelete={deleteGraph} onRename={renameGraph}
+                  showToast={showToast} load={load} isExample={true} ro={ro}
                   health={healthMap[g.id]} />
               ))}
             </div>

@@ -1,4 +1,6 @@
 import { Fragment, useState, useEffect, useCallback } from "react";
+import { RunStatus } from "../../components/RunStatus.jsx";
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { api, listGraphs } from "../../api/client.js";
 import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
@@ -35,6 +37,7 @@ function parseSchedulePayload(raw) {
 export function Schedules({ showToast }) {
   const { currentUser: user } = useAuth();
   const [schedules, setSchedules]       = useState([]);
+  const [adding, setAdding]             = useState(false);
   const [loading, setLoading]           = useState(true);
   const [graphs, setGraphs]             = useState([]);
   const [scripts, setScripts]           = useState([]);
@@ -92,6 +95,7 @@ export function Schedules({ showToast }) {
       });
       setForm({ name: "", workflow: "", graph_id: null, cron: "0 9 * * *", payload: "{}", timezone: defaultTz, run_at: "" });
       setSchedMode("recurring");
+      setAdding(false);
       await load({ silent: true });
       showToast("Schedule created");
     } catch (err) { showToast(err.message, "error"); }
@@ -159,17 +163,19 @@ export function Schedules({ showToast }) {
 
   return (
     <div>
-      <h1 className="page-title">Schedules</h1>
+      <PageHeader title="Schedules" desc="Start flows and scripts at set times. Cron steps in the canvas are listed here too.">
+        {!ro && <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={adding}>+ New schedule</button>}
+      </PageHeader>
       {ro && <ViewerBanner />}
 
-      {!ro && (
+      {adding && (
         <div className="card">
-          <div className="card-title">New Schedule</div>
+          <div className="card-title">New schedule</div>
           <form onSubmit={create}>
             <div className="form-row">
               <div className="form-group">
                 <label>Name</label>
-                <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Daily digest" />
+                <input required autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Daily digest" />
               </div>
               <div className="form-group">
                 <label>Flow / Script</label>
@@ -181,8 +187,8 @@ export function Schedules({ showToast }) {
             <div className="form-group">
               <label>Schedule Type</label>
               <div className="theme-pill-group" style={{ marginTop: 2 }}>
-                {pill(schedMode === "recurring", () => setSchedMode("recurring"), "🔁 Recurring")}
-                {pill(schedMode === "once",      () => setSchedMode("once"),      "⚡ Run Once")}
+                {pill(schedMode === "recurring", () => setSchedMode("recurring"), "Recurring")}
+                {pill(schedMode === "once",      () => setSchedMode("once"),      "Once")}
               </div>
             </div>
 
@@ -214,17 +220,20 @@ export function Schedules({ showToast }) {
               <label>Payload (JSON)</label>
               <input value={form.payload} onChange={e => setForm({ ...form, payload: e.target.value })} placeholder="{}" />
             </div>
-            <button type="submit" className="btn btn-primary">+ Create</button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="submit" className="btn btn-primary">Create</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+            </div>
           </form>
         </div>
       )}
 
       <div className="card">
-        <div className="card-title">Scheduled Jobs</div>
+        <div className="card-title">All schedules</div>
         {loading ? (
           <div className="empty-state">Loading…</div>
         ) : schedules.length === 0 ? (
-          <div className="empty-state">No schedules yet.</div>
+          <div className="empty-state"><strong>No schedules yet</strong>Add one here, or start a flow with a Cron step in the canvas.</div>
         ) : (
           <table className="mobile-cards">
             <thead>
@@ -238,7 +247,7 @@ export function Schedules({ showToast }) {
               {schedules.map(s => {
                 const lastRunBadge = s.last_run_status ? (
                   <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <span className={`badge badge-${s.last_run_status}`} style={{ fontSize: 10 }}>{s.last_run_status}</span>
+                    <span><RunStatus run={{ status: s.last_run_status }} /></span>
                     <span style={{ fontSize: 10, color: "var(--text-muted-2)" }}>{new Date(s.last_run_at).toLocaleString()}</span>
                     {s.last_run_duration_ms && <span style={{ fontSize: 10, color: "var(--text-muted-2)" }}>{(s.last_run_duration_ms / 1000).toFixed(1)}s</span>}
                   </span>
@@ -312,8 +321,8 @@ export function Schedules({ showToast }) {
                               </div>
                             </div>
                             <div className="theme-pill-group" style={{ marginTop: 10, marginBottom: 10 }}>
-                              {pill(editForm.mode === "recurring", () => setEditForm(p => ({ ...p, mode: "recurring" })), "🔁 Recurring")}
-                              {pill(editForm.mode === "once",      () => setEditForm(p => ({ ...p, mode: "once" })),      "⚡ Run Once")}
+                              {pill(editForm.mode === "recurring", () => setEditForm(p => ({ ...p, mode: "recurring" })), "Recurring")}
+                              {pill(editForm.mode === "once",      () => setEditForm(p => ({ ...p, mode: "once" })),      "Once")}
                             </div>
                             {editForm.mode === "recurring" ? (
                               <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12, marginBottom: 10 }}>

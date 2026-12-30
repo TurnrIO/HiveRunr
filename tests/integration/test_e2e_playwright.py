@@ -28,18 +28,18 @@ pytestmark = pytest.mark.skipif(not BASE_URL, reason="HIVERUNR_BASE_URL not set"
 # Menu path -> page heading
 PAGES = {
     "/": "Dashboard",
-    "/graphs": "Canvas Flows",
+    "/graphs": "Flows",
     "/templates": "Templates",
     "/metrics": "Metrics",
     "/scripts": "Scripts",
     "/credentials": "Credentials",
     "/schedules": "Schedules",
-    "/logs": "Run Logs",
-    "/users": "Users & Permissions",
+    "/logs": "Runs",
+    "/users": "Users",
     "/audit": "Audit Log",
     "/settings": "Settings",
     "/workspaces": "Workspaces",
-    "/system": "System Diagnostics",
+    "/system": "System",
 }
 
 
@@ -191,7 +191,7 @@ def test_api_docs_open(page):
 
 def test_dashboard_shows_the_workspace_beside_the_title(page):
     name = page.request.get("/api/workspaces/my/list").json()[0]["name"]
-    page.set_viewport_size({"width": 1150, "height": 700})  # the theme button used to cover it here
+    page.set_viewport_size({"width": 1150, "height": 700})
     page.goto("/")
     chip = page.get_by_title(f"Workspace: {name}")
     expect(chip).to_contain_text(name)
@@ -209,6 +209,45 @@ def test_crash_on_one_page_does_not_block_the_next(page):
     page.problems.clear()  # the crash was deliberate
 
 
+# ── monitoring ────────────────────────────────────────────────────────────────
+
+def test_dashboard_row_opens_the_details_of_a_run(page, make_flow):
+    graph_id = make_flow("e2e details", ("trigger.manual", {}), ("action.log", {"message": "x"}))
+    assert page.request.post(f"/api/graphs/{graph_id}/run", data={}).ok
+    page.goto("/")
+    row = page.locator("tr.expandable-row", has_text="e2e details").first
+    expect(row).to_contain_text("succeeded", timeout=30_000)
+    row.click()
+    expect(page.locator(".trace-table")).to_contain_text("action.log")
+
+    # The Runs page has the newest run open
+    page.goto("/logs")
+    expect(page.locator(".trace-table")).to_contain_text("action.log")
+    assert page.title() == "Runs — HiveRunr"
+
+
+def test_run_note_can_be_added_and_cleared(page, make_flow):
+    graph_id = make_flow("e2e note", ("trigger.manual", {}))
+    assert page.request.post(f"/api/graphs/{graph_id}/run", data={}).ok
+    page.goto("/logs")
+    page.get_by_role("button", name="Add note").first.click()
+    page.get_by_placeholder("Add a note").fill("checked by hand")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("checked by hand").first).to_be_visible()
+    page.get_by_role("button", name="Edit note").first.click()
+    page.get_by_role("button", name="Clear").click()
+    expect(page.get_by_text("checked by hand")).to_have_count(0)
+
+
+def test_metrics_charts_can_be_read_with_the_keyboard(page):
+    page.goto("/metrics")
+    today = page.get_by_role("group", name="Runs per day").locator(".chart-col").last
+    today.focus()
+    expect(page.locator(".chart-tip")).to_contain_text("succeeded")
+    page.get_by_text("Show as table").first.click()
+    expect(page.get_by_role("cell", name=re.compile(r"\d")).first).to_be_visible()
+
+
 # ── flows ─────────────────────────────────────────────────────────────────────
 
 def test_flow_is_listed_and_found(page, make_flow):
@@ -218,6 +257,7 @@ def test_flow_is_listed_and_found(page, make_flow):
     expect(page.get_by_text("e2e findable")).to_be_visible()
 
     page.goto("/schedules")
+    page.get_by_role("button", name="New schedule").click()
     page.get_by_placeholder("Search flows & scripts").fill("e2e find")
     expect(page.get_by_text("e2e findable")).to_be_visible()
 
@@ -234,7 +274,7 @@ def test_search_opens_the_matching_page(page):
     expect(heading(page, "/metrics")).to_be_visible()
 
 
-# ── flows ─────────────────────────────────────────────────────────────────────
+# ── templates ─────────────────────────────────────────────────────────────────
 
 def test_template_is_filled_in_and_then_switched_on(page):
     page.goto("/templates")
@@ -285,7 +325,7 @@ def test_flow_list_copies_a_webhook_address_that_works(page, make_flow):
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.goto("/graphs")
     row = page.locator(f"xpath=//a[@href='/canvas#graph-{graph_id}']/..")
-    row.get_by_role("button", name="⋯").click()
+    row.get_by_role("button", name="More actions").click()
     page.get_by_role("button", name="Copy URL").click()
     expect(page.get_by_text("Webhook URL copied")).to_be_visible()
     url = page.evaluate("navigator.clipboard.readText()")

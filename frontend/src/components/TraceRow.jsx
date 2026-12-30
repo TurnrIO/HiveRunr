@@ -1,4 +1,21 @@
 import { useState } from "react";
+import { fmtDur } from "./time.js";
+
+const DOT = { ok: "var(--success)", error: "var(--danger)", skipped: "var(--text-muted-2)" };
+
+/** The steps of a run, one row each. */
+export function TraceTable({ traces }) {
+  return (
+    <div className="trace-table">
+      <table>
+        <thead>
+          <tr><th style={{ width: 18 }}></th><th>Step</th><th>Type</th><th>Duration</th><th>Attempts</th><th>Input / Output</th></tr>
+        </thead>
+        <tbody>{traces.map((t, i) => <TraceRow key={i} t={t} />)}</tbody>
+      </table>
+    </div>
+  );
+}
 
 /**
  * TraceRow — expandable table row for a single node trace entry.
@@ -6,10 +23,8 @@ import { useState } from "react";
  * Props:
  *   t      {object}   — trace object { node_id, label, type, status, duration_ms,
  *                        attempts, input, output, error }
- *   fmtDur {function} — formats duration_ms to a human-readable string
- *   dot    {object}   — maps status strings to CSS colour values
  */
-export function TraceRow({ t, fmtDur, dot }) {
+function TraceRow({ t }) {
   const [open, setOpen] = useState(false);
   const hasDetail = t.input || t.output || t.error;
 
@@ -23,7 +38,7 @@ export function TraceRow({ t, fmtDur, dot }) {
         <td>
           <span
             className="trace-status-dot"
-            style={{ background: dot[t.status] || "#64748b" }}
+            style={{ background: DOT[t.status] || "var(--text-muted-2)" }}
           />
         </td>
         <td style={{ color: "var(--text)", fontWeight: 500 }}>
@@ -36,7 +51,7 @@ export function TraceRow({ t, fmtDur, dot }) {
         <td style={{ color: "var(--text-muted)", textAlign: "center" }}>
           {t.attempts || 1}
         </td>
-        <td style={{ color: t.status === "error" ? "#f87171" : "#64748b", fontSize: 11 }}>
+        <td style={{ color: t.status === "error" ? "var(--danger)" : "var(--text-muted-2)", fontSize: 11 }}>
           {t.status === "error"
             ? t.error
             : hasDetail
@@ -62,7 +77,7 @@ export function TraceRow({ t, fmtDur, dot }) {
                   <div
                     style={{
                       fontSize: 10,
-                      color: "#64748b",
+                      color: "var(--text-muted-2)",
                       marginBottom: 4,
                       textTransform: "uppercase",
                       letterSpacing: ".06em",
@@ -72,12 +87,12 @@ export function TraceRow({ t, fmtDur, dot }) {
                   </div>
                   <pre
                     style={{
-                      background: "#0a0c14",
-                      border: "1px solid #2a2d3e",
+                      background: "var(--bg-soft)",
+                      border: "1px solid var(--border)",
                       borderRadius: 6,
                       padding: "8px 10px",
                       fontSize: 11,
-                      color: "#94a3b8",
+                      color: "var(--text-muted)",
                       whiteSpace: "pre-wrap",
                       maxHeight: 200,
                       overflow: "auto",
@@ -96,7 +111,7 @@ export function TraceRow({ t, fmtDur, dot }) {
                   <div
                     style={{
                       fontSize: 10,
-                      color: "#64748b",
+                      color: "var(--text-muted-2)",
                       marginBottom: 4,
                       textTransform: "uppercase",
                       letterSpacing: ".06em",
@@ -106,12 +121,12 @@ export function TraceRow({ t, fmtDur, dot }) {
                   </div>
                   <pre
                     style={{
-                      background: "#0a0c14",
-                      border: `1px solid ${t.error ? "#7f1d1d" : "#2a2d3e"}`,
+                      background: "var(--bg-soft)",
+                      border: `1px solid ${t.error ? "var(--danger-border)" : "var(--border)"}`,
                       borderRadius: 6,
                       padding: "8px 10px",
                       fontSize: 11,
-                      color: t.error ? "#f87171" : "#94a3b8",
+                      color: t.error ? "var(--danger)" : "var(--text-muted)",
                       whiteSpace: "pre-wrap",
                       maxHeight: 200,
                       overflow: "auto",

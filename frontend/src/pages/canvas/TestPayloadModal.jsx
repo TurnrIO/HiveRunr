@@ -7,13 +7,12 @@ export function TestPayloadModal({ isOpen, onClose, onRun, testPayload, onPayloa
   return (
     <div
       className="modal-overlay"
-      aria-hidden="true"
       onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
     >
       <div className="modal" role="dialog" aria-modal="true" aria-label="Test Payload">
         <h2>🧪 Test Payload</h2>
         <div className="field-group">
-          <label style={{ fontSize: 11, color: "#94a3b8", fontWeight: 500, marginBottom: 4, display: "block" }}>
+          <label style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 500, marginBottom: 4, display: "block" }}>
             JSON
           </label>
           <textarea

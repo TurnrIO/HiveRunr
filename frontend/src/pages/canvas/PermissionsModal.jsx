@@ -107,14 +107,13 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
   const availUsers  = users.filter(u => !permUserIds.has(u.id));
 
   const inputStyle = {
-    background: "#1e2130", border: "1px solid #2d3148", borderRadius: 6,
-    color: "#e2e8f0", fontSize: 13, padding: "6px 10px",
+    background: "var(--bg-hover)", border: "1px solid var(--border)", borderRadius: 6,
+    color: "var(--text)", fontSize: 13, padding: "6px 10px",
   };
 
   return (
     <div
       className="modal-overlay"
-      aria-hidden="true"
       onClick={e => { if (e.target.className === "modal-overlay") onClose(); }}
     >
       <div
@@ -135,33 +134,33 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
         </div>
 
         {loading ? (
-          <div style={{ padding: "32px", textAlign: "center", color: "#64748b" }}>Loading…</div>
+          <div style={{ padding: "32px", textAlign: "center", color: "var(--text-muted-2)" }}>Loading…</div>
         ) : (
           <>
             {/* Current permissions */}
             <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 12, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+              <div style={{ fontSize: 12, color: "var(--text-muted-2)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
                 Current access
               </div>
               {perms.length === 0 ? (
-                <div style={{ color: "#475569", fontSize: 13, padding: "8px 0" }}>
+                <div style={{ color: "var(--text-muted-3)", fontSize: 13, padding: "8px 0" }}>
                   No users have been granted access yet.
                 </div>
               ) : (
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                   <thead>
                     <tr>
-                      <th style={{ textAlign: "left", padding: "4px 8px", color: "#64748b", fontWeight: 500 }}>User</th>
-                      <th style={{ textAlign: "left", padding: "4px 8px", color: "#64748b", fontWeight: 500 }}>Role</th>
+                      <th style={{ textAlign: "left", padding: "4px 8px", color: "var(--text-muted-2)", fontWeight: 500 }}>User</th>
+                      <th style={{ textAlign: "left", padding: "4px 8px", color: "var(--text-muted-2)", fontWeight: 500 }}>Role</th>
                       <th style={{ padding: "4px 8px" }} />
                     </tr>
                   </thead>
                   <tbody>
                     {perms.map(p => (
-                      <tr key={p.user_id} style={{ borderTop: "1px solid #1e2130" }}>
-                        <td style={{ padding: "6px 8px", color: "#e2e8f0" }}>
+                      <tr key={p.user_id} style={{ borderTop: "1px solid var(--border)" }}>
+                        <td style={{ padding: "6px 8px", color: "var(--text)" }}>
                           {p.username}
-                          <span style={{ color: "#475569", fontSize: 11, marginLeft: 6 }}>{p.email}</span>
+                          <span style={{ color: "var(--text-muted-3)", fontSize: 11, marginLeft: 6 }}>{p.email}</span>
                         </td>
                         <td style={{ padding: "6px 8px" }}>
                           <select
@@ -171,12 +170,12 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
                           >
                             {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                           </select>
-                          <span style={{ fontSize: 10, color: "#64748b", marginLeft: 6 }}>{ROLE_DESC[p.role]}</span>
+                          <span style={{ fontSize: 10, color: "var(--text-muted-2)", marginLeft: 6 }}>{ROLE_DESC[p.role]}</span>
                         </td>
                         <td style={{ padding: "6px 8px", textAlign: "right" }}>
                           <button
                             onClick={() => removePermission(p.user_id)}
-                            style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontSize: 13 }}
+                            style={{ background: "none", border: "none", color: "var(--danger)", cursor: "pointer", fontSize: 13 }}
                           >✕</button>
                         </td>
                       </tr>
@@ -188,8 +187,8 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
 
             {/* Add existing user */}
             {availUsers.length > 0 && (
-              <div style={{ borderTop: "1px solid #1e2130", paddingTop: 12, marginBottom: 16 }}>
-                <div style={{ fontSize: 12, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, marginBottom: 16 }}>
+                <div style={{ fontSize: 12, color: "var(--text-muted-2)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
                   Add existing user
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -222,8 +221,8 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
             )}
 
             {/* Invite by email */}
-            <div style={{ borderTop: "1px solid #1e2130", paddingTop: 12, marginBottom: 16 }}>
-              <div style={{ fontSize: 12, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, marginBottom: 16 }}>
+              <div style={{ fontSize: 12, color: "var(--text-muted-2)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
                 Invite by email
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -252,10 +251,10 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
 
               {inviteLink && (
                 <div style={{
-                  marginTop: 10, background: "#1e2130", border: "1px solid #2d3148",
+                  marginTop: 10, background: "var(--bg-hover)", border: "1px solid var(--border)",
                   borderRadius: 6, padding: "8px 12px", fontSize: 12,
                 }}>
-                  <div style={{ color: "#94a3b8", marginBottom: 4 }}>
+                  <div style={{ color: "var(--text-muted)", marginBottom: 4 }}>
                     Email not configured. Share this link manually:
                   </div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -263,8 +262,8 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
                       readOnly
                       value={inviteLink}
                       style={{
-                        flex: 1, background: "#0d0f1a", border: "1px solid #2d3148",
-                        borderRadius: 4, color: "#a78bfa", fontSize: 11,
+                        flex: 1, background: "var(--bg-soft)", border: "1px solid var(--border)",
+                        borderRadius: 4, color: "var(--accent-2)", fontSize: 11,
                         padding: "4px 8px", fontFamily: "monospace",
                       }}
                     />
@@ -283,10 +282,10 @@ export function PermissionsModal({ isOpen, onClose, graphId, showToast }) {
               )}
             </div>
 
-            <div style={{ borderTop: "1px solid #1e2130", paddingTop: 10, fontSize: 11, color: "#374151" }}>
-              <strong style={{ color: "#64748b" }}>viewer</strong> — read-only canvas access &nbsp;|&nbsp;
-              <strong style={{ color: "#64748b" }}>runner</strong> — can trigger runs &nbsp;|&nbsp;
-              <strong style={{ color: "#64748b" }}>editor</strong> — can modify the flow
+            <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, fontSize: 11, color: "var(--text-muted-3)" }}>
+              <strong style={{ color: "var(--text-muted-2)" }}>viewer</strong> — read-only canvas access &nbsp;|&nbsp;
+              <strong style={{ color: "var(--text-muted-2)" }}>runner</strong> — can trigger runs &nbsp;|&nbsp;
+              <strong style={{ color: "var(--text-muted-2)" }}>editor</strong> — can modify the flow
             </div>
           </>
         )}

@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component {
     const containerStyle = fullPage
       ? {
           display: "flex", alignItems: "center", justifyContent: "center",
-          minHeight: "100vh", background: "#0d0f1a", padding: 24,
+          minHeight: "100vh", background: "var(--bg-soft)", padding: 24,
         }
       : {
           display: "flex", alignItems: "center", justifyContent: "center",
@@ -59,8 +59,8 @@ export class ErrorBoundary extends Component {
     return (
       <div style={containerStyle}>
         <div style={{
-          background: "#13152a",
-          border: "1px solid #7f1d1d",
+          background: "var(--bg-elev)",
+          border: "1px solid var(--danger-border)",
           borderRadius: 12,
           padding: "28px 32px",
           maxWidth: 520,
@@ -70,24 +70,24 @@ export class ErrorBoundary extends Component {
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
             <span style={{ fontSize: 22 }}>💥</span>
-            <span style={{ fontSize: 15, fontWeight: 700, color: "#fca5a5" }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: "var(--danger)" }}>
               {label} crashed
             </span>
           </div>
 
           {/* Error message */}
           <div style={{
-            background: "#0d0f1a", borderRadius: 8, padding: "10px 14px",
-            fontFamily: "monospace", fontSize: 12, color: "#f87171",
+            background: "var(--bg-soft)", borderRadius: 8, padding: "10px 14px",
+            fontFamily: "monospace", fontSize: 12, color: "var(--danger)",
             marginBottom: 18, wordBreak: "break-word", lineHeight: 1.6,
             maxHeight: 120, overflowY: "auto",
-            border: "1px solid #7f1d1d44",
+            border: "1px solid var(--danger-border)",
           }}>
             {message}
           </div>
 
           {/* Help text */}
-          <p style={{ color: "#94a3b8", fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
+          <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
             An unexpected error occurred. You can try resetting this section, or
             reload the page to start fresh. If the error keeps happening, check
             the browser console for more details.
@@ -102,7 +102,7 @@ export class ErrorBoundary extends Component {
                 background: "#6d28d9", color: "#fff", fontSize: 13,
                 fontWeight: 600, cursor: "pointer",
               }}
-              onMouseEnter={e => e.currentTarget.style.background = "#7c3aed"}
+              onMouseEnter={e => e.currentTarget.style.background = "var(--accent)"}
               onMouseLeave={e => e.currentTarget.style.background = "#6d28d9"}
             >
               🔄 Try again
@@ -111,11 +111,11 @@ export class ErrorBoundary extends Component {
               onClick={() => window.location.reload()}
               style={{
                 padding: "8px 16px", borderRadius: 7,
-                border: "1px solid #374151", background: "#1e2130",
-                color: "#94a3b8", fontSize: 13, cursor: "pointer",
+                border: "1px solid var(--border-strong)", background: "var(--bg-hover)",
+                color: "var(--text-muted)", fontSize: 13, cursor: "pointer",
               }}
-              onMouseEnter={e => e.currentTarget.style.color = "#e2e8f0"}
-              onMouseLeave={e => e.currentTarget.style.color = "#94a3b8"}
+              onMouseEnter={e => e.currentTarget.style.color = "var(--text)"}
+              onMouseLeave={e => e.currentTarget.style.color = "var(--text-muted)"}
             >
               ↺ Reload page
             </button>
@@ -125,17 +125,17 @@ export class ErrorBoundary extends Component {
           {this.state.info?.componentStack && (
             <details style={{ marginTop: 18 }}>
               <summary style={{
-                color: "#475569", fontSize: 11, cursor: "pointer",
+                color: "var(--text-muted-3)", fontSize: 11, cursor: "pointer",
                 userSelect: "none", fontFamily: "monospace",
               }}>
                 Component stack
               </summary>
               <pre style={{
                 marginTop: 8, padding: "8px 10px",
-                background: "#0d0f1a", borderRadius: 6,
-                fontSize: 10, color: "#475569", lineHeight: 1.5,
+                background: "var(--bg-soft)", borderRadius: 6,
+                fontSize: 10, color: "var(--text-muted-3)", lineHeight: 1.5,
                 overflowX: "auto", maxHeight: 160, overflowY: "auto",
-                border: "1px solid #1e293b",
+                border: "1px solid var(--border)",
               }}>
                 {this.state.info.componentStack}
               </pre>

@@ -1,3 +1,4 @@
+import { PageHeader } from "../../components/PageHeader.jsx";
 import { useState } from "react";
 import { TemplateDialog } from "../../components/TemplateDialog.jsx";
 import { TemplateGallery } from "../../components/TemplateGallery.jsx";
@@ -11,10 +12,7 @@ export function Templates({ showToast }) {
   return (
     <div className="page">
       {readOnly && <ViewerBanner />}
-      <h1 className="page-title" style={{ marginBottom: 6 }}>Templates</h1>
-      <p style={{ fontSize: 13, color: "var(--text-muted-2)", marginBottom: 18 }}>
-        Pick a template, fill in what it needs, and the new flow opens in the canvas.
-      </p>
+      <PageHeader title="Templates" desc="Pick a template, fill in what it needs, and the new flow opens in the canvas." />
       <TemplateGallery readOnly={readOnly} onChoose={setChosen} />
       {chosen && (
         <TemplateDialog template={chosen} showToast={showToast} onClose={() => setChosen(null)}

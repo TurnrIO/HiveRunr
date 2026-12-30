@@ -37,12 +37,12 @@ export function OAuthConnectModal({ provider, onClose }) {
   }
 
   return (
-    <div className="modal-overlay" aria-hidden="true"
+    <div className="modal-overlay"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" style={{ maxWidth: 440 }}
         role="dialog" aria-modal="true" aria-label={`Connect ${meta.label}`} ref={ref}>
         <h2 style={{ marginBottom: 12 }}>{meta.icon} Connect {meta.label}</h2>
-        <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 16, lineHeight: 1.6 }}>{meta.hint}</div>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 16, lineHeight: 1.6 }}>{meta.hint}</div>
         <div className="form-group" style={{ marginBottom: 16 }}>
           <label>Credential Name</label>
           <input
@@ -53,11 +53,11 @@ export function OAuthConnectModal({ provider, onClose }) {
             placeholder={meta.defaultName}
             disabled={connecting}
           />
-          <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>Letters, numbers, hyphens, underscores only.</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted-2)", marginTop: 4 }}>Letters, numbers, hyphens, underscores only.</div>
         </div>
-        <div style={{ fontSize: 11, color: "#475569", background: "#0f1117", border: "1px solid #1e2130", borderRadius: 6, padding: "8px 12px", marginBottom: 16 }}>
+        <div style={{ fontSize: 11, color: "var(--text-muted-3)", background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 6, padding: "8px 12px", marginBottom: 16 }}>
           You'll be redirected to {meta.label} to authorise HiveRunr. After approving, the token is saved as credential{" "}
-          <strong style={{ color: "#a78bfa" }}>"{name.trim() || meta.defaultName || provider}"</strong> in your workspace.
+          <strong style={{ color: "var(--accent-2)" }}>"{name.trim() || meta.defaultName || provider}"</strong> in your workspace.
         </div>
         <div className="modal-btns">
           <button className="btn btn-ghost" onClick={onClose} disabled={connecting}>Cancel</button>

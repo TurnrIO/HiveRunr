@@ -1,26 +1,17 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { api } from "../../api/client.js";
-import { TraceRow } from "../../components/TraceRow.jsx";
+import { PageHeader } from "../../components/PageHeader.jsx";
+import { RunStatus } from "../../components/RunStatus.jsx";
+import { TraceTable } from "../../components/TraceRow.jsx";
 import { ScriptTag } from "../../components/ScriptTag.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
+import { fmtDur } from "../../components/time.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
-
-const STATUS_COLOR = {
-  succeeded: "#4ade80", failed: "#f87171", dead: "#ef4444",
-  retrying: "#fb923c", running: "#34d399", queued: "#60a5fa", cancelled: "#9ca3af",
-};
-const TRACE_DOT = { ok: "#4ade80", error: "#f87171", skipped: "#64748b" };
 
 function fmtTs(ts) {
   if (!ts) return "—";
   try { return new Date(ts).toLocaleString(); } catch { return ts; }
 }
-function fmtDur(ms) {
-  if (!ms && ms !== 0) return "—";
-  if (ms < 1000) return `${ms}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
 export function Logs({ showToast }) {
   const { currentUser: user } = useAuth();
   const ro = user?.role === "viewer";
@@ -124,12 +115,6 @@ export function Logs({ showToast }) {
     try { await api("POST", `/api/runs/${id}/replay`); await load(page, statusFilter, search, { silent: true }); showToast("Queued for replay"); }
     catch (e) { showToast(e.message, "error"); }
   }
-  async function deleteRun(id) {
-    try {
-      await api("DELETE", `/api/runs/${id}`);
-      await load(page, statusFilter, search, { silent: true });
-    } catch (e) { showToast(e.message, "error"); }
-  }
   async function cancelRun(id) {
     try {
       await api("POST", `/api/runs/${id}/cancel`);
@@ -160,10 +145,10 @@ export function Logs({ showToast }) {
     setEditingNoteId(r.id);
     setNoteText(r.note || "");
   }
-  async function saveNote(runId) {
+  async function saveNote(runId, text = noteText) {
     try {
-      await api("PUT", `/api/runs/${runId}/note`, { note: noteText.trim() || null });
-      setRuns(rs => rs.map(r => r.id === runId ? { ...r, note: noteText.trim() || null } : r));
+      await api("PUT", `/api/runs/${runId}/note`, { note: text.trim() || null });
+      setRuns(rs => rs.map(r => r.id === runId ? { ...r, note: text.trim() || null } : r));
       setEditingNoteId(null);
       showToast("Note saved");
     } catch (e) { showToast(e.message, "error"); }
@@ -191,17 +176,13 @@ export function Logs({ showToast }) {
   }
   const hasActiveFilter = search || statusFilter !== "all";
 
-  const selRun = selected != null ? runs.find(r => r.id === selected) : null;
+  // The newest run is open until another one is chosen
+  const selRun = runs.find(r => r.id === selected) || runs[0];
   const traces = selRun?.traces || [];
 
   return (
     <div>
-      <h1 className="page-title">Run Logs</h1>
-      <div className="info-box" style={{ marginBottom: 16 }}>
-        Per-node execution traces for every run. Each entry shows status, duration, retries,
-        and the input/output at each step. Data is stored in the database — there are no
-        separate log files.
-      </div>
+      <PageHeader title="Runs" desc="Every run of a flow or script, with the input, output and duration of each step." />
 
       {/* Saved filter chips */}
       {(savedFilters.length > 0 || hasActiveFilter) && (
@@ -272,7 +253,7 @@ export function Logs({ showToast }) {
             {!ro && !loading && runs.length > 0 && (
               <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 8, background: "var(--bg-elev-2)" }}>
                 <input type="checkbox" checked={allChecked} onChange={toggleAll}
-                  style={{ width: 14, height: 14, cursor: "pointer", accentColor: "#7c3aed" }}
+                  style={{ width: 14, height: 14, cursor: "pointer", accentColor: "var(--accent)" }}
                   title={allChecked ? "Deselect all" : "Select all on this page"} />
                 <span style={{ fontSize: 11, color: "var(--text-muted-2)" }}>{allChecked ? "Deselect all" : "Select all"}</span>
                 {checked.size > 0 && <span style={{ fontSize: 11, color: "var(--accent-2)", marginLeft: 4 }}>{checked.size} selected</span>}
@@ -282,46 +263,38 @@ export function Logs({ showToast }) {
             {!loading && loadError && <div className="empty-state" style={{ padding: "30px 0" }}>{loadError}</div>}
             {!loading && !loadError && runs.length === 0 && <div className="empty-state" style={{ padding: "30px 0" }}>No runs match.</div>}
               {runs.map(r => (
-                <div key={r.id} onClick={() => setSelected(r.id === selected ? null : r.id)}
+                <div key={r.id} onClick={() => setSelected(r.id)}
                 style={{
                   padding: "10px 14px", borderBottom: "1px solid var(--border)", cursor: "pointer",
-                  background: checked.has(r.id) ? "var(--accent-soft)" : selected === r.id ? "var(--bg-hover)" : "transparent",
-                  borderLeft: `3px solid ${checked.has(r.id) || selected === r.id ? "var(--accent)" : "transparent"}`,
+                  background: checked.has(r.id) ? "var(--accent-soft)" : selRun?.id === r.id ? "var(--bg-hover)" : "transparent",
+                  borderLeft: `3px solid ${checked.has(r.id) || selRun?.id === r.id ? "var(--accent)" : "transparent"}`,
                   transition: "background .12s", display: "flex", gap: 10, alignItems: "flex-start",
                 }}>
                 {!ro && (
                   <input type="checkbox" checked={checked.has(r.id)}
                     onClick={e => toggleCheck(r.id, e)} onChange={() => {}}
-                    style={{ marginTop: 3, flexShrink: 0, width: 14, height: 14, cursor: "pointer", accentColor: "#7c3aed" }} />
+                    style={{ marginTop: 3, flexShrink: 0, width: 14, height: 14, cursor: "pointer", accentColor: "var(--accent)" }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
                     <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {r.flow_name || `run #${r.id}`}
+                      {r.flow_name || "Deleted flow"}
                     </span>
                     {!r.graph_id && <ScriptTag script={r.workflow} />}
                     <div style={{ display: "flex", gap: 5, alignItems: "center", marginLeft: "auto", paddingLeft: 8 }}>
-                      {r.status === "dead" && (
-                        <span title="Exhausted all retries" style={{ fontSize: 10, fontWeight: 700, color: "#ef4444", background: "#1f0a0a", border: "1px solid #dc262644", borderRadius: 10, padding: "1px 6px" }}>DEAD</span>
-                      )}
-                      {r.status === "retrying" && (
-                        <span title={`Attempt ${(r.retry_count || 0) + 1}`} style={{ fontSize: 10, fontWeight: 700, color: "#fb923c", background: "#1c1000", border: "1px solid #ea580c44", borderRadius: 10, padding: "1px 6px" }}>RETRY {r.retry_count || 0}</span>
-                      )}
-                      {(r.retry_count > 0 && r.status !== "retrying" && r.status !== "dead") && (
-                        <span title={`Succeeded after ${r.retry_count} ${r.retry_count === 1 ? "retry" : "retries"}`} style={{ fontSize: 10, color: "var(--text-muted)", background: "var(--bg-soft)", borderRadius: 10, padding: "1px 6px", border: "1px solid var(--border)" }}>{r.retry_count}↺</span>
-                      )}
-                      <span style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLOR[r.status] || "var(--text-muted)" }}>{r.status}</span>
-                      <button
+                      <RunStatus run={r} />
+                      {!ro && <button
                         title={r.note ? "Edit note" : "Add note"}
+                        aria-label={r.note ? "Edit note" : "Add note"}
                         onClick={e => openNoteEditor(r, e)}
                         style={{ background: "none", border: "none", cursor: "pointer", padding: "0 2px", fontSize: 13, color: r.note ? "var(--accent-2)" : "var(--text-muted-3)", lineHeight: 1 }}
-                      >📝</button>
+                      >✎</button>}
                     </div>
                   </div>
                   <div style={{ fontSize: 11, color: "var(--text-muted-2)" }}>
                     #{r.id} · {fmtTs(r.created_at)}
                     {(r.traces || []).length > 0 && (
-                      <span style={{ marginLeft: 6 }}>{r.traces.length} node{r.traces.length !== 1 ? "s" : ""}</span>
+                      <span style={{ marginLeft: 6 }}>{r.traces.length} step{r.traces.length !== 1 ? "s" : ""}</span>
                     )}
                   </div>
                   {r.note && editingNoteId !== r.id && (
@@ -345,7 +318,7 @@ export function Logs({ showToast }) {
                       <div style={{ display: "flex", gap: 5, marginTop: 4 }}>
                         <button className="btn btn-primary" style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => saveNote(r.id)}>Save</button>
                         <button className="btn btn-ghost" style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setEditingNoteId(null)}>Cancel</button>
-                        {r.note && <button className="btn btn-ghost" style={{ fontSize: 11, padding: "2px 8px", color: "var(--danger)" }} onClick={() => { setNoteText(""); saveNote(r.id); }}>Clear</button>}
+                        {r.note && <button className="btn btn-ghost" style={{ fontSize: 11, padding: "2px 8px", color: "var(--danger)" }} onClick={() => saveNote(r.id, "")}>Clear</button>}
                       </div>
                     </div>
                   )}
@@ -369,39 +342,37 @@ export function Logs({ showToast }) {
         <div>
           {!selRun ? (
             <div className="empty-state theme-empty-panel" style={{ paddingTop: 60 }}>
-              ← Select a run to view its node traces
+              Runs show up here with the result of each step.
             </div>
           ) : (
             <Fragment>
               <div className="card" style={{ marginBottom: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
                   <div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>
-                      {selRun.flow_name || `Run #${selRun.id}`}
-                      {!selRun.graph_id && <ScriptTag script={selRun.workflow} />}
+                      {selRun.flow_name || "Deleted flow"} #{selRun.id}
+                      {!selRun.graph_id && <ScriptTag script={selRun.workflow} />}{" "}
+                      <RunStatus run={selRun} />
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted-2)" }}>
-                      Started: {fmtTs(selRun.created_at)}
+                      {fmtTs(selRun.created_at)}
                       {selRun.updated_at && selRun.status !== "running" && selRun.status !== "queued" && (
-                        <> · Finished: {fmtTs(selRun.updated_at)}</>
+                        <> · took {fmtDur(new Date(selRun.updated_at) - new Date(selRun.created_at))}</>
                       )}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    {selRun.graph_id && (
+                    {!ro && (selRun.status === "queued" || selRun.status === "running") && (
+                      <button className="btn btn-ghost btn-sm" onClick={() => cancelRun(selRun.id)}>Cancel</button>
+                    )}
+                    {!ro && selRun.graph_id && selRun.flow_name && (
                       <Fragment>
                         <button className="btn btn-ghost btn-sm" style={{ fontSize: 11 }}
-                          onClick={() => replayRun(selRun.id)} title="Re-run with original payload">▶ Replay</button>
+                          onClick={() => replayRun(selRun.id)} title="Re-run with original payload">Replay</button>
                         <button className="btn btn-ghost btn-sm" style={{ fontSize: 11 }}
-                          onClick={() => openReplayEdit(selRun.id)} title="Re-run with custom payload">✏ Replay…</button>
+                          onClick={() => openReplayEdit(selRun.id)} title="Re-run with custom payload">Replay with changes…</button>
                       </Fragment>
                     )}
-                    <span style={{
-                      fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 20,
-                      background: selRun.status === "succeeded" ? "var(--success-soft)" : selRun.status === "dead" ? "var(--danger-soft)" : selRun.status === "failed" ? "var(--danger-soft)" : "var(--info-soft)",
-                      color: STATUS_COLOR[selRun.status] || "#94a3b8",
-                      border: `1px solid ${selRun.status === "succeeded" ? "var(--success-border)" : selRun.status === "dead" || selRun.status === "failed" ? "var(--danger-border)" : "var(--info-border)"}`,
-                    }}>{selRun.status}</span>
                   </div>
                 </div>
                 {selRun.retry_count > 0 && (
@@ -420,7 +391,7 @@ export function Logs({ showToast }) {
                 )}
                 {selRun.note && (
                   <div style={{ marginTop: 8, padding: "6px 10px", background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>
-                    📝 {selRun.note}
+                    {selRun.note}
                   </div>
                 )}
               </div>
@@ -430,25 +401,7 @@ export function Logs({ showToast }) {
                   No trace data for this run.
                 </div>
               ) : (
-                <div className="trace-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th style={{ width: 18 }}></th>
-                        <th>Node</th>
-                        <th>Type</th>
-                        <th>Duration</th>
-                        <th>Attempts</th>
-                        <th>Input / Output</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {traces.map((t, i) => (
-                        <TraceRow key={i} t={t} fmtDur={fmtDur} dot={TRACE_DOT} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <TraceTable traces={traces} />
               )}
             </Fragment>
           )}

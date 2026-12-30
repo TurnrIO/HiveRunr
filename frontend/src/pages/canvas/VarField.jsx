@@ -108,7 +108,7 @@ export function VarField({ multiline, value, onChangeValue, vars, className, pla
                     className={`var-dropdown-item${globalIdx === cursor ? " active" : ""}`}
                     onMouseDown={e => { e.preventDefault(); insertVar(v); }}
                   >
-                    <span className="var-dropdown-label" style={v.dimmed ? { color: "#475569" } : {}}>{v.label}</span>
+                    <span className="var-dropdown-label" style={v.dimmed ? { color: "var(--text-muted-3)" } : {}}>{v.label}</span>
                     <span className="var-dropdown-tmpl">{v.template}</span>
                   </div>
                 );
