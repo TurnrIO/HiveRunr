@@ -40,7 +40,7 @@
   "action.condition": {
     "text": "Chooses between two paths. If the Python expression is true, the steps behind **true** run, otherwise those behind **false**.",
     "output": ["result", "input"],
-    "tip": "For example `input['count'] > 0`. What the step before passed on is now under `input`. A step connected to both paths always runs."
+    "tip": "For example `input['count'] > 0`. What the step before passed on is now under `input`. A step connected to both paths always runs. If the expression fails, the run stops; with On failure set to continue, it follows **false**."
   },
   "action.filter": {
     "text": "Keeps the items of a list for which a Python expression is true.",

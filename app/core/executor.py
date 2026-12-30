@@ -189,12 +189,22 @@ def _reachable_via_handle(start_id: str, handle: str, succ: dict) -> set:
     return visited
 
 
-def _other_cases(nid: str, result, succ: dict) -> set:
-    """The steps that a Switch with this output does not lead to."""
-    taken = {action_switch.taken_path(result), None}   # None: connected to the step itself, so for every case
-    reach = {h: _reachable_via_handle(nid, h, succ) for h in {h or None for _, h in succ.get(nid, [])}}
-    return set().union(*(r for h, r in reach.items() if h not in taken)) \
-        - set().union(*(r for h, r in reach.items() if h in taken))
+def _paths_not_taken(nid: str, ntype: str, result, succ: dict) -> set:
+    """The steps that a Condition or Switch with this output does not lead to.
+
+    One that failed, but may continue, follows 'false' or no match.
+    """
+    if ntype == 'action.condition':
+        taken = 'true' if (result.get('result') if isinstance(result, dict) else result) else 'false'
+    elif ntype == 'action.switch':
+        taken = action_switch.taken_path(result)
+    else:
+        return set()
+    followed, others = set(), set()
+    for handle in {h or None for _, h in succ.get(nid, [])}:   # None: connected to the step itself, so always followed
+        (followed if handle in (taken, None) else others).update(_reachable_via_handle(nid, handle, succ))
+    log.info(f"{ntype} [{nid}] → {taken}, skipping {len(others - followed)} node(s)")
+    return others - followed
 
 
 def _compute_levels(nodes, succ) -> list:
@@ -422,8 +432,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
                 error_out = {**partial, '__error': err_msg, '__node': nid, '__type': ntype}
                 trace['output'] = error_out
                 log.info(f"CONTINUE-ON-ERROR [{nid}]: {err_msg}")
-                skip_delta = _other_cases(nid, error_out, succ) if ntype == 'action.switch' else set()
-                return error_out, trace, skip_delta, None
+                return error_out, trace, _paths_not_taken(nid, ntype, error_out, succ), None
             else:
                 result_err = {'__error': err_msg}
                 return result_err, trace, set(), ('abort', last_err, nid, ntype, attempt + 1)
@@ -432,22 +441,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
         trace['status'] = 'ok'
         trace['output'] = result if len(_out_str) < 5_000_000 else {'__truncated': True, '__size': len(_out_str)}
 
-        # Compute condition skip delta
-        skip_delta = set()
-        if ntype == 'action.condition':
-            condition_val = result.get('result', False) if isinstance(result, dict) else bool(result)
-            true_reach  = _reachable_via_handle(nid, 'true',  succ)
-            false_reach = _reachable_via_handle(nid, 'false', succ)
-            if condition_val:
-                skip_delta = false_reach - true_reach
-                log.info(f"Condition [{nid}] = True  → skipping {len(skip_delta)} false-branch node(s)")
-            else:
-                skip_delta = true_reach - false_reach
-                log.info(f"Condition [{nid}] = False → skipping {len(skip_delta)} true-branch node(s)")
-
-        elif ntype == 'action.switch':
-            skip_delta = _other_cases(nid, result, succ)
-            log.info(f"Switch [{nid}] → {action_switch.taken_path(result)}, skipping {len(skip_delta)} node(s)")
+        skip_delta = _paths_not_taken(nid, ntype, result, succ)
 
         # Detect loop node (caller handles body expansion sequentially)
         loop_result = result if (isinstance(result, dict) and result.get('__loop__')) else None
