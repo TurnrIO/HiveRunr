@@ -265,7 +265,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     except (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError,
             redis.exceptions.RedisError, OSError, ValueError, TypeError) as exc:
         logger.warning("Redis operation '%s' failed: %s", operation, exc)
-        return {"error": str(exc), "ok": False, "operation": operation}
+        return {"__error": str(exc), "ok": False, "operation": operation}
 
     finally:
         if r is not None:

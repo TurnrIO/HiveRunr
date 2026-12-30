@@ -167,7 +167,7 @@ def test_redis_connection_error_returns_error_dict():
         out = redis_module.run({"operation": "get", "key": "my-key"}, {}, {}, log)
 
 
-    assert "__error" in out or "error" in out
+    assert "connection refused" in out["__error"]
 
 
 

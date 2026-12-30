@@ -155,6 +155,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     # ── Execute with redirect validation ─────────────────────────────────
     logger.info("HTTP Request: method=%s url=%s", method, url)
 
+    ignore_errors = str(config.get("ignore_errors", "false")).lower() == "true"
     client = httpx.Client(timeout=timeout, follow_redirects=False)
     current_url = url
     response_history = []
@@ -171,6 +172,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                 )
             except (httpx.HTTPError, OSError) as exc:
                 logger.warning("HTTP %s %s: connection error — %s", method, current_url, exc)
+                if ignore_errors:
+                    return {"status": None, "ok": False, "body": "", "headers": {}, "redirects": [], "error": str(exc)}
                 return {"__error": f"HTTP request failed: {exc}"}
 
             # If not a redirect, we're done
@@ -197,7 +200,6 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             current_url = resolved
 
         # Handle non-2xx status codes
-        ignore_errors = str(config.get("ignore_errors", "false")).lower() == "true"
         if not ignore_errors:
             r.raise_for_status()
 

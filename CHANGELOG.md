@@ -6,6 +6,13 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased] — 2026-04-29 — Workspace UX, Setup Recovery & Admin Polish
 
+### Failed steps
+- **A step that fails makes the run fail** — steps such as Slack, Google Sheets, Airtable, Redis, S3 and SSH reported some errors only in their output, and the run still counted as succeeded. To let a run go on, set "On failure" to "continue" in the step
+- **Loops** — every item is still tried; if any failed, the run fails and says how many
+- **Conditions** — an invalid expression fails the run instead of taking the "false" path
+- **Failed runs show their steps** — the Runs page lists the steps up to the failure
+- **HTTP Request** — with "ignore errors" on, a site that cannot be reached gives `ok: false`
+
 ### Access
 - **Scripts** — viewers no longer see the Scripts page, or the contents and names of scripts
 - **Schedules** — a schedule can only start a flow of its own workspace

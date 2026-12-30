@@ -5,6 +5,8 @@ node skipping, fail_mode, condition branching — without needing a running
 database or Redis.  Credential loading is wrapped in try-except in the
 executor so it gracefully degrades to an empty dict.
 """
+from unittest.mock import patch
+
 import pytest
 
 from app.core.executor import _topo, run_graph
@@ -511,12 +513,8 @@ class TestSkipPropagationParallel:
 class TestExecNodeRetryLoop:
     """Tests for _exec_node retry loop exception handling.
 
-    The retry loop in _exec_node catches:
-      JSONDecodeError, OSError, ValueError, TypeError, RuntimeError,
-      AttributeError, ArithmeticError.
-    - Retries up to retry_max times, then routes to fail_mode (abort/continue).
-    - Exceptions NOT in the tuple (e.g. KeyError, LookupError) propagate
-      immediately to run_graph's outer handler, which re-raises them.
+    - Any exception is retried up to retry_max times, then routed to fail_mode
+      (abort/continue).
     - fail_mode=abort: _exec_node raises RuntimeError(wrapped_exc)
     - fail_mode=continue: _exec_node returns __error dict
     """
@@ -640,37 +638,15 @@ class TestExecNodeRetryLoop:
             except RuntimeError as exc:
                 assert 'attempt(s)' in str(exc)
 
-    def test_key_error_not_in_retry_tuple_propagates(self, monkeypatch):
-        """KeyError is NOT in the retry tuple — propagates as uncaught exception from run_graph."""
-        from unittest.mock import patch
-        from tests.test_executor import _g, _node, run_graph
-
-        def fake_node(*a, **kw):
-            raise KeyError('missing_key')
-
-        graph = _g([_node('n1', 'action.log', config={'retry_max': 2, 'fail_mode': 'abort'})])
-        with patch("app.core.executor._run_node", side_effect=fake_node):
-            try:
-                run_graph(graph)
-                assert False, "Expected KeyError"
-            except KeyError:
-                pass  # expected
-
-    def test_lookup_error_not_in_retry_tuple_propagates(self, monkeypatch):
-        """LookupError (IndexError, StopIteration, etc.) is NOT in the retry tuple — propagates."""
-        from unittest.mock import patch
-        from tests.test_executor import _g, _node, run_graph
-
-        def fake_node(*a, **kw):
-            raise LookupError('index out of range')
-
-        graph = _g([_node('n1', 'action.log', config={'retry_max': 2, 'fail_mode': 'abort'})])
-        with patch("app.core.executor._run_node", side_effect=fake_node):
-            try:
-                run_graph(graph)
-                assert False, "Expected LookupError"
-            except LookupError:
-                pass  # expected
+    @pytest.mark.parametrize("exc", [KeyError("missing_key"), LookupError("index out of range")])
+    def test_any_exception_is_a_failure_of_the_step(self, exc):
+        """Whatever a step raises, its own retry and fail_mode settings apply."""
+        node = _node('n1', 'action.log')
+        node['data'].update(retry_max=1, retry_delay=0, fail_mode='continue')
+        with patch("app.core.executor._run_node", side_effect=exc) as run:
+            result = run_graph(_g([node]))
+        assert run.call_count == 2
+        assert result['traces'][0]['status'] == 'error'
 
     def test_zero_division_error_caught_by_retry_loop_aborts(self, monkeypatch):
         """ZeroDivisionError (subclass of ArithmeticError) is in the retry tuple — abort raises RuntimeError."""

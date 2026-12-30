@@ -133,7 +133,7 @@ def _op_put(s3, bucket: str, key: str, config: dict, context: dict, creds: dict)
         resp = s3.put_object(Bucket=bucket, Key=key, Body=body, **extra)
     except (OSError, ClientError) as exc:
         logger.warning("[action.s3] put failed: bucket=%s key=%s error=%s", bucket, key, exc)
-        return {"ok": False, "key": key, "bucket": bucket, "error": str(exc)}
+        return {"ok": False, "key": key, "bucket": bucket, "__error": str(exc)}
     return {
         "ok":         True,
         "key":        key,
@@ -159,7 +159,7 @@ def _op_list(s3, bucket: str, key: str, config: dict, context: dict, creds: dict
         resp    = s3.list_objects_v2(**kwargs)
     except (OSError, ClientError) as exc:
         logger.warning("[action.s3] list failed: bucket=%s prefix=%s error=%s", bucket, prefix, exc)
-        return {"objects": [], "count": 0, "bucket": bucket, "prefix": prefix, "truncated": False, "error": str(exc)}
+        return {"objects": [], "count": 0, "bucket": bucket, "prefix": prefix, "truncated": False, "__error": str(exc)}
     objects = [
         {
             "key":           o["Key"],
@@ -184,7 +184,7 @@ def _op_delete(s3, bucket: str, key: str, config: dict, context: dict, creds: di
         s3.delete_object(Bucket=bucket, Key=key)
     except (OSError, ClientError) as exc:
         logger.warning("[action.s3] delete failed: bucket=%s key=%s error=%s", bucket, key, exc)
-        return {"ok": False, "key": key, "bucket": bucket, "error": str(exc)}
+        return {"ok": False, "key": key, "bucket": bucket, "__error": str(exc)}
     return {"ok": True, "key": key, "bucket": bucket}
 
 
@@ -235,7 +235,7 @@ def _op_copy(s3, bucket: str, key: str, config: dict, context: dict, creds: dict
         resp = s3.copy_object(Bucket=dest_bucket, CopySource=copy_source, Key=dest_key)
     except (OSError, ClientError) as exc:
         logger.warning("[action.s3] copy failed: bucket=%s source_key=%s dest_key=%s error=%s", bucket, source_key, dest_key, exc)
-        return {"ok": False, "source_key": source_key, "dest_key": dest_key, "bucket": dest_bucket, "error": str(exc)}
+        return {"ok": False, "source_key": source_key, "dest_key": dest_key, "bucket": dest_bucket, "__error": str(exc)}
     etag = (resp.get("CopyObjectResult") or {}).get("ETag", "").strip('"')
     return {
         "ok":         True,

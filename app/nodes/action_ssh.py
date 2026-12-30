@@ -100,7 +100,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                        password=password or None, timeout=30)
     except (socket.error, OSError, paramiko.AuthenticationException, paramiko.SSHException) as exc:
         logger.error("SSH connection to %s:%s failed: %s", host, port, exc)
-        return {'stdout': '', 'stderr': str(exc), 'exit_code': -1, 'success': False}
+        return {'__error': f'SSH connection failed: {exc}', 'stdout': '', 'stderr': str(exc), 'exit_code': -1, 'success': False}
 
     try:
         _, stdout_f, stderr_f = client.exec_command(command, timeout=60)
@@ -109,7 +109,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         err = stderr_f.read().decode('utf-8', errors='replace').strip()
     except (socket.error, OSError, paramiko.SSHException) as exc:
         logger.error("SSH command execution on %s failed: %s", host, exc)
-        return {'stdout': '', 'stderr': str(exc), 'exit_code': -1, 'success': False}
+        return {'__error': f'SSH command failed: {exc}', 'stdout': '', 'stderr': str(exc), 'exit_code': -1, 'success': False}
     finally:
         client.close()
 

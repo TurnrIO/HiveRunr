@@ -212,6 +212,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Flow IDs in a request** — get the flow with `_get_flow(graph_id, request, user, role)` in `app/routers/graphs.py`; it checks the workspace and the role. `tests/test_endpoint_permissions.py` tries every route with a `{graph_id}`.
 - **Pages viewers can't use** — add `staff: true` to the page in `AdminLayout.jsx` and `CommandPalette.jsx`, and use `_require_writer(request, "read")` for its GET endpoints.
 - **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
+- **A step that fails** — raise an exception, or return `{"__error": "message", …}`; both fail the run unless the step's `fail_mode` is `continue`. Never report a failure under another key, such as `error` or `ok: false` alone.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
@@ -361,6 +362,7 @@ OWNER_EMAIL=
 | Interface | Grouped sidebar with line icons (`components/Icon.jsx`), one page header (`PageHeader.jsx`, also names the browser tab), recent runs first on the Dashboard, lists before forms, two readable charts on Metrics (`DailyChart.jsx`), theme colours instead of fixed dark ones, dialogs readable by screen readers |
 | Webhook tokens | A flow's webhook token is only sent to people and API tokens that may run the flow |
 | Scripts and schedules | Only admins and owners can see scripts and Python workflows; a schedule only starts flows of its own workspace |
+| Failed steps | A returned `__error` counts as a failure (`_returned_error()` in `executor.py`), also inside loops; failed runs keep their traces |
 
 ---
 

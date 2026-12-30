@@ -6,7 +6,7 @@ import socket
 import urllib.parse
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, hide_address
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.slack"
@@ -89,8 +89,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     try:
         _check_url_ssrf(webhook_url)
     except ValueError as exc:
-        logger.warning("Slack: SSRF check failed — %s", exc)
-        return {"__error": f"Slack SSRF check failed: {exc}", "sent": False}
+        logger.warning("Slack: SSRF check failed — %s", hide_address(exc))
+        return {"__error": f"Slack SSRF check failed: {hide_address(exc)}", "sent": False}
     if not message:
         raise ValueError("Slack: no message configured")
     logger.info("Slack: sending message len=%s", len(message))
@@ -103,11 +103,11 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         r = httpx.post(webhook_url, json=body, timeout=10)
         r.raise_for_status()
     except (httpx.HTTPError, OSError) as exc:
-        logger.warning("Slack: HTTP error — %s", exc)
-        return {"__error": f"Slack API call failed: HTTP error — {exc}", "sent": False}
+        logger.warning("Slack: HTTP error — %s", hide_address(exc))
+        return {"__error": f"Slack API call failed: HTTP error — {hide_address(exc)}", "sent": False}
     except (KeyError, IndexError, TypeError, ValueError) as exc:
-        logger.warning("Slack: unexpected error — %s", exc)
-        return {"__error": f"Slack API call failed: {exc}", "sent": False}
+        logger.warning("Slack: unexpected error — %s", hide_address(exc))
+        return {"__error": f"Slack API call failed: {hide_address(exc)}", "sent": False}
 
     logger.info("Slack: message sent successfully", extra={"chars": len(message)})
     return {"sent": True, "message": message}
