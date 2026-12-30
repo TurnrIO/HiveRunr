@@ -97,7 +97,7 @@ export function Flows({ showToast }) {
     try {
       const copy = await api("POST", `/api/graphs/${g.id}/duplicate`);
       await load({ silent: true });
-      showToast(`Duplicated as "${copy.name}"`);
+      showToast(`Duplicated as "${copy.name}". It is switched off`);
     } catch (e) { showToast(e.message, "error"); }
   }
 

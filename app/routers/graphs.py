@@ -354,10 +354,13 @@ def api_duplicate_graph(graph_id: int, request: Request):
         raise HTTPException(403, "Duplicating flows requires admin or owner role")
     _get_flow(graph_id, request, user)
     new_g = duplicate_graph(graph_id)
+    copy = _graph_with_data(new_g, user)
+    _sync_cron_triggers(new_g["id"], copy["graph_data"])   # they start nothing until the copy is switched on
+    save_graph_version(new_g["id"], new_g["name"], new_g["graph_json"], note="Copied")
     log_audit(user["username"], "graph.duplicate", "graph", graph_id,
               {"new_id": new_g["id"], "new_name": new_g["name"]},
               request.client.host if request.client else None)
-    return _graph_with_data(new_g, user)
+    return copy
 
 
 @router.get("/api/graphs/{graph_id}/versions/{version_id}")

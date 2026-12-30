@@ -1179,13 +1179,8 @@ function CanvasApp() {
 
   async function duplicateGraph(g) {
     try {
-      const full = await api("GET", `/api/graphs/${g.id}`);
-      const copy = await api("POST", "/api/graphs", {
-        name: full.name.replace(/^[📧🤖🔄⚠🔍📊⚡🧪🐍⏰💻📁]/u, "").trim() + " (copy)",
-        description: full.description || "",
-        graph_data:  full.graph_data || {},
-      });
-      showToast(`Duplicated as "${copy.name}"`);
+      const copy = await api("POST", `/api/graphs/${g.id}/duplicate`);
+      showToast(`Duplicated as "${copy.name}". It is switched off`);
       await loadGraphList();
     } catch (e) { showToast(e.message, "error"); }
   }

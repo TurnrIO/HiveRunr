@@ -798,7 +798,10 @@ def update_graph(
             )
 
 def duplicate_graph(graph_id: int) -> dict:
-    """Clone a graph, appending ' (copy)' to the name and generating a fresh slug."""
+    """Clone a graph, appending ' (copy)' to the name and generating a fresh slug.
+
+    The copy is switched off: otherwise a flow with a schedule would run twice.
+    """
     src = get_graph(graph_id)
     if not src:
         raise ValueError(f"Graph {graph_id} not found")
@@ -814,7 +817,8 @@ def duplicate_graph(graph_id: int) -> dict:
             candidate = f"{base} (copy {n})"
             cur.execute("SELECT 1 FROM graph_workflows WHERE name=%s", (candidate,))
             n += 1
-    return create_graph(candidate, src.get('description', ''), src.get('graph_json') or '{}', workspace_id=src.get('workspace_id'))
+    return create_graph(candidate, src.get('description', ''), src.get('graph_json') or '{}', workspace_id=src.get('workspace_id'),
+                        enabled=False)
 
 
 def delete_graph(graph_id):

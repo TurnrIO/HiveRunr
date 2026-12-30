@@ -10,6 +10,8 @@ flows and delete them again, so use a test stack rather than a live install.
 
 A new admin page needs an entry in PAGES; test_every_menu_page_is_covered fails without one.
 """
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -661,6 +663,52 @@ def test_webhook_flow_explains_its_first_run(page, make_flow):
         page.locator(".react-flow__node", has_text="step 0").click()
     expect(page.get_by_text("Webhook URL")).to_be_visible()
     expect(hint).to_have_count(0)
+
+
+def test_webhook_secret_and_disabled_step(page, make_flow):
+    graph_id = make_flow("e2e webhook secret", ("trigger.webhook", {"secret": "s3cret"}), ("action.log", {"message": "x"}))
+    flow = page.request.get(f"/api/graphs/{graph_id}").json()
+    path, body = f"/webhook/{flow['webhook_token']}", '{"test": true}'
+    signature = "sha256=" + hmac.new(b"s3cret", body.encode(), hashlib.sha256).hexdigest()
+
+    def call(signature=None):
+        headers = {"Content-Type": "application/json", **({"X-Hub-Signature-256": signature} if signature else {})}
+        return page.request.post(path, data=body, headers=headers).status
+
+    assert [call(), call("sha256=wrong"), call(signature)] == [401, 401, 200]
+    flow["graph_data"]["nodes"][0]["data"]["disabled"] = True
+    assert page.request.put(f"/api/graphs/{graph_id}", data={"graph_data": flow["graph_data"]}).ok
+    assert call(signature) == 403
+    open_step(page, graph_id)
+    expect(page.get_by_text("calls to this address are refused")).to_be_visible()
+
+
+def test_copied_flow_starts_switched_off(page, make_flow):
+    graph_id = make_flow("e2e original", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
+
+    def copies():
+        return [g for g in page.request.get("/api/graphs?page_size=100").json()["graphs"]
+                if g["name"].startswith("e2e original (copy")]
+
+    try:
+        page.goto("/graphs")
+        row = page.locator(f"xpath=//a[@href='/canvas#graph-{graph_id}']/..")
+        row.get_by_role("button", name="More actions").click()
+        page.get_by_role("button", name="Duplicate").first.click()
+        expect(page.get_by_text("It is switched off")).to_be_visible()
+        page.goto("/canvas")
+        page.get_by_role("button", name="Open").first.click()
+        page.locator(".graph-row", has=page.get_by_text("e2e original", exact=True)).get_by_title("Duplicate").click()
+        expect(page.get_by_text("It is switched off")).to_be_visible()
+        made = copies()
+        assert len(made) == 2 and not any(g["enabled"] for g in made)
+        # Each has its own schedule, which works once the copy is switched on
+        scheduled = [s["graph_id"] for s in page.request.get("/api/schedules").json()]
+        assert all(g["id"] in scheduled for g in made)
+        assert page.request.get(f"/api/graphs/{graph_id}").json()["enabled"]
+    finally:
+        for g in copies():
+            page.request.delete(f"/api/graphs/{g['id']}")
 
 
 def test_cron_flow_explains_its_first_run(page, make_flow):

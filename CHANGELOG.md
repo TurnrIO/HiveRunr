@@ -49,6 +49,11 @@ All notable changes are documented here, newest first.
 - **Imported flows start switched off** — an imported flow with a schedule used to start running at once. The canvas shows that it is off, with a button to switch it on. This also goes for `POST /api/graphs/import`
 - **A disabled Cron step no longer starts its flow.** It has no schedule until it is enabled again. Schedules left by steps that are disabled already are removed with this update
 - Importing a file without a flow in it gives a message instead of an empty flow
+- **Copied flows start switched off**, so a flow with a schedule does not run twice. Copies made on the Flows page now also get their own schedules and a first version
+- **A disabled Webhook Trigger step refuses calls** to the flow's webhook address
+
+### Security
+- **The webhook settings HMAC Secret and Allowed Origins are applied.** They were not checked before. If you set a secret, make sure the caller signs its requests: unsigned calls are now refused with status 401
 
 ### Installing
 - **A new install always starts.** The API and the scheduler created the database tables at the same time, and sometimes the API stopped because of it
