@@ -18,6 +18,14 @@ ROLE_LEVELS = {"viewer": 0, "admin": 1, "owner": 2}
 # manage — full API access (equivalent to the old token behaviour)
 TOKEN_SCOPE_LEVELS = {"read": 0, "run": 1, "manage": 2}
 
+# These work on the whole install, not on one workspace: user accounts, scripts (which
+# can do anything the app can), logs and general settings. An API token may only use
+# them if it was made in the default workspace.
+WHOLE_INSTALL = (
+    "/api/users", "/api/scripts", "/api/workflows", "/api/runlogs", "/api/admin/", "/api/maintenance/",
+    "/api/audit-log", "/api/settings/", "/api/runs/retention", "/api/auth/check",
+)
+
 log = logging.getLogger(__name__)
 
 
@@ -63,11 +71,36 @@ def _check_token_scope(user: dict, min_scope: str):
         )
 
 
+def _is_default_workspace(workspace_id: int | None) -> bool:
+    default = get_default_workspace()
+    return bool(default) and default["id"] == workspace_id
+
+
+def _check_token_workspace(request: Request, workspace_id: int | None):
+    """403 if an API token of *workspace_id* may not use this endpoint at all.
+
+    Endpoints that work on the data of a workspace get it from _resolve_workspace,
+    which only returns the token's own.
+    """
+    if workspace_id is None:   # its workspace was deleted
+        raise HTTPException(401, "The workspace of this API token no longer exists")
+    in_path = request.path_params.get("workspace_id")
+    if in_path is not None and str(in_path) != str(workspace_id):
+        raise HTTPException(403, "This API token belongs to another workspace")
+    path = request.scope["path"]
+    whole_install = path.startswith(WHOLE_INSTALL) or (
+        path.startswith("/api/workspaces") and request.method in ("POST", "DELETE")
+        and not path.startswith(f"/api/workspaces/{workspace_id}/"))
+    if whole_install and not _is_default_workspace(workspace_id):
+        raise HTTPException(403, "This needs an API token of the default workspace")
+
+
 def _check_admin(request: Request, min_scope: str | None = None):
     """Any signed-in user (despite the name), or an API token.
 
     A token needs *min_scope*; by default 'read' for GET requests and 'manage'
-    for everything else. User roles are not checked here: an endpoint that
+    for everything else, and only works in its own workspace (see
+    _check_token_workspace). User roles are not checked here: an endpoint that
     changes something also needs _require_writer, _require_owner or
     _check_flow_access.
     """
@@ -80,12 +113,14 @@ def _check_admin(request: Request, min_scope: str | None = None):
         th = hash_token(raw)
         tok = get_api_token_by_hash(th)
         if tok:
+            _check_token_workspace(request, tok["workspace_id"])
             touch_api_token(th)
             user = {
                 "id": 0,
                 "username": f"api:{tok['name']}",
                 "role": "owner",
                 "token_scope": tok.get("scope", "manage"),
+                "token_workspace_id": tok["workspace_id"],
             }
             _check_token_scope(user, min_scope or ("read" if request.method in ("GET", "HEAD") else "manage"))
             return user
@@ -247,7 +282,10 @@ WORKSPACE_COOKIE = "hr_workspace"
 def _resolve_workspace(request: Request, user: dict) -> int | None:
     """Determine the active workspace_id for this request.
 
-    Resolution order (first match wins):
+    An API token always gets the workspace it was made in; asking for another
+    one is refused, so that nobody changes the wrong workspace by accident.
+
+    Resolution order for users (first match wins):
     1. X-Workspace-Id header  — explicit per-request override (API clients)
     2. hr_workspace cookie    — last workspace the browser user switched to
     3. User's first workspace  — from workspace_members
@@ -270,8 +308,14 @@ def _resolve_workspace(request: Request, user: dict) -> int | None:
         member = get_workspace_member(ws_id, uid)
         return ws_id if member else None
 
-    # 1. Explicit header
     header_val = request.headers.get("X-Workspace-Id", "").strip()
+    if "token_scope" in user:
+        own = user["token_workspace_id"]
+        if header_val and header_val != str(own):
+            raise HTTPException(403, "This API token belongs to another workspace")
+        return own
+
+    # 1. Explicit header
     if header_val:
         try:
             wid = int(header_val)

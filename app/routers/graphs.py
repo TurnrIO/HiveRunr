@@ -9,6 +9,7 @@ from typing import Optional
 
 from app.deps import _check_admin, _check_flow_access, _may_run_flow, _resolve_workspace, _visible_graph_ids, ROLE_LEVELS
 from app.core.db import (
+    list_workspace_members,
     list_graphs, create_graph, get_graph, update_graph, delete_graph,
     get_graph_by_slug, duplicate_graph, count_graphs,
     list_graph_versions, save_graph_version, get_graph_version,
@@ -440,11 +441,14 @@ def api_get_permissions(graph_id: int, request: Request):
         raise HTTPException(403, "Managing permissions requires admin or owner role")
     _get_flow(graph_id, request, user)
     perms = list_flow_permissions(graph_id)
-    # Also return all users (for the "add user" dropdown)
+    # Also return all users (for the "add user" dropdown); an API token only gets those of its workspace
+    members = ({m["user_id"] for m in list_workspace_members(user["token_workspace_id"])}
+               if "token_scope" in user else None)
     all_users = [
         {"id": u["id"], "username": u["username"], "email": u["email"], "role": u["role"]}
         for u in list_users()
         if u.get("role") not in ("owner",)   # owner doesn't need per-flow perms
+        and (members is None or u["id"] in members)
     ]
     return {"permissions": perms, "users": all_users}
 

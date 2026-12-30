@@ -353,6 +353,11 @@ _RUN_NAME_SQL = r"""COALESCE(g.name, INITCAP(TRIM(
 _RUN_SCRIPT_SQL = "CASE WHEN r.graph_id IS NULL THEN r.workflow END"
 
 
+# The runs of a workspace. Runs without one are from before there were workspaces,
+# or from a deleted workspace; they belong to the default workspace.
+_WORKSPACE_RUNS_SQL = ("(r.workspace_id = %(ws)s OR (r.workspace_id IS NULL"
+                       " AND %(ws)s = (SELECT id FROM workspaces WHERE slug = 'default')))")
+
 def list_runs(page: int = 1, page_size: int = 50,
               status: str = None, flow_id: int = None, q: str = None,
               workspace_id: int | None = None, script: str = None,
@@ -396,11 +401,8 @@ def list_runs(page: int = 1, page_size: int = 50,
         like = f"%{q}%"
         params.extend([like, like, like, q.strip()])
     if workspace_id is not None:
-        # Include runs with NULL workspace_id so pre-workspace-migration data
-        # (scripts, replays, webhooks created before the workspace_id fix)
-        # remains visible rather than permanently disappearing.
-        conditions.append("(r.workspace_id = %s OR r.workspace_id IS NULL)")
-        params.append(workspace_id)
+        conditions.append(_WORKSPACE_RUNS_SQL.replace("%(ws)s", "%s"))
+        params.extend([workspace_id, workspace_id])
     if graph_ids is not None:
         conditions.append("r.graph_id = ANY(%s)")
         params.append(graph_ids)
@@ -981,8 +983,8 @@ def get_graph_version(version_id):
 # ── metrics ───────────────────────────────────────────────────────────────
 def get_run_metrics(workspace_id: int | None = None, graph_ids: list | None = None):
     """Dashboard numbers; graph_ids limits them to runs of these flows (None = all)."""
-    ws_filter = "(r.workspace_id = %s OR r.workspace_id IS NULL)" if workspace_id is not None else "TRUE"
-    ws_params = [workspace_id] if workspace_id is not None else []
+    ws_filter = _WORKSPACE_RUNS_SQL.replace("%(ws)s", "%s") if workspace_id is not None else "TRUE"
+    ws_params = [workspace_id, workspace_id] if workspace_id is not None else []
     if graph_ids is not None:
         ws_filter += " AND r.graph_id = ANY(%s)"
         ws_params.append(graph_ids)
@@ -1103,7 +1105,7 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None, graph_id
             LEFT JOIN graph_workflows g ON r.graph_id = g.id
             WHERE r.created_at >= NOW() - (%(days)s || ' days')::interval
               AND r.status IN ('succeeded', 'failed')
-              AND (%(ws)s::int IS NULL OR r.workspace_id = %(ws)s OR r.workspace_id IS NULL)
+              AND (%(ws)s::int IS NULL OR {_WORKSPACE_RUNS_SQL})
               AND (%(ids)s::int[] IS NULL OR r.graph_id = ANY(%(ids)s::int[]))
             GROUP BY r.graph_id, flow_name, script
             ORDER BY total DESC
@@ -1136,7 +1138,7 @@ def get_daily_analytics(days: int = 30, workspace_id: int | None = None, graph_i
     """
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("""
+        cur.execute(f"""
             WITH day_series AS (
                 SELECT generate_series(
                     CURRENT_DATE - (%(days)s - 1),
@@ -1156,7 +1158,7 @@ def get_daily_analytics(days: int = 30, workspace_id: int | None = None, graph_i
             LEFT JOIN runs r
               ON DATE(r.created_at) = ds.day
              AND r.status IN ('succeeded', 'failed')
-             AND (%(ws)s::int IS NULL OR r.workspace_id = %(ws)s OR r.workspace_id IS NULL)
+             AND (%(ws)s::int IS NULL OR {_WORKSPACE_RUNS_SQL})
              AND (%(ids)s::int[] IS NULL OR r.graph_id = ANY(%(ids)s::int[]))
             GROUP BY ds.day
             ORDER BY ds.day
@@ -1778,8 +1780,9 @@ def update_workspace(workspace_id: int, name: str | None = None,
 
 
 def delete_workspace(workspace_id: int) -> None:
-    """Delete a workspace and all its members (CASCADE)."""
+    """Delete a workspace, its members (CASCADE) and its API tokens."""
     with get_conn() as conn:
+        conn.cursor().execute("DELETE FROM api_tokens WHERE workspace_id=%s", (workspace_id,))
         conn.cursor().execute("DELETE FROM workspaces WHERE id=%s", (workspace_id,))
 
 

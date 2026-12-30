@@ -70,7 +70,7 @@ class TestCheckAdmin:
     def test_bearer_token_resolves(self):
         from app.deps import _check_admin
         req = _mock_request(headers={"Authorization": "Bearer tok123"})
-        fake_token = {"name": "ci", "scope": "manage"}
+        fake_token = {"name": "ci", "scope": "manage", "workspace_id": 1}
         with patch(_GCU, return_value=None), \
              patch(_ATB, return_value="hashed"), \
              patch(_TOKDB, return_value=fake_token), \
@@ -83,7 +83,7 @@ class TestCheckAdmin:
     def test_legacy_x_api_token_header(self):
         from app.deps import _check_admin
         req = _mock_request(headers={"x-api-token": "legacytok"})
-        fake_token = {"name": "legacy", "scope": "read"}
+        fake_token = {"name": "legacy", "scope": "read", "workspace_id": 1}
         with patch(_GCU, return_value=None), \
              patch(_ATB, return_value="hashed"), \
              patch(_TOKDB, return_value=fake_token), \
@@ -324,7 +324,8 @@ class TestCredentialIsolation:
         from app.routers.credentials import api_creds
         # User from workspace 1 calling with X-Workspace-Id: 1
         req = self._mock_cred_request("1")
-        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage"}
+        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage",
+                "token_workspace_id": 1}
         with patch("app.auth.get_current_user", return_value=user), \
              patch("app.routers.credentials._resolve_workspace", return_value=1), \
              patch("app.routers.credentials.list_credentials") as mock_list:
@@ -342,7 +343,8 @@ class TestCredentialIsolation:
         from app.routers.credentials import api_cred_update, CredUpdate
         from fastapi import HTTPException
         req = self._mock_cred_request("1")
-        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage"}
+        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage",
+                "token_workspace_id": 1}
         with patch("app.auth.get_current_user", return_value=user), \
              patch("app.deps._resolve_workspace", return_value=1), \
              patch("app.routers.credentials.update_credential", return_value=None):
@@ -356,7 +358,8 @@ class TestCredentialIsolation:
         from app.routers.credentials import api_cred_delete
         from fastapi import HTTPException
         req = self._mock_cred_request("1")
-        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage"}
+        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage",
+                "token_workspace_id": 1}
         with patch("app.auth.get_current_user", return_value=user), \
              patch("app.routers.credentials._resolve_workspace", return_value=1), \
              patch("app.routers.credentials.delete_credential", return_value=False):
@@ -369,7 +372,8 @@ class TestCredentialIsolation:
         from app.routers.credentials import api_cred_update, CredUpdate
         from fastapi import HTTPException
         req = self._mock_cred_request("1")
-        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage"}
+        user = {"id": 1, "role": "owner", "username": "owner", "token_scope": "manage",
+                "token_workspace_id": 1}
         # update_credential finds the credential but it's in workspace 2
         with patch("app.auth.get_current_user", return_value=user), \
              patch("app.routers.credentials._resolve_workspace", return_value=1), \

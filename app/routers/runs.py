@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _check_flow_access, _require_writer, _require_run_scope, _require_manage_scope, _resolve_workspace, _visible_graph_ids
+from app.deps import _check_admin, _check_flow_access, _require_writer, _require_run_scope, _require_manage_scope, _resolve_workspace, _visible_graph_ids, _is_default_workspace
 from app.core.db import (
     list_runs, delete_run, clear_runs, bulk_delete_runs, get_run_by_task, update_run, get_graph,
     trim_runs_by_count, trim_runs_by_age,
@@ -50,7 +50,8 @@ def _get_visible_run(task_id: str, request: Request) -> dict:
     if not run:
         raise HTTPException(404, "Run not found")
     workspace_id = _resolve_workspace(request, user)
-    if None not in (workspace_id, run["workspace_id"]) and run["workspace_id"] != workspace_id:
+    if workspace_id is not None and run["workspace_id"] != workspace_id and not (
+            run["workspace_id"] is None and _is_default_workspace(workspace_id)):
         raise HTTPException(404, "Run not found")
     _check_flow_access(user, run["graph_id"], "viewer")
     return run

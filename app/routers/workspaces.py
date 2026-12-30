@@ -59,6 +59,8 @@ class WorkspaceUpdate(BaseModel):
 def api_list_workspaces(request: Request):
     """List all workspaces (global owner only) or just the caller's workspaces."""
     user = _check_admin(request)
+    if "token_scope" in user:
+        return [get_workspace(user["token_workspace_id"])]
     if user.get("role") == "owner":
         return list_workspaces()
     # Regular users: only return workspaces they belong to.
@@ -130,6 +132,8 @@ def api_update_workspace(workspace_id: int, body: WorkspaceUpdate, request: Requ
         new_slug = body.slug.strip()
         if not re.match(r"^[a-z0-9][a-z0-9\-]{0,61}[a-z0-9]$", new_slug):
             raise HTTPException(422, "slug must be lowercase alphanumeric with hyphens")
+        if new_slug != ws["slug"] and (ws["slug"] == "default" or (new_slug == "default" and "token_scope" in user)):
+            raise HTTPException(400, "The slug 'default' marks the default workspace and cannot be moved")
         existing = get_workspace_by_slug(new_slug)
         if existing and existing["id"] != workspace_id:
             raise HTTPException(409, f"Workspace slug '{new_slug}' is already taken")
@@ -218,14 +222,16 @@ def api_remove_member(workspace_id: int, user_id: int, request: Request):
 def api_my_workspaces(request: Request):
     """Return workspaces for the authenticated user.
 
-    Global owner and API tokens receive ALL workspaces so they can always
-    switch to any workspace, even if the workspace_members row is missing.
-    Regular users receive only the workspaces they belong to.
+    The global owner receives ALL workspaces so they can always switch to any
+    workspace, even if the workspace_members row is missing. Regular users
+    receive only the workspaces they belong to, API tokens only their own.
     """
     user = _check_admin(request)
     uid = user.get("id", 0)
-    if uid == 0 or user.get("role") == "owner":
-        # Owner / API token — full list so switching is never blocked
+    if "token_scope" in user:
+        return [get_workspace(user["token_workspace_id"])]
+    if user.get("role") == "owner":
+        # Full list so switching is never blocked
         return list_workspaces()
     return list_user_workspaces(uid)
 
