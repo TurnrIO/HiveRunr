@@ -101,3 +101,35 @@ def test_saving_a_flow_only_touches_its_canvas_schedules(db):
         assert (after["a"]["cron"], after["a"]["enabled"]) == ("0 3 * * *", False)  # still paused
     finally:
         db.delete_graph(graph_id)
+
+
+def test_run_data_can_be_limited_to_some_flows(db):
+    ws = db.get_default_workspace()["id"]
+    shown, hidden = (db.create_graph(n, "", "{}", workspace_id=ws)["id"] for n in ("shown", "hidden"))
+    try:
+        with db.get_conn() as conn:
+            for g in (shown, hidden):
+                conn.cursor().execute("INSERT INTO runs (task_id, graph_id, status, workspace_id) "
+                                      "VALUES (%s, %s, 'failed', %s)", (f"limit-{g}", g, ws))
+        for g in (shown, hidden):
+            db.create_schedule("s", graph_id=g, cron="0 5 * * *", workspace_id=ws)
+
+        def seen(ids):
+            metrics = db.get_run_metrics(ws, graph_ids=ids)
+            return [
+                [r["flow_name"] for r in db.list_runs(workspace_id=ws, graph_ids=ids)["runs"]],
+                [r["flow_name"] for r in metrics["recent"]],
+                [r["name"] for r in metrics["top_failing"]],
+                [r["flow_name"] for r in db.get_flow_analytics(workspace_id=ws, graph_ids=ids)],
+                [s["graph_name"] for s in db.list_schedules(ws, graph_ids=ids)],
+            ], (metrics["total"], sum(d["total"] for d in metrics["daily"]),
+                sum(d["total"] for d in db.get_daily_analytics(workspace_id=ws, graph_ids=ids)))
+
+        assert seen([shown]) == ([["shown"]] * 5, (1, 1, 1))
+        assert seen([]) == ([[]] * 5, (0, 0, 0))
+        assert all({"shown", "hidden"} <= set(names) for names in seen(None)[0])
+    finally:
+        with db.get_conn() as conn:
+            conn.cursor().execute("DELETE FROM runs WHERE task_id LIKE 'limit-%'")
+        db.delete_graph(shown)
+        db.delete_graph(hidden)

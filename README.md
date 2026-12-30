@@ -58,7 +58,7 @@ HiveRunr uses session-based authentication. No tokens in URLs.
 |---|---|
 | **Owner** | Everything including user management and API token generation |
 | **Admin** | All operational actions (create/edit/run flows, manage credentials) |
-| **Viewer** | Read-only access — view runs, flows, metrics, schedules. Can also be given run or edit access to single flows |
+| **Viewer** | Read-only access to the flows they were given access to, with their runs, metrics and schedules. Can also be given run or edit access to single flows |
 
 ### API tokens
 

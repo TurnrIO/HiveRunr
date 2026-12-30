@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _check_flow_access, _resolve_workspace, ROLE_LEVELS
+from app.deps import _check_admin, _check_flow_access, _resolve_workspace, _visible_graph_ids, ROLE_LEVELS
 from app.core.db import (
     list_graphs, create_graph, get_graph, update_graph, delete_graph,
     get_graph_by_slug, duplicate_graph, count_graphs,
@@ -17,7 +17,7 @@ from app.core.db import (
     log_audit,
     get_user_by_id, list_users,
     list_flow_permissions, set_flow_permission, delete_flow_permission,
-    get_permitted_graph_ids, FLOW_ROLE_LEVELS,
+    FLOW_ROLE_LEVELS,
     create_invite_token,
 )
 from app.core.dispatch import dispatch_graph
@@ -72,8 +72,8 @@ def api_graphs(request: Request, page: int = 1, page_size: int = 50):
     page_size = min(max(1, page_size), 100)
     all_graphs = list_graphs(workspace_id=workspace_id, page=page, page_size=page_size)
     # Viewer-role users only see flows they have explicit permission for.
-    if not _is_admin_or_owner(user) and user.get("id", 0) != 0:
-        permitted = set(get_permitted_graph_ids(user["id"]))
+    permitted = _visible_graph_ids(user)
+    if permitted is not None:
         all_graphs = [g for g in all_graphs if g["id"] in permitted]
     total = count_graphs(workspace_id=workspace_id)
     return {

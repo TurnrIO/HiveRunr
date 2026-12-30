@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _check_flow_access, _require_writer, _require_run_scope, _require_manage_scope, _resolve_workspace
+from app.deps import _check_admin, _check_flow_access, _require_writer, _require_run_scope, _require_manage_scope, _resolve_workspace, _visible_graph_ids
 from app.core.db import (
     list_runs, delete_run, clear_runs, bulk_delete_runs, get_run_by_task, update_run, get_graph,
     trim_runs_by_count, trim_runs_by_age,
@@ -40,17 +40,23 @@ def api_runs(
     workspace_id = _resolve_workspace(request, user)
     reconcile_runs()
     return list_runs(page=page, page_size=page_size, status=status, flow_id=flow_id, q=q,
-                     workspace_id=workspace_id, script=script)
+                     workspace_id=workspace_id, script=script, graph_ids=_visible_graph_ids(user))
+
+
+def _get_visible_run(task_id: str, request: Request) -> dict:
+    """The run, if the caller may see it."""
+    user = _check_admin(request)
+    run = get_run_by_task(task_id)
+    if not run:
+        raise HTTPException(404, "Run not found")
+    _check_flow_access(user, run["graph_id"], "viewer")
+    return run
 
 
 @router.get("/api/runs/by-task/{task_id}")
 def api_run_by_task(task_id: str, request: Request):
     """Lightweight single-run polling endpoint — used by canvas during execution."""
-    _check_admin(request)
-    run = get_run_by_task(task_id)
-    if not run:
-        raise HTTPException(404, "Run not found")
-    return run
+    return _get_visible_run(task_id, request)
 
 
 @router.delete("/api/runs/{run_id}")
@@ -324,12 +330,13 @@ def api_get_run_payload(run_id: int, request: Request):
     import psycopg2.extras
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT initial_payload, workspace_id FROM runs WHERE id=%s", (run_id,))
+        cur.execute("SELECT initial_payload, workspace_id, graph_id FROM runs WHERE id=%s", (run_id,))
         row = cur.fetchone()
     if not row:
         raise HTTPException(404, f"Run {run_id} not found")
     if workspace_id is not None and row.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Run belongs to a different workspace")
+    _check_flow_access(user, row["graph_id"], "viewer")
     payload = decode_json_value(row["initial_payload"], {})
     return {"run_id": run_id, "payload": payload}
 
@@ -397,7 +404,7 @@ def api_stream_run(task_id: str, request: Request):
     Otherwise sends every event since the run started, then new ones as they
     happen. Falls back to DB polling if Redis is unavailable.
     """
-    _check_admin(request)
+    run = _get_visible_run(task_id, request)
 
     REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
     TERMINAL  = {"succeeded", "failed", "cancelled", "dead"}
@@ -407,8 +414,7 @@ def api_stream_run(task_id: str, request: Request):
 
     def event_gen():
         # ── Fast path: run already finished ───────────────────────────────
-        run = get_run_by_task(task_id)
-        if run and run.get("status") in TERMINAL:
+        if run["status"] in TERMINAL:
             traces = run.get("traces") or []
             for t in traces:
                 yield _sse({**t, "type": "node_done"})
@@ -454,14 +460,14 @@ def api_stream_run(task_id: str, request: Request):
                 # DB fallback check every 3 s (catches a run that ended without an event)
                 if _time.time() - last_db_check > 3:
                     last_db_check = _time.time()
-                    run = get_run_by_task(task_id)
-                    if run and run.get("status") in TERMINAL:
+                    latest = get_run_by_task(task_id)
+                    if latest and latest["status"] in TERMINAL:
                         # Run finished but sent no final event — replay
-                        traces = run.get("traces") or []
+                        traces = latest.get("traces") or []
                         for t in traces:
                             yield _sse({**t, "type": "node_done"})
-                        yield _sse({"type": "run_done", "status": run["status"],
-                                    "error": (run.get("result") or {}).get("error")})
+                        yield _sse({"type": "run_done", "status": latest["status"],
+                                    "error": (latest.get("result") or {}).get("error")})
                         return
 
                 # No Redis and no completion yet — short sleep to avoid busy-spin

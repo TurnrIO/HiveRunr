@@ -117,3 +117,46 @@ def test_viewer_needs_run_access_to_the_flow(path, granted, allowed, monkeypatch
     monkeypatch.setattr("app.core.db.get_conn", lambda: conn)
     key = ("PUT" if path == "note" else "POST", "/api/runs/{run_id}/" + path)
     assert (call(key).status_code != 403) == allowed
+
+
+VIEWER = {"id": 5, "username": "v", "role": "viewer"}
+
+
+@pytest.mark.parametrize("path", ["/api/runs/by-task/{task_id}", "/api/runs/{task_id}/stream", "/api/runs/{run_id}/payload"])
+@pytest.mark.parametrize("graph_id, status", [(7, 200), (8, 403), (None, 403)])
+def test_viewer_only_opens_runs_of_their_flows(path, graph_id, status, monkeypatch):
+    run = {"graph_id": graph_id, "workspace_id": 1, "status": "succeeded", "traces": [], "initial_payload": "{}"}
+    conn = mock.MagicMock()
+    conn.__enter__.return_value.cursor.return_value.fetchone.return_value = run
+    monkeypatch.setattr("app.core.db.get_conn", lambda: conn)
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
+    monkeypatch.setattr(runs, "get_run_by_task", lambda task_id: run)
+    monkeypatch.setattr(runs, "_resolve_workspace", lambda request, user: 1)
+    monkeypatch.setattr(deps, "get_flow_permission", lambda uid, gid: {"role": "viewer"} if gid == 7 else None)
+    assert call(("GET", path)).status_code == status
+
+
+def test_viewer_lists_are_limited_to_their_flows(monkeypatch):
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
+    monkeypatch.setattr(deps, "get_permitted_graph_ids", lambda uid: [7])
+    monkeypatch.setattr(runs, "reconcile_runs", lambda: None)
+    for module in ("runs", "admin", "schedules"):
+        monkeypatch.setattr(f"app.routers.{module}._resolve_workspace", lambda request, user: 1, raising=False)
+    monkeypatch.setattr(deps, "_resolve_workspace", lambda request, user: 1)
+    for path, target in {
+        "/api/runs": "app.routers.runs.list_runs",
+        "/api/schedules": "app.routers.schedules.list_schedules",
+        "/api/metrics": "app.core.db.get_run_metrics",
+        "/api/analytics/flows": "app.core.db.get_flow_analytics",
+        "/api/analytics/daily": "app.core.db.get_daily_analytics",
+    }.items():
+        query = mock.Mock(return_value=[])
+        monkeypatch.setattr(target, query)
+        assert call(("GET", path)).status_code == 200
+        assert query.call_args.kwargs["graph_ids"] == [7], path
+
+
+@pytest.mark.parametrize("path", ["/api/runlogs", "/api/runlogs/{filename}", "/api/approvals"])
+def test_viewer_cannot_read_logs_or_approval_links(path, monkeypatch):
+    monkeypatch.setattr("app.auth.get_current_user", lambda request: VIEWER)
+    assert call(("GET", path)).status_code == 403

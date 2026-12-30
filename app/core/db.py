@@ -336,7 +336,8 @@ _RUN_SCRIPT_SQL = "CASE WHEN r.graph_id IS NULL THEN r.workflow END"
 
 def list_runs(page: int = 1, page_size: int = 50,
               status: str = None, flow_id: int = None, q: str = None,
-              workspace_id: int | None = None, script: str = None):
+              workspace_id: int | None = None, script: str = None,
+              graph_ids: list | None = None):
     """Return a page of runs with optional filtering.
 
     Args:
@@ -347,6 +348,7 @@ def list_runs(page: int = 1, page_size: int = 50,
         q:         case-insensitive substring match on flow name, script name
                    (as shown or as stored) or task_id.
         script:    filter to the runs of exactly this script.
+        graph_ids: only runs of these flows (None = all runs).
 
     Returns:
         dict with keys: runs (list), total (int), page (int), pages (int).
@@ -380,6 +382,9 @@ def list_runs(page: int = 1, page_size: int = 50,
         # remains visible rather than permanently disappearing.
         conditions.append("(r.workspace_id = %s OR r.workspace_id IS NULL)")
         params.append(workspace_id)
+    if graph_ids is not None:
+        conditions.append("r.graph_id = ANY(%s)")
+        params.append(graph_ids)
 
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
@@ -524,11 +529,19 @@ def toggle_workflow(name):
         return dict(row) if row else None
 
 # ── schedules ─────────────────────────────────────────────────────────────
-def list_schedules(workspace_id: int | None = None):
-    """Return all schedules enriched with the graph name and last-run info."""
+def list_schedules(workspace_id: int | None = None, graph_ids: list | None = None):
+    """Return schedules enriched with the graph name and last-run info.
+
+    graph_ids limits them to schedules of these flows (None = all).
+    """
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        ws_filter = "WHERE s.workspace_id = %(wid)s" if workspace_id is not None else ""
+        conditions = []
+        if workspace_id is not None:
+            conditions.append("s.workspace_id = %(wid)s")
+        if graph_ids is not None:
+            conditions.append("s.graph_id = ANY(%(ids)s)")
+        where = "WHERE " + " AND ".join(conditions) if conditions else ""
         cur.execute(f"""
             SELECT
                 s.*,
@@ -554,9 +567,9 @@ def list_schedules(workspace_id: int | None = None):
                 ORDER  BY created_at DESC
                 LIMIT  1
             ) lr ON TRUE
-            {ws_filter}
+            {where}
             ORDER BY s.id
-        """, {"wid": workspace_id} if workspace_id is not None else {})
+        """, {"wid": workspace_id, "ids": graph_ids})
         return [dict(r) for r in cur.fetchall()]
 
 def get_schedule(sid):
@@ -930,9 +943,13 @@ def get_graph_version(version_id):
         return dict(row) if row else None
 
 # ── metrics ───────────────────────────────────────────────────────────────
-def get_run_metrics(workspace_id: int | None = None):
+def get_run_metrics(workspace_id: int | None = None, graph_ids: list | None = None):
+    """Dashboard numbers; graph_ids limits them to runs of these flows (None = all)."""
     ws_filter = "(r.workspace_id = %s OR r.workspace_id IS NULL)" if workspace_id is not None else "TRUE"
     ws_params = [workspace_id] if workspace_id is not None else []
+    if graph_ids is not None:
+        ws_filter += " AND r.graph_id = ANY(%s)"
+        ws_params.append(graph_ids)
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
@@ -1015,7 +1032,7 @@ def get_run_metrics(workspace_id: int | None = None):
 
 # ── analytics ─────────────────────────────────────────────────────────────
 
-def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
+def get_flow_analytics(days: int = 30, workspace_id: int | None = None, graph_ids: list | None = None) -> list:
     """Per-flow performance stats for the last N days.
 
     Returns a list of dicts ordered by total runs descending:
@@ -1051,10 +1068,11 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
             WHERE r.created_at >= NOW() - (%(days)s || ' days')::interval
               AND r.status IN ('succeeded', 'failed')
               AND (%(ws)s::int IS NULL OR r.workspace_id = %(ws)s OR r.workspace_id IS NULL)
+              AND (%(ids)s::int[] IS NULL OR r.graph_id = ANY(%(ids)s::int[]))
             GROUP BY r.graph_id, flow_name, script
             ORDER BY total DESC
             LIMIT 50
-        """, {"days": days, "ws": workspace_id})
+        """, {"days": days, "ws": workspace_id, "ids": graph_ids})
         rows = cur.fetchall()
         return [
             {
@@ -1074,7 +1092,7 @@ def get_flow_analytics(days: int = 30, workspace_id: int | None = None) -> list:
         ]
 
 
-def get_daily_analytics(days: int = 30, workspace_id: int | None = None) -> list:
+def get_daily_analytics(days: int = 30, workspace_id: int | None = None, graph_ids: list | None = None) -> list:
     """Daily run volume + average duration for the last N days.
 
     Returns a list of dicts ordered by day ascending:
@@ -1103,9 +1121,10 @@ def get_daily_analytics(days: int = 30, workspace_id: int | None = None) -> list
               ON DATE(r.created_at) = ds.day
              AND r.status IN ('succeeded', 'failed')
              AND (%(ws)s::int IS NULL OR r.workspace_id = %(ws)s OR r.workspace_id IS NULL)
+             AND (%(ids)s::int[] IS NULL OR r.graph_id = ANY(%(ids)s::int[]))
             GROUP BY ds.day
             ORDER BY ds.day
-        """, {"days": days, "ws": workspace_id})
+        """, {"days": days, "ws": workspace_id, "ids": graph_ids})
         return [dict(r) for r in cur.fetchall()]
 
 
