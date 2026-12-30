@@ -182,7 +182,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 | `action.slack` | Slack incoming webhook | `credential`/`webhook_url`, `message`, `channel` |
 | `action.discord` | Discord incoming webhook | `credential`/`webhook_url`, `message`, `username` |
 | `action.telegram` | Telegram bot message | `bot_token`, `chat_id`, `text` |
-| `action.github` | GitHub REST API | `credential`/`token`, `repo`, `action` |
+| `action.github` | GitHub REST API | `credential`/`token`, `owner`, `repo`, `action`, `issue_number`, `ref`, `tag` |
 | `action.notion` | Notion API | `credential`/`token`, `action`, `database_id` |
 | `action.google_sheets` | Sheets API via service account | `credential`, `spreadsheet_id`, `action`, `range` |
 | `action.sftp` | SFTP/FTP file operations | `credential`, `protocol`, `operation`, `remote_path` |
@@ -369,6 +369,7 @@ OWNER_EMAIL=
 | V3 | Release v0.4.0 — the version is in `app/_version.py`, `pyproject.toml` and `frontend/package.json` (+ lock); `tests/test_version.py` checks that they and the changelog agree |
 | Flow mistakes | Placeholders that cannot be filled in, invalid filters, missing list fields and broken JSON settings fail the run; `{{input.x}}`, defaults (`\|`) and `\{{` in `_render()`; `tests/test_flow_mistakes.py` |
 | Sub-flows | Call Sub-flow, Extract to subflow (`extractSubflow()` in `canvasHelpers.js`) and HubSpot work; `run()` of every node gets `workspace_id`; `tests/test_canvas_fields.py` compares the fields in `nodeDefs.js` with what each node reads |
+| Step fields | Every canvas field of GitHub, Google Sheets and Jira works; `_chosen_token()` and `_next_address()` in `app/nodes/_utils.py` read a token and follow a redirect; `tests/test_services.py` |
 
 ---
 

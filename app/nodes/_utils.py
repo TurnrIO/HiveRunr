@@ -3,6 +3,7 @@ import ast
 import re
 import string
 import json
+from urllib.parse import urljoin, urlsplit
 from json import JSONDecodeError
 
 SAFE_BUILTINS = {'len': len, 'str': str, 'int': int, 'float': float,
@@ -206,6 +207,49 @@ def _resolve_cred_raw(cred_name: str, creds: dict):
     return raw
 
 
+def _token_from(raw: str) -> str:
+    """The token in a credential: one of its fields, or the credential itself if it is plain text."""
+    try:
+        fields = json.loads(raw)
+    except JSONDecodeError:
+        return raw.strip()
+    if not isinstance(fields, dict):
+        return raw.strip()
+    token = next((fields[k] for k in ("access_token", "token", "api_key", "key", "secret") if fields.get(k)), "")
+    return str(token).strip()
+
+
+def _chosen_token(config: dict, field: str, context: dict, creds: dict, service: str) -> str:
+    """The token typed in the step, or else the one in the credential the step names."""
+    token = _render(config.get(field) or "", context, creds).strip()
+    name  = _render(config.get("credential") or "", context, creds).strip()
+    if token:
+        return token
+    if not name:
+        raise StepError(f"{service} needs a credential or a token")
+    raw = _resolve_cred_raw(name, creds)
+    if raw is None:
+        raise StepError(f'There is no credential "{name}" in this workspace')
+    token = _token_from(raw)
+    if not token:
+        raise StepError(f'The credential "{name}" holds no token')
+    return token
+
+
+def _next_address(response, url: str) -> str | None:
+    """Where a redirect leads, or None. An answer such as 201 Created also has a Location, but is no redirect.
+
+    The token goes along, so it must be the same site.
+    """
+    location = response.headers.get("location")
+    if not location or not 300 <= response.status_code < 400:
+        return None
+    target = urljoin(url, location)
+    if urlsplit(target)[:2] != urlsplit(url)[:2]:
+        raise StepError(f"{urlsplit(url).hostname} sent the request on to another site")
+    return target
+
+
 _MISSING = object()
 
 
@@ -318,6 +362,12 @@ def _json_setting(text, name: str, empty):
     try:
         value = json.loads(text)
     except JSONDecodeError as exc:
+        try:
+            value = ast.literal_eval(text.strip())   # a filled-in list is written the way Python does
+        except (ValueError, SyntaxError, RecursionError, MemoryError):
+            value = None
+        if isinstance(value, type(empty)):
+            return value
         hint = " A filled-in value with quotes or line breaks can cause this." if "Expecting" in exc.msg or "control" in exc.msg else ""
         raise StepError(f"{name} is not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}).{hint}") from None
     if not isinstance(value, type(empty)):

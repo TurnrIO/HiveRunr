@@ -3,7 +3,7 @@ import base64, json, ipaddress, socket
 import logging
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _chosen_token, _next_address, _render, StepError
 
 NODE_TYPE = "action.github"
 LABEL = "GitHub"
@@ -62,29 +62,30 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     """Interact with GitHub REST API."""
     logger.info("GitHub action started")
 
-    token = _render(config.get('token', ''), context, creds)
-    cred_name = _render(config.get('credential', ''), context, creds)
+    token = _chosen_token(config, "token", context, creds, "GitHub")
 
-    if cred_name and creds and not token:
-        raw = _resolve_cred_raw(cred_name, creds)
-        if raw:
-            try:
-                token = json.loads(raw).get('token', raw)
-            except (JSONDecodeError, ValueError):
-                token = raw
+    def setting(*names, default=''):
+        """A setting. Older flows may use another name for it."""
+        value = next((config[n] for n in names if config.get(n)), default)
+        return str(_render(value, context, creds)).strip()
 
-    if not token:
-        raise ValueError("GitHub: no token configured")
-
-    repo = _render(config.get('repo', ''), context, creds)
-    action = config.get('action', 'get_repo')
-    number = _render(config.get('number', ''), context, creds)
-    title = _render(config.get('title', ''), context, creds)
-    body = _render(config.get('body', ''), context, creds)
-    path = _render(config.get('path', ''), context, creds)
-    branch = _render(config.get('branch', 'main'), context, creds)
-    state = _render(config.get('state', 'open'), context, creds)
-    labels = _render(config.get('labels', ''), context, creds)
+    repo   = setting('repo').strip('/')
+    owner  = setting('owner').strip('/')
+    action = config.get('action') or 'get_repo'
+    if repo and '/' not in repo:
+        if not owner:
+            raise StepError("Owner is empty")
+        repo = f'{owner}/{repo}'
+    number = setting('issue_number', 'number').lstrip('#')
+    title  = setting('title')
+    body   = setting('body')
+    path   = setting('path')
+    branch = setting('ref', 'branch')   # empty: the default branch of the repository
+    state  = setting('state', default='open')
+    labels = setting('labels')
+    label_list = [name.strip() for name in labels.split(',') if name.strip()]
+    if number and not number.isdecimal():
+        raise StepError("Issue / PR number must be a number")
 
     headers = {
         'Authorization': f'token {token}',
@@ -103,30 +104,20 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                     method, url, headers=headers,
                     timeout=httpx.Timeout(30.0), follow_redirects=False, **kw
                 )
-            except httpx.HTTPError as exc:
-                logger.error("GitHub API request error action=%s url=%s error=%s", action, url, exc)
-                raise
-            except (OSError, httpx.ConnectError, httpx.Timeout) as exc:
-                logger.error("GitHub API socket error action=%s url=%s error=%s", action, url, exc)
-                raise
-            except (AttributeError, KeyError, TypeError, ValueError) as exc:
-                logger.error("GitHub API unexpected error action=%s url=%s error=%s", action, url, exc)
-                raise
-            location = r.headers.get("location") or r.headers.get("Location")
-            if not location:
+            except (httpx.HTTPError, OSError) as exc:
+                logger.error("GitHub: connection error — %s", exc)
+                raise StepError(f"GitHub could not be reached: {exc}") from exc
+            if r.status_code >= 400:
                 try:
-                    r.raise_for_status()
-                except httpx.HTTPStatusError as exc:
-                    if exc.response.status_code in (401, 403, 404, 422):
-                        logger.warning("GitHub API client error action=%s url=%s status=%s response=%s",
-                                       action, url, exc.response.status_code, exc.response.text[:200])
-                    else:
-                        logger.error("GitHub API HTTP error action=%s url=%s status=%s response=%s",
-                                     action, url, exc.response.status_code, exc.response.text[:200])
-                    raise exc
-                except httpx.HTTPError as exc:
-                    logger.error("GitHub API network error action=%s url=%s error=%s", action, url, exc)
-                    raise exc
+                    answer = r.json()
+                    detail = "; ".join([answer.get("message", "")] + [
+                        str(e.get("message") or f"{e.get('field')} {e.get('code')}") if isinstance(e, dict) else str(e)
+                        for e in answer.get("errors") or []])
+                except (JSONDecodeError, AttributeError):
+                    detail = r.text
+                raise StepError(f"GitHub answered {r.status_code}: {detail[:300]}")
+            location = _next_address(r, url)
+            if not location:
                 return r.json() if r.content else {}
             max_redirects -= 1
             if max_redirects == 0:
@@ -149,13 +140,13 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         logger.info("GitHub: list_issues repo=%s state=%s", repo, state)
         params = {'state': state or 'open', 'per_page': 25}
         if labels:
-            params['labels'] = labels
+            params['labels'] = ','.join(label_list)
         logger.info("GitHub: completed action=%s", action)
         return {'issues': gh('GET', f'{base}/repos/{repo}/issues', params=params)}
 
     elif action == 'get_issue':
         if not repo or not number:
-            raise ValueError("GitHub get_issue: repo and number required")
+            raise ValueError("GitHub get_issue: repo and issue number required")
         logger.info("GitHub: get_issue %s#%s", repo, number)
         logger.info("GitHub: completed action=%s", action)
         return gh('GET', f'{base}/repos/{repo}/issues/{number}')
@@ -166,7 +157,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         logger.info("GitHub: create_issue repo=%s title=%s", repo, title[:50])
         payload = {'title': title, 'body': body}
         if labels:
-            payload['labels'] = [l.strip() for l in labels.split(',')]
+            payload['labels'] = label_list
         result = gh('POST', f'{base}/repos/{repo}/issues', json=payload)
         logger.info("GitHub: completed action=%s issue_url=%s", action, result.get('html_url', ''))
         return result
@@ -189,7 +180,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         if not repo:
             raise ValueError("GitHub list_commits: repo required")
         logger.info("GitHub: list_commits repo=%s branch=%s", repo, branch)
-        result = {'commits': gh('GET', f'{base}/repos/{repo}/commits', params={'sha': branch, 'per_page': 20})}
+        result = {'commits': gh('GET', f'{base}/repos/{repo}/commits', params={**({'sha': branch} if branch else {}), 'per_page': 20})}
         logger.info("GitHub: completed action=%s count=%s", action, len(result.get('commits', [])))
         return result
 
@@ -207,8 +198,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             raise ValueError("GitHub get_file: repo and path required")
         _check_path_traversal(path, "get_file")
         logger.info("GitHub: get_file repo=%s path=%s branch=%s", repo, path, branch)
-        ref = branch
-        data = gh('GET', f'{base}/repos/{repo}/contents/{path}', params={'ref': ref})
+        data = gh('GET', f'{base}/repos/{repo}/contents/{path}', params={'ref': branch} if branch else {})
         text = (
             base64.b64decode(data.get('content', ''))
             .decode('utf-8', errors='replace')
@@ -219,10 +209,11 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         return result
 
     elif action == 'create_release':
-        if not repo or not title:
-            raise ValueError("GitHub create_release: repo and title (tag name) required")
-        logger.info("GitHub: create_release repo=%s tag=%s", repo, title)
-        payload = {'tag_name': title, 'name': title, 'body': body, 'draft': False}
+        tag = setting('tag') or title
+        if not repo or not tag:
+            raise ValueError("GitHub create_release: repo and tag required")
+        logger.info("GitHub: create_release repo=%s tag=%s", repo, tag)
+        payload = {'tag_name': tag, 'name': title or tag, 'body': body, 'draft': False}
         result = gh('POST', f'{base}/repos/{repo}/releases', json=payload)
         logger.info("GitHub: completed action=%s release_url=%s", action, result.get('html_url', ''))
         return result

@@ -144,7 +144,7 @@ def test_hubspot_uses_the_chosen_credential(hubspot, config, token):
 
 
 @pytest.mark.parametrize("config, reason", [
-    ({"credential": "nope"}, 'no credential "nope"'), ({"credential": "empty"}, "holds no access token"),
+    ({"credential": "nope"}, 'no credential "nope"'), ({"credential": "empty"}, "holds no token"),
     ({"credential": "plain", "object_id": ""}, "Object ID is empty"), ({"creds": {}}, "needs a credential"),
 ])
 def test_hubspot_mistakes(hubspot, config, reason):
