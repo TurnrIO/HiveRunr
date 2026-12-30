@@ -132,10 +132,10 @@ export function Dashboard({ showToast }) {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 12px", marginBottom: 16 }}>
         <h1 className="page-title" style={{ marginBottom: 0 }}>Dashboard</h1>
         {activeWorkspace && (
-          <span style={{
+          <span title={`Workspace: ${activeWorkspace.name}`} style={{
             fontSize: 11, color: "var(--accent-2)", background: "var(--accent-soft)",
             border: "1px solid var(--accent-border)", borderRadius: 12,
             padding: "3px 10px", display: "flex", alignItems: "center", gap: 5,

@@ -382,7 +382,7 @@ Pick the next item off the top. Cross it off and add a "Completed sprints" row w
 
 73. ~~**Canvas: trigger node "first run" hint** — when a flow has a trigger.cron or trigger.webhook node but has never run, show a subtle hint in the config panel explaining how to fire it for the first time.~~ ✓ Done
 
-74. **Dashboard: show workspace name** — the Dashboard doesn't tell you which workspace you're viewing. Add a subtle "Workspace: {name}" chip near the page title.
+74. ~~**Dashboard: show workspace name** — the Dashboard doesn't tell you which workspace you're viewing. Add a subtle "Workspace: {name}" chip near the page title.~~ ✓ Done
 
 ---
 
