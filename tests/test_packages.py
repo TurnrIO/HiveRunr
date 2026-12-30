@@ -146,6 +146,7 @@ def test_s3_stores_a_pdf_as_it_is(monkeypatch):
 # ── PDF ───────────────────────────────────────────────────────────────────────
 
 def pages(html, **config):
+    pytest.importorskip("xhtml2pdf", reason="left out of requirements.txt for now")
     from pypdf import PdfReader
     out = action_pdf.run({"html": html, **config}, {}, {"name": "Zoë"}, LOG)
     return PdfReader(io.BytesIO(base64.b64decode(out["pdf_bytes"]))).pages
@@ -158,8 +159,14 @@ def test_pdf(html):
     assert (round(page.mediabox.width), round(page.mediabox.height)) == (792, 612)
 
 
+def test_pdf_says_why_it_cannot_run(monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "xhtml2pdf", None)
+    with pytest.raises(StepError, match="not available yet"):
+        action_pdf.run({"html": "x"}, {}, {}, LOG)
+
+
 def test_pdf_cannot_load_files_of_the_server(tmp_path):
-    from PIL import Image
+    Image = pytest.importorskip("PIL.Image", reason="comes with xhtml2pdf")
     picture = tmp_path / "a.png"
     Image.new("RGB", (9, 9), "red").save(picture)
     data = "data:image/png;base64," + base64.b64encode(picture.read_bytes()).decode()
