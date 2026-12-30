@@ -1,6 +1,5 @@
 """Runs router — list, delete, trim, replay, stream."""
 import json
-from json import JSONDecodeError
 import logging
 import os
 import time as _time
@@ -395,7 +394,8 @@ def api_stream_run(task_id: str, request: Request):
 
     If the run is already finished when the client connects, replays
     node_done events from stored traces then fires run_done immediately.
-    Falls back to DB polling if Redis pub/sub is unavailable.
+    Otherwise sends every event since the run started, then new ones as they
+    happen. Falls back to DB polling if Redis is unavailable.
     """
     _check_admin(request)
 
@@ -416,16 +416,14 @@ def api_stream_run(task_id: str, request: Request):
                         "error": (run.get("result") or {}).get("error")})
             return
 
-        # ── Subscribe to Redis pub/sub ─────────────────────────────────────
-        pubsub = None
+        # ── Read the run's Redis stream from its start ─────────────────────
+        key, last_id = f"run:{task_id}:stream", "0"
         try:
             r = _redis.from_url(REDIS_URL, socket_connect_timeout=2,
                                 socket_timeout=2)
             r.ping()
-            pubsub = r.pubsub(ignore_subscribe_messages=True)
-            pubsub.subscribe(f"run:{task_id}:stream")
-        except (AttributeError, OSError, RuntimeError, _redis.RedisError):
-            pubsub = None  # fall through to polling-only path
+        except (OSError, _redis.RedisError):
+            r = None  # fall through to polling-only path
 
         deadline       = _time.time() + 300   # 5-minute hard timeout
         last_db_check  = _time.time()
@@ -434,22 +432,17 @@ def api_stream_run(task_id: str, request: Request):
         try:
             while _time.time() < deadline:
                 # Redis path
-                if pubsub:
+                if r:
                     try:
-                        msg = pubsub.get_message(timeout=0.3)
+                        found = r.xread({key: last_id}, block=300)
                     except (OSError, _redis.RedisError):
-                        msg = pubsub = None  # Redis went away — poll the DB instead
-                    if msg:
-                        raw = msg["data"]
-                        if isinstance(raw, bytes):
-                            raw = raw.decode()
-                        try:
-                            event = json.loads(raw)
-                        except JSONDecodeError:
-                            continue
-                        yield f"data: {raw}\n\n"
-                        if event.get("type") == "run_done":
-                            return
+                        found = r = None  # Redis went away — poll the DB instead
+                    if found:
+                        for last_id, fields in found[0][1]:
+                            raw = fields[b"event"].decode()
+                            yield f"data: {raw}\n\n"
+                            if json.loads(raw).get("type") == "run_done":
+                                return
                         last_db_check = _time.time()
                         continue
 
@@ -458,12 +451,12 @@ def api_stream_run(task_id: str, request: Request):
                     yield ": ping\n\n"
                     last_heartbeat = _time.time()
 
-                # DB fallback check every 3 s (catches Redis pub/sub misses)
+                # DB fallback check every 3 s (catches a run that ended without an event)
                 if _time.time() - last_db_check > 3:
                     last_db_check = _time.time()
                     run = get_run_by_task(task_id)
                     if run and run.get("status") in TERMINAL:
-                        # Run finished but pub/sub event was missed — replay
+                        # Run finished but sent no final event — replay
                         traces = run.get("traces") or []
                         for t in traces:
                             yield _sse({**t, "type": "node_done"})
@@ -472,16 +465,12 @@ def api_stream_run(task_id: str, request: Request):
                         return
 
                 # No Redis and no completion yet — short sleep to avoid busy-spin
-                if not pubsub:
+                if not r:
                     _time.sleep(0.5)
 
         finally:
-            if pubsub:
-                try:
-                    pubsub.unsubscribe()
-                    pubsub.close()
-                except (AttributeError, RuntimeError, OSError, _redis.RedisError):
-                    pass
+            if r:
+                r.close()
 
         # Timeout — send a synthetic done event so the client doesn't hang
         yield _sse({"type": "run_done", "status": "timeout",

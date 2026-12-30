@@ -341,6 +341,7 @@ OWNER_EMAIL=
 | First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx`: the canvas only shows the empty state of `ConfigPanel`, so hints added there are never seen |
 | Schedules | Canvas schedules are listed, and saving a flow only changes its own: `schedules.node_id` (migration 0019) links a schedule to its Cron step, NULL means made on the Schedules page; editing, pausing and deleting work; weekday numbers count from Sunday; one invalid schedule no longer stops the scheduler |
 | Permissions | Viewers and limited API tokens are refused on every endpoint that changes something. `tests/test_endpoint_permissions.py` walks all routes |
+| Live feed | Run events go to a short-lived Redis stream (`run:<task_id>:stream`) instead of pub/sub, so a canvas that connects after a run started still gets every step |
 
 ---
 

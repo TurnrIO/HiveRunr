@@ -10,6 +10,7 @@ flows and delete them again, so use a test stack rather than a live install.
 
 A new admin page needs an entry in PAGES; test_every_menu_page_is_covered fails without one.
 """
+import json
 import os
 import re
 
@@ -311,6 +312,16 @@ def test_canvas_shows_the_status_of_each_step(page, make_flow):
 
     # The run also shows up in the flow's history
     expect(page.locator("select option", has_text=re.compile(r"^#\d+ ✓"))).to_have_count(1)
+
+
+def test_live_feed_includes_what_happened_before_connecting(page, make_flow):
+    graph_id = make_flow("e2e feed", ("trigger.manual", {}), ("action.delay", {"seconds": 2}))
+    task_id = page.request.post(f"/api/graphs/{graph_id}/run", data={}).json()["task_id"]
+    page.wait_for_timeout(1000)   # the first step is done and the delay is running
+    feed = page.request.get(f"/api/runs/{task_id}/stream").text()
+    events = [json.loads(line[6:]) for line in feed.splitlines() if line.startswith("data: ")]
+    assert [e["type"] for e in events if e["type"] != "log"] == [
+        "node_start", "node_done", "node_start", "node_done", "run_done"]
 
 
 def test_canvas_marks_the_failed_step(page, make_flow):

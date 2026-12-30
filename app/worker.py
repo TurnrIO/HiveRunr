@@ -240,20 +240,25 @@ def enqueue_script(self, script_name: str, payload: dict):
 
 
 def _make_run_publisher(task_id: str):
-    """Return a publish(event_dict) callable that pushes to Redis pub/sub.
+    """Return a publish(event_dict) callable that adds to the run's Redis stream.
 
-    The channel name is  run:<task_id>:stream  — the same key the SSE
-    endpoint subscribes to.  Returns None (silently) if Redis is unavailable.
+    The SSE endpoint reads the stream  run:<task_id>:stream  from its start, so
+    a page that connects after the run began still gets every event.  The stream
+    is temporary: once a run is over, its traces are in the database.
+    Returns None (silently) if Redis is unavailable.
     """
     try:
         import redis as _redis
         r = _redis.from_url(broker, socket_connect_timeout=2, socket_timeout=2)
-        r.ping()
-        channel = f"run:{task_id}:stream"
+        key = f"run:{task_id}:stream"
+        r.delete(key)   # events of an earlier attempt, which end in "retrying"
 
         def _publish(event: dict):
             try:
-                r.publish(channel, json.dumps(event, default=str))
+                pipe = r.pipeline()
+                pipe.xadd(key, {"event": json.dumps(event, default=str)}, maxlen=1000)
+                pipe.expire(key, 60 if event.get("type") == "run_done" else 300)
+                pipe.execute()
             except (OSError, RuntimeError, _redis.RedisError):
                 pass  # non-fatal — fall back to DB polling on the client
 

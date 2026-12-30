@@ -1,4 +1,6 @@
 """Starting runs with and without a working broker."""
+import itertools
+import json
 import unittest.mock as mock
 
 import kombu.exceptions
@@ -124,9 +126,24 @@ def test_broker_check(monkeypatch):
 
 def test_run_publisher_is_none_without_redis(monkeypatch):
     client = mock.MagicMock()
-    client.ping.side_effect = redis.exceptions.ConnectionError("refused")
+    client.delete.side_effect = redis.exceptions.ConnectionError("refused")
     monkeypatch.setattr("redis.from_url", lambda *a, **kw: client)
     assert worker._make_run_publisher("t") is None
+
+
+def test_live_feed_polls_the_database_when_redis_goes_away(monkeypatch):
+    from app.routers import runs
+    client = mock.MagicMock()
+    client.xread.side_effect = redis.exceptions.ConnectionError("gone")
+    monkeypatch.setattr("redis.from_url", lambda *a, **kw: client)
+    clock = itertools.count()
+    monkeypatch.setattr(runs, "_time", mock.Mock(time=lambda: next(clock)))
+    monkeypatch.setattr(runs, "_check_admin", lambda request: {})
+    monkeypatch.setattr(runs, "get_run_by_task", mock.Mock(side_effect=[
+        {"status": "running"}, {"status": "succeeded", "traces": [{"node_id": "a"}], "result": {}}]))
+    monkeypatch.setattr(runs, "StreamingResponse", lambda gen, **kw: list(gen))
+    events = [json.loads(e.removeprefix("data: ")) for e in runs.api_stream_run("t", None)]
+    assert [e["type"] for e in events] == ["node_done", "run_done"]
 
 
 def test_status_pages_report_an_outage(monkeypatch):
