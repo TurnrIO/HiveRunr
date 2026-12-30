@@ -170,7 +170,7 @@ def api_get_ratelimit(request: Request):
     # Attach live per-token counters from Redis
     counters = []
     try:
-        r = _redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"))
+        r = _redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"), decode_responses=True)
         keys = r.keys("wh_rate:*")
         for k in sorted(keys)[:50]:  # cap at 50 entries
             token = k.split(":", 1)[1] if ":" in k else k
