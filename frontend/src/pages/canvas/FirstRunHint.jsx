@@ -20,7 +20,7 @@ export function FirstRunHint({ type, graph, nodeConfig, runStatus }) {
   }, [relevant, graph?.id, runStatus]);
 
   if (!relevant || !neverRun) return null;
-  if (type === "trigger.webhook" && !graph) return null;  // the URL panel already says to save first
+  if (type === "trigger.webhook" && !graph?.webhook_token) return null;  // the URL panel says why there is no URL
 
   const run = <>close this panel and press <strong>▶ Run</strong></>;
   let text;

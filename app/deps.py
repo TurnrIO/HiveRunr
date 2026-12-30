@@ -220,6 +220,16 @@ def _check_flow_access(user_or_request, graph_id: int, required_role: str = "vie
     return user
 
 
+def _may_run_flow(user: dict, graph_id: int) -> bool:
+    """Whether this user or API token may start the flow."""
+    try:
+        _check_token_scope(user, "run")
+        _check_flow_access(user, graph_id, "runner")
+    except HTTPException:
+        return False
+    return True
+
+
 def _visible_graph_ids(user: dict) -> list[int] | None:
     """The flows whose data this user may see, or None for all of them.
 
