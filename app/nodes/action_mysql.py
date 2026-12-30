@@ -32,7 +32,7 @@ import re
 import socket
 from json import JSONDecodeError
 
-from ._utils import _render, _resolve_cred_raw
+from ._utils import _render, _resolve_cred_raw, StepError
 
 logger = logging.getLogger(__name__)
 
@@ -132,16 +132,15 @@ def _connect(kw: dict):
 
 
 def _normalize_params(raw: str, context: dict, creds: dict):
+    """The query parameters. A single value may be given without a list."""
     if not raw or not raw.strip():
         return []
-    rendered = _render(raw.strip(), context, creds)
     try:
-        val = json.loads(rendered)
-        if isinstance(val, (list, tuple)):
-            return list(val)
-        return [val]
-    except (JSONDecodeError, TypeError):
-        return []
+        val = json.loads(_render(raw, context, creds))
+    except JSONDecodeError as exc:
+        raise StepError('Params is not valid JSON. Write a list, with text in quotes: ["{{input.name}}", 5]. '
+                        f"({exc.msg}, column {exc.colno})") from None
+    return val if isinstance(val, list) else [val]
 
 
 # ── Node entry point ──────────────────────────────────────────────────────────

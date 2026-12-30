@@ -2,7 +2,7 @@
 import json
 import logging
 from json import JSONDecodeError
-from app.nodes._utils import _render
+from app.nodes._utils import _json_setting, _render
 
 logger = logging.getLogger(__name__)
 
@@ -20,11 +20,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     if not target_id:
         raise ValueError("Call Graph: 'target_graph_id' is required")
 
-    if config.get('payload'):
-        try:
-            sub_payload = json.loads(_render(config['payload'], context, creds))
-        except (JSONDecodeError, ValueError):
-            sub_payload = {}
+    sub_payload = _json_setting(_render(config.get('payload'), context, creds), "Payload", {})
 
     sub_payload = {**inp, **sub_payload} if isinstance(inp, dict) else sub_payload
 

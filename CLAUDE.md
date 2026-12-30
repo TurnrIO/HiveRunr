@@ -132,7 +132,7 @@ Each node is a Python module in `app/nodes/` that exports:
 
 The registry (`__init__.py`) auto-discovers all modules on startup. Custom nodes in `app/nodes/custom/` are hot-reloadable via the admin API.
 
-Template rendering: `_render(text, context, creds)` in `_utils.py` resolves `{{node_id.field}}` and `{{creds.name.field}}` in any string config value.
+Template rendering: `_render(text, context, creds)` in `_utils.py` resolves `{{node_id.field}}`, `{{input.field}}` and `{{creds.name.field}}` in any string config value, and fails when it cannot.
 
 **Canvas UI**: each node must also have an entry in
 `frontend/src/pages/canvas/nodeDefs.js` with `label`, `icon`, `color`,
@@ -214,6 +214,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
 - **A step that fails** — raise an exception, or return `{"__error": "message", …}`; both fail the run unless the step's `fail_mode` is `continue`. Never report a failure under another key, such as `error` or `ok: false` alone.
 - **Loops** — `_LoopPlan` in `app/core/executor.py` decides which steps run per item: everything behind `body`, up to an Aggregate step or a step that also waits for `done`. They run through `_run_sequential` like any other step, and get one trace with `runs`. Never rely on a step in a loop running outside it.
+- **Mistakes must fail** — `_render()` raises `StepError` for a placeholder it cannot fill in. In a node, read JSON settings with `_json_setting()` and list fields with `_input_field()` from `app/nodes/_utils.py`; never fall back to an empty value. `StepError` is shown as it is, so write it for the person who made the flow, without the value of a setting.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
@@ -366,6 +367,7 @@ OWNER_EMAIL=
 | Failed steps | A returned `__error` counts as a failure (`_returned_error()` in `executor.py`), also inside loops; failed runs keep their traces |
 | Loops | Every step in a loop runs exactly once per item (`_LoopPlan`), with its own conditions, retries and inner loops; Aggregate gets every item; `tests/test_loops.py` |
 | V3 | Release v0.4.0 — the version is in `app/_version.py`, `pyproject.toml` and `frontend/package.json` (+ lock); `tests/test_version.py` checks that they and the changelog agree |
+| Flow mistakes | Placeholders that cannot be filled in, invalid filters, missing list fields and broken JSON settings fail the run; `{{input.x}}`, defaults (`\|`) and `\{{` in `_render()`; `tests/test_flow_mistakes.py` |
 
 ---
 

@@ -6,7 +6,7 @@ import urllib.parse
 import json
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, _json_setting
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.notion"
@@ -125,15 +125,9 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
         body = {}
         if config.get('filter_json'):
-            try:
-                body['filter'] = json.loads(_render(config['filter_json'], context, creds))
-            except (JSONDecodeError, ValueError):
-                pass
+            body['filter'] = _json_setting(_render(config['filter_json'], context, creds), "Filter", {})
         if config.get('sorts_json'):
-            try:
-                body['sorts'] = json.loads(_render(config['sorts_json'], context, creds))
-            except (JSONDecodeError, ValueError):
-                pass
+            body['sorts'] = _json_setting(_render(config['sorts_json'], context, creds), "Sorts", [])
         try: page_size = int(_render(str(config.get('page_size', 50)), context, creds))
         except (ValueError, TypeError): page_size = 50
         body['page_size'] = page_size

@@ -4,6 +4,19 @@ All notable changes are documented here, newest first.
 
 ---
 
+## [Unreleased]
+
+### Mistakes in a flow are reported
+- **Placeholders** — a run fails when a `{{placeholder}}` cannot be filled in, and says why. It used to send the placeholder as text. For a value that may be missing, write `{{step.field | other text}}`; to keep the braces, write `\{{text}}`
+- **`{{input.field}}`** is what the step receives, as the examples in the step editor already suggested. `{{upstream.field}}` does the same
+- **Filters** — an invalid filter fails instead of keeping every item. For RSS and email it used to skip the message; email now stays unread when the filter fails
+- **List fields** — Loop and Filter fail when the input has no such field, and accept a path such as `body.items`
+- **Settings with broken JSON**, such as headers, query parameters or cases, fail instead of being ignored
+- **Email Trigger** works with a saved credential
+- **Set Variable** also works in flows that run steps at the same time
+
+---
+
 ## [0.4.0] — 2026-12-30 — Results You Can Trust
 
 A flow that says *succeeded* now did what it should, and one that did not says so and why. Every page, template and example works, and the interface is calmer. **Read the upgrade notes below before updating.**

@@ -21,7 +21,7 @@ import email.header as _email_header
 import imaplib
 import re as _re
 import logging
-from ._utils import _render, _safe_eval
+from ._utils import _json_setting, _render, _resolve_cred_raw, _safe_eval, StepError
 
 logger = logging.getLogger(__name__)
 
@@ -93,14 +93,13 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
     creds = creds or {}
 
     # Credential lookup
-    cred_name = _render(config.get("credential", ""), context, creds)
-    cred      = creds.get(cred_name, {})
+    cred = _json_setting(_resolve_cred_raw(_render(config.get("credential", ""), context, creds), creds), "The mailbox credential", {})
 
     # Connection parameters — config overrides credential fields
-    host     = _render(config.get("host",     cred.get("host",     "")), context, creds).strip()
-    port_raw = _render(config.get("port",     str(cred.get("port", "993"))), context, creds)
-    username = _render(config.get("username", cred.get("username", "")), context, creds).strip()
-    password = _render(config.get("password", cred.get("password", "")), context, creds)
+    host     = _render(config.get("host") or "",     context, creds).strip() or str(cred.get("host", "")).strip()
+    port_raw = _render(config.get("port") or "",     context, creds) or cred.get("port", 993)
+    username = _render(config.get("username") or "", context, creds).strip() or str(cred.get("username", "")).strip()
+    password = _render(config.get("password") or "", context, creds) or str(cred.get("password", ""))
     use_ssl_raw = str(cred.get("use_ssl", config.get("use_ssl", "true"))).lower()
     use_ssl  = use_ssl_raw not in ("false", "0", "no")
 
@@ -179,14 +178,15 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
         # Take the most-recent N message IDs
         ids = all_ids[-max_msg:]
 
-        emails = []
+        emails, read = [], []
         for uid in ids:
-            typ2, raw = conn.fetch(uid, "(RFC822)")
+            typ2, raw = conn.fetch(uid, "(BODY.PEEK[])")
             if typ2 != "OK" or not raw or raw[0] is None:
                 continue
             raw_bytes = raw[0][1] if isinstance(raw[0], tuple) else raw[0]
             if not isinstance(raw_bytes, bytes):
                 continue
+            read.append(uid)
             msg = _email_module.message_from_bytes(raw_bytes)
 
             plain, html = _get_body(msg)
@@ -208,13 +208,13 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
                     keep = _safe_eval(filter_expr, {"email": entry, "re": _re})
                     if not keep:
                         continue
-                except (SyntaxError, ValueError, NameError, TypeError) as exc:
-                    logger.info("[trigger.email] Filter expression error: %s — skipping message", exc)
-                    continue
+                except Exception as exc:
+                    raise StepError(f"The filter does not work for email \"{entry['subject'][:50]}\": {type(exc).__name__}: {exc}") from exc
 
             emails.append(entry)
 
-            if mark_read:
+        if mark_read:   # only at the end: after a failure they must be found again
+            for uid in read:
                 conn.store(uid, "+FLAGS", r"\Seen")
 
         logger.info("[trigger.email] Fetched %s message(s) from %s", len(emails), folder)

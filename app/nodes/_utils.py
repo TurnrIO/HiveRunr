@@ -175,7 +175,14 @@ def _safe_eval(expr: str, local_vars: dict) -> bool:
         raise ValueError(f"Expression evaluation error: {e}")
 
 
-_TMPL = re.compile(r'\{\{([^}]+)\}\}')
+class StepError(RuntimeError):
+    """A failure whose message is already written for the person who made the flow."""
+
+
+# {{…}}, or \\{{…}} for text that must stay as it is
+_TMPL = re.compile(r'(\\)?\{\{([^}]+)\}\}')
+# What refers to a step or credential: a name, perhaps with a path. Other text between {{ }} is left alone.
+_REFERENCE = re.compile(r'[\w-]+([.\[].*)?', re.S)
 
 
 def _resolve_cred_raw(cred_name: str, creds: dict):
@@ -216,66 +223,117 @@ def _lookup(value, path: str):
     return value
 
 
-def _render(text: str, ctx: dict, creds: dict = None, predecessor_ids=None) -> str:
-    """
-    Render template variables in text.
-    Supports:
-    - {{node_id.field}} — reference output of a previous node, also deeper:
-      {{node_id.body.user.name}}, {{node_id.items[0].title}} or {{node_id.items.0.title}}
-    - {{creds.name}} or {{creds.name.field}} — credential vault access
+def _fields_of(value) -> str:
+    names = [str(k) for k in value if not str(k).startswith('__')] if isinstance(value, dict) else []
+    return f"; it has: {', '.join(names[:12])}{', …' if len(names) > 12 else ''}" if names else ""
 
-    Args:
-        predecessor_ids: set of node IDs that are actual predecessors of the
-            current node in the execution graph. Node references outside this
-            set are treated as unsafe and return the placeholder unchanged,
-            preventing cross-node data exfiltration via template injection.
-            When None (default), no graph-based restriction is applied
-            (backward-compatible for direct callers not invoked via executor).
+
+def _find(key: str, ctx: dict, creds: dict):
+    """The value a placeholder refers to. Raises LookupError with the reason if there is none."""
+    name, _, path = key.partition('.')
+    if name == 'creds' and path and 'creds' not in ctx:
+        cred_name, _, field = path.strip().partition('.')
+        raw = creds.get(cred_name)
+        if raw is None:
+            raise LookupError(f'there is no credential "{cred_name}" in this workspace')
+        if not field:
+            return raw
+        try:
+            value = json.loads(raw).get(field)
+        except (JSONDecodeError, AttributeError):
+            value = None
+        if value is None:
+            raise LookupError(f'the credential "{cred_name}" has no field "{field}"')
+        return value
+
+    name, bracket, rest = key.partition('[') if '[' in name else (name, '', path)
+    path = bracket + rest
+    if name in ctx:
+        value = ctx[name]
+    elif name in ('input', 'upstream') and '__input__' in ctx:
+        value = ctx['__input__']
+    elif name == 'item':
+        raise LookupError('"item" only exists in the steps of a loop')
+    else:
+        raise LookupError(f'no step with the ID "{name}" has run before this one')
+    if not path:
+        return value
+    found = _lookup(value, path)
+    if found is _MISSING:
+        if isinstance(value, dict) and value.get('__error'):
+            raise LookupError(f'"{name}" failed, so it has no "{path}"')
+        raise LookupError(f'"{name}" has no "{path}"{_fields_of(value)}')
+    return found
+
+
+def _render(text: str, ctx: dict, creds: dict = None, predecessor_ids=None, strict: bool = True) -> str:
+    """
+    Fill in the placeholders in text:
+    - {{node_id}}, {{node_id.field}} — output of a previous step, also deeper:
+      {{node_id.body.user.name}}, {{node_id.items[0].title}} or {{node_id.items.0.title}}
+    - {{input.field}} — what this step receives; {{upstream.field}} is the same
+    - {{creds.name}} or {{creds.name.field}} — a credential
+    - {{node_id.field | text}} — text is used when there is no such value; it may be empty
+    - \\{{text}} — stays as {{text}}
+
+    Raises StepError when a placeholder cannot be filled in. With strict=False
+    it is left as it is.
+
+    predecessor_ids: when given, only these steps may be referred to.
     """
     if not isinstance(text, str):
         return text
 
     def replace(m):
-        key = m.group(1).strip()
-
-        # Credential vault: {{creds.name}} or {{creds.name.field}}
-        if key.startswith('creds.') and creds is not None:
-            rest  = key[6:].strip()
-            parts = rest.split('.', 1)
-            cred_name  = parts[0]
-            cred_field = parts[1] if len(parts) > 1 else None
-            raw = creds.get(cred_name)
-            if raw is None:
-                return m.group(0)
-            if cred_field:
-                try:
-                    data = json.loads(raw)
-                    val  = data.get(cred_field)
-                    return str(val) if val is not None else m.group(0)
-                except (JSONDecodeError, AttributeError):
-                    return m.group(0)
-            return raw
-
-        # Context reference: {{node_id.field}} or {{node_id}}
-        parts = key.split('.', 1)
-        node_id = parts[0]
-        field   = parts[1] if len(parts) > 1 else None
-
-        # Guard: only allow references to actual predecessors in the graph
-        # when predecessor_ids is explicitly provided (via executor path)
-        if predecessor_ids is not None and node_id not in predecessor_ids:
+        key, has_default, default = m.group(2).partition('|')
+        key = key.strip()
+        if m.group(1):
+            return m.group(0)[1:]
+        if not _REFERENCE.fullmatch(key):
             return m.group(0)
-
-        val = ctx.get(node_id)
-        if val is None:
-            return m.group(0)
-        if field:
-            val = _lookup(val, field)
-            if val is _MISSING:
+        try:
+            name = re.split(r'[.\[]', key, maxsplit=1)[0]
+            if predecessor_ids is not None and name != 'creds' and name not in predecessor_ids:
+                raise LookupError(f'"{name}" is not connected to this step')
+            value = _find(key, ctx, creds or {})
+            if value is None and has_default:
+                return default.strip()
+            return str(value)
+        except LookupError as exc:
+            if has_default:
+                return default.strip()
+            if not strict:
                 return m.group(0)
-        return str(val) if not isinstance(val, str) else val
+            raise StepError(f"{{{{{key}}}}} cannot be filled in: {exc.args[0]}") from None
 
     return _TMPL.sub(replace, text)
+
+
+def _json_setting(text, name: str, empty):
+    """Read a setting that must hold JSON of the same type as empty, which is returned for a blank one."""
+    if not isinstance(text, str):
+        return empty if text is None else text
+    if not text.strip():
+        return empty
+    try:
+        value = json.loads(text)
+    except JSONDecodeError as exc:
+        hint = " A filled-in value with quotes or line breaks can cause this." if "Expecting" in exc.msg or "control" in exc.msg else ""
+        raise StepError(f"{name} is not valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}).{hint}") from None
+    if not isinstance(value, type(empty)):
+        kind = "a list: [...]" if isinstance(empty, list) else "an object: {...}"
+        raise StepError(f"{name} must be {kind}")
+    return value
+
+
+def _input_field(inp, field: str):
+    """The part of the input that a step's field setting names; all of it when the setting is blank."""
+    if not field or not isinstance(inp, dict):
+        return inp
+    value = _lookup(inp, field)
+    if value is _MISSING:
+        raise StepError(f'The input has no field "{field}"{_fields_of(inp)}')
+    return value
 
 
 def hide_address(text) -> str:

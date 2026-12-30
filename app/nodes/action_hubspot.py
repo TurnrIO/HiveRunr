@@ -7,7 +7,7 @@ from urllib import parse as urllib_parse
 
 import httpx
 from json import JSONDecodeError
-from app.nodes._utils import _render
+from app.nodes._utils import _render, _json_setting
 
 logger = logging.getLogger(__name__)
 NODE_TYPE = "action.hubspot"
@@ -185,8 +185,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         try: limit = int(_render(config.get("limit", "20"), context, creds))
         except (ValueError, TypeError): limit = 20
         after_cursor = _render(config.get("after", ""), context, creds)
-        try:   filters = json.loads(filters_raw) if isinstance(filters_raw, str) else filters_raw
-        except JSONDecodeError: filters = []
+        filters = _json_setting(filters_raw, "Filters", [])
         body = {"filterGroups": [{"filters": filters}], "limit": min(limit, 200)}
         if props_str:
             body["properties"] = [p.strip() for p in props_str.split(",") if p.strip()]

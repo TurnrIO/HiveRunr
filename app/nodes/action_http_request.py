@@ -7,7 +7,7 @@ import urllib.parse
 from json import JSONDecodeError
 
 import httpx
-from app.nodes._utils import _render, _resolve_cred_raw
+from app.nodes._utils import _render, _resolve_cred_raw, _json_setting
 
 NODE_TYPE = "action.http_request"
 LABEL = "HTTP Request"
@@ -113,11 +113,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── Headers ───────────────────────────────────────────────────────────
     if config.get("headers_json"):
-        try:
-            extra = json.loads(_render(config["headers_json"], context, creds))
-            headers.update(extra)
-        except (JSONDecodeError, ValueError):
-            pass
+        headers.update(_json_setting(_render(config["headers_json"], context, creds), "Headers", {}))
 
     # ── Body (JSON) ───────────────────────────────────────────────────────
     json_body  = None
@@ -135,10 +131,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     # ── Form data ─────────────────────────────────────────────────────────
     if config.get("form_json"):
-        try:
-            form_body = json.loads(_render(config["form_json"], context, creds))
-        except (JSONDecodeError, ValueError):
-            pass
+        form_body = _json_setting(_render(config["form_json"], context, creds), "Form data", {})
 
     # ── Timeout ───────────────────────────────────────────────────────────
     try:

@@ -65,7 +65,7 @@ class LoggingLoggerAdapter:
 
 # ── re-export _render for backward compatibility (call_graph etc) ──────────
 from app.core.settings import env_int
-from app.nodes._utils import _render  # noqa: F401
+from app.nodes._utils import StepError, _render  # noqa: F401
 
 # ── OpenTelemetry (noop when package absent or OTLP endpoint unset) ──────────
 # Import from app.telemetry — it provides real impls or safe noops depending
@@ -221,10 +221,6 @@ def _compute_levels(nodes, succ) -> list:
 
 
 # ── step failures ─────────────────────────────────────────────────────────
-class StepError(RuntimeError):
-    """A step reported a failure by returning {"__error": "..."} instead of raising."""
-
-
 def _returned_error(result) -> str | None:
     """The failure a step reports in its output, if any.
 
@@ -252,16 +248,21 @@ def _run_node(node_type, config, inp, context, logger, edges, nodes_map, creds=N
     upstream_ids = [e['source'] for e in edges if e['target'] == nid]
     # predecessor_ids: set for template injection guard in _render
     predecessor_ids = set(upstream_ids)
-    return handler(
-        config, inp, context, logger,
-        creds=creds,
-        upstream_ids=upstream_ids,
-        edges=edges,
-        nodes_map=nodes_map,
-        predecessor_ids=predecessor_ids,
-        loop_items=context.get('__loop_items__', {}).get(nid),   # for action_aggregate
-        **{k: v for k, v in kwargs.items() if k != '_nid'},
-    )
+    loop_items = context.get('__loop_items__', {}).get(nid)   # for action_aggregate
+    context['__input__'] = inp   # for {{input.field}}
+    try:
+        return handler(
+            config, inp, context, logger,
+            creds=creds,
+            upstream_ids=upstream_ids,
+            edges=edges,
+            nodes_map=nodes_map,
+            predecessor_ids=predecessor_ids,
+            loop_items=loop_items,
+            **{k: v for k, v in kwargs.items() if k != '_nid'},
+        )
+    finally:
+        context.pop('__input__', None)
 
 
 def run_one_node(node: dict, inp: Any, context: dict,
@@ -379,6 +380,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
                 if attempt > 0:
                     log.info(f"RETRY {attempt}/{retry_max} {ntype} [{nid}]")
                     time.sleep(retry_delay)
+                result = None
                 result = _run_node(
                     ntype, config, inp, context, logger,
                     edges, nodes_map, creds,
@@ -403,7 +405,7 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth):
             _n_span.set_status(_SC.ERROR, err_msg)
             _n_span.record_exception(last_err)
             if fail_mode == 'continue':
-                partial = result if isinstance(last_err, StepError) else {}
+                partial = result if isinstance(result, dict) else {}   # a step that reports its own error
                 error_out = {**partial, '__error': err_msg, '__node': nid, '__type': ntype}
                 trace['output'] = error_out
                 log.info(f"CONTINUE-ON-ERROR [{nid}]: {err_msg}")
@@ -892,6 +894,8 @@ def _apply_node_result(nid, result, trace, skip_delta, abort_or_loop,
                        nodes_map, edges, creds, logger, succ, _depth, plan, node_callback=None):
     """Apply a completed node's result to shared state. Called sequentially."""
     skip_nodes.update(skip_delta)
+    if nodes_map[nid].get('type') == 'action.set_variable' and isinstance(result, dict) and '__error' not in result:
+        context.update(result)   # steps that run at the same time each have their own context
 
     if isinstance(abort_or_loop, tuple) and abort_or_loop[0] == 'abort':
         _, exc, a_nid, a_ntype, attempts = abort_or_loop

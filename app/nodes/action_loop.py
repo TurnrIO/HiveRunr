@@ -1,7 +1,7 @@
 """Loop action node.
 """
 import logging
-from app.nodes._utils import _render
+from app.nodes._utils import _input_field, _render
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
         max_items = int(_render(config.get('max_items', '100'), context, creds) or 100)
     except (ValueError, TypeError):
         max_items = 100
-    items = inp.get(field, inp) if field and isinstance(inp, dict) else inp
+    items = _input_field(inp, field)
 
     if not isinstance(items, list):
         items = [items]

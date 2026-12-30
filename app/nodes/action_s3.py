@@ -41,7 +41,7 @@ try:
     ClientError = botocore.exceptions.ClientError
 except ImportError:
     ClientError = Exception
-from ._utils import _render, _resolve_cred_raw
+from ._utils import _render, _resolve_cred_raw, _json_setting
 
 NODE_TYPE = "action.s3"
 LABEL     = "S3 Storage"
@@ -118,10 +118,7 @@ def _op_put(s3, bucket: str, key: str, config: dict, context: dict, creds: dict)
     content_type = _render(config.get("content_type", ""), context, creds).strip() \
                    or "application/octet-stream"
     metadata_raw = _render(config.get("metadata_json", "{}"), context, creds).strip()
-    try:
-        metadata = json.loads(metadata_raw) if metadata_raw else {}
-    except JSONDecodeError:
-        metadata = {}
+    metadata = _json_setting(metadata_raw, "Metadata", {})
 
     body = content.encode("utf-8") if isinstance(content, str) else content
 

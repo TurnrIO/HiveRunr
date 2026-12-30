@@ -216,7 +216,7 @@ def _parse_atom(root: ET.Element) -> tuple[str, list[dict]]:
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def run(config, inp, context, logger, creds=None, **kwargs):
-    from app.nodes._utils import _render, _safe_eval
+    from app.nodes._utils import _render, _safe_eval, StepError
 
     logger.info("trigger.rss: starting")
 
@@ -285,8 +285,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             try:
                 if _safe_eval(filter_expr, {"entry": e, "re": re}):
                     kept.append(e)
-            except (SyntaxError, ValueError, NameError, TypeError) as exc:
-                logger.warning("trigger.rss: filter_expression error for entry '%s': %s", e.get('title', '')[:50], exc)
+            except Exception as exc:
+                raise StepError(f"The filter does not work for entry \"{e.get('title', '')[:50]}\": {type(exc).__name__}: {exc}") from exc
         entries = kept
         logger.info("trigger.rss: %d entries after filter", len(entries))
 

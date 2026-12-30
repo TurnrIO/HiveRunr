@@ -12,23 +12,22 @@ HiveRunr should be a tool you can install in ten minutes and then trust: a flow 
 
 | | What | Why |
 |---|---|---|
-| 1 | **Mistakes in a flow are reported** | An invalid filter silently keeps every item, and a placeholder that cannot be filled in is sent as literal text |
-| 2 | **Imported flows start switched off** | Importing a flow with a schedule starts that schedule at once |
-| 3 | **A switched-off step stays off** | A Cron step that is disabled in the canvas still starts its flow |
+| 1 | **Imported flows start switched off** | Importing a flow with a schedule starts that schedule at once |
+| 2 | **A switched-off step stays off** | A Cron step that is disabled in the canvas still starts its flow |
 
 ## Next: a more complete product
 
 | | What | Why |
 |---|---|---|
-| 4 | **First steps for a new install** | A short checklist on the Dashboard: set up email, add a credential, run an example, build a flow |
-| 5 | **Help inside the step editor** | Help texts exist for most steps, but the editor does not show them |
-| 6 | **Execution timeline** | After a run, show under each step how long it took compared to the others |
-| 7 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
-| 8 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
-| 9 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
-| 10 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
-| 11 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
-| 12 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
+| 3 | **First steps for a new install** | A short checklist on the Dashboard: set up email, add a credential, run an example, build a flow |
+| 4 | **Help inside the step editor** | Help texts exist for most steps, but the editor does not show them |
+| 5 | **Execution timeline** | After a run, show under each step how long it took compared to the others |
+| 6 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
+| 7 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
+| 8 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
+| 9 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
+| 10 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
+| 11 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
 
 ## Later: ideas, not promises
 

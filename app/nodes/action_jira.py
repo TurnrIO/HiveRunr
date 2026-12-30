@@ -50,7 +50,7 @@ from json import JSONDecodeError
 
 logger = logging.getLogger(__name__)
 
-from ._utils import _render, _resolve_cred_raw
+from ._utils import _render, _resolve_cred_raw, _json_setting
 
 
 NODE_TYPE = "action.jira"
@@ -372,10 +372,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
         logger.info("action.jira: create-issue project=%s type=%s summary=%r",
                     r("project_key"), r("issue_type", "Task"), r("summary")[:50])
         extra_raw = r("extra_fields")
-        try:
-            extra = json.loads(extra_raw) if extra_raw.strip() else {}
-        except JSONDecodeError:
-            extra = {}
+        extra = _json_setting(extra_raw, "Extra fields", {})
         labels_raw = r("labels")
         labels = [l.strip() for l in labels_raw.split(",") if l.strip()] if labels_raw else []
         result = _create_issue(

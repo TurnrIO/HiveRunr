@@ -77,7 +77,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             "it if you fully trust every user who can edit flows."
         )
 
-    script = _render(config.get('script', ''), context, creds)
+    script = _render(config.get('script', ''), context, creds, strict=False)   # {{ }} is also valid Python
 
     # ── audit log (always, even before exec) ─────────────────────────────
     script_hash    = hashlib.sha256(script.encode()).hexdigest()[:12]
