@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _require_run_scope, _require_manage_scope, _resolve_workspace
+from app.deps import _check_admin, _check_flow_access, _require_writer, _require_run_scope, _require_manage_scope, _resolve_workspace
 from app.core.db import (
     list_runs, delete_run, clear_runs, bulk_delete_runs, get_run_by_task, update_run, get_graph,
     trim_runs_by_count, trim_runs_by_age,
@@ -56,7 +56,7 @@ def api_run_by_task(task_id: str, request: Request):
 
 @router.delete("/api/runs/{run_id}")
 def api_delete_run(run_id: int, request: Request):
-    user = _check_admin(request)
+    user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     from app.core.db import get_conn
     import psycopg2.extras
@@ -76,7 +76,7 @@ def api_delete_run(run_id: int, request: Request):
 
 @router.delete("/api/runs")
 def api_clear_runs(request: Request):
-    user = _require_manage_scope(request)
+    user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     clear_runs(workspace_id=workspace_id)
     log_audit(user["username"], "run.clear_all", None, None,
@@ -92,7 +92,7 @@ class BulkDeleteBody(BaseModel):
 @router.post("/api/runs/bulk-delete")
 def api_bulk_delete_runs(body: BulkDeleteBody, request: Request):
     """Delete a specific set of runs by ID. Returns the count actually deleted."""
-    user = _require_manage_scope(request)
+    user = _require_writer(request)
     if not body.ids:
         return {"deleted": 0}
     workspace_id = _resolve_workspace(request, user)
@@ -115,7 +115,7 @@ def api_trim_runs(body: TrimRunsBody, request: Request):
     - `keep` (default 100): keep the N most recent runs, delete the rest.
     - `days`: delete runs older than N days (takes precedence over `keep` when set).
     """
-    user = _require_manage_scope(request)
+    user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     if body.days is not None:
         deleted = trim_runs_by_age(body.days, workspace_id=workspace_id)
@@ -147,7 +147,7 @@ class RetentionBody(BaseModel):
 
 @router.put("/api/runs/retention")
 def api_set_retention(body: RetentionBody, request: Request):
-    user = _require_manage_scope(request)
+    user = _require_writer(request)
     if body.mode not in ("count", "age"):
         raise HTTPException(422, "mode must be 'count' or 'age'")
     if body.count < 1:
@@ -191,7 +191,7 @@ class RatelimitBody(BaseModel):
 
 @router.put("/api/settings/ratelimit")
 def api_set_ratelimit(body: RatelimitBody, request: Request):
-    user = _require_manage_scope(request)
+    user = _require_writer(request)
     if body.limit < 0:
         raise HTTPException(422, "limit must be ≥ 0 (use 0 to disable)")
     if body.window < 1:
@@ -218,12 +218,13 @@ def api_cancel_run(run_id: int, request: Request):
     import psycopg2.extras
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT task_id, status, workspace_id FROM runs WHERE id=%s", (run_id,))
+        cur.execute("SELECT task_id, status, workspace_id, graph_id FROM runs WHERE id=%s", (run_id,))
         row = cur.fetchone()
     if not row:
         raise HTTPException(404, f"Run {run_id} not found")
     if workspace_id is not None and row.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Run belongs to a different workspace")
+    _check_flow_access(user, row["graph_id"], "runner")
     if row["status"] not in ("queued", "running"):
         raise HTTPException(400, f"Run is already {row['status']} — cannot cancel")
     task_id = row["task_id"]
@@ -255,12 +256,13 @@ def api_set_run_note(run_id: int, body: _NoteBody, request: Request):
     import psycopg2.extras
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT workspace_id FROM runs WHERE id=%s", (run_id,))
+        cur.execute("SELECT workspace_id, graph_id FROM runs WHERE id=%s", (run_id,))
         row = cur.fetchone()
     if not row:
         raise HTTPException(404, f"Run {run_id} not found")
     if workspace_id is not None and row.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Run belongs to a different workspace")
+    _check_flow_access(user, row["graph_id"], "runner")
     set_run_note(run_id, body.note)
     return {"ok": True, "run_id": run_id, "note": body.note or None}
 
@@ -272,7 +274,7 @@ def api_run_queue(request: Request):
     Uses Celery inspect() with a short timeout so it never blocks long.
     Falls back gracefully if the broker is unreachable.
     """
-    _require_run_scope(request)
+    _check_admin(request)
     try:
         from app.worker import app as _celery
         i = _celery.control.inspect(timeout=2)
@@ -352,6 +354,7 @@ def api_replay_run(run_id: int, request: Request, body: _ReplayBody = None):
         raise HTTPException(404, f"Run {run_id} not found")
     if workspace_id is not None and row.get("workspace_id") != workspace_id:
         raise HTTPException(403, "Run belongs to a different workspace")
+    _check_flow_access(user, row["graph_id"], "runner")
     graph_id = row["graph_id"]
     initial_payload = row["initial_payload"]
     if not graph_id:

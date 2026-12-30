@@ -207,6 +207,7 @@ the React canvas components, mainly `ConfigPanel.jsx` and related modal files.
 - **Paginated lists** — `GET /api/graphs` returns `{graphs, pagination}` and `GET /api/runs` returns `{runs, total, page, pages}`, never a plain array. In the frontend, use `listGraphs()` from `api/client.js` for flows.
 - **Redis/kombu errors are not `OSError`** — `redis.exceptions.RedisError` and `kombu.exceptions.KombuError` inherit straight from `Exception`, so catch them explicitly.
 - **Cron expressions** — always use `cron_trigger()` from `app/core/cron.py`; APScheduler's own `from_crontab` counts weekdays from Monday, so `1-5` would mean Tuesday to Saturday.
+- **`_check_admin()` accepts any signed-in user** — an endpoint that changes something also needs `_require_writer`, `_require_owner` or `_check_flow_access`. API tokens need `manage` for anything but `GET`, unless the endpoint passes `"run"`. `tests/test_endpoint_permissions.py` fails if a new endpoint has no check.
 - **New admin page** — also add it to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
 - **NODE_DEFS live in the React canvas now** — every new node needs both a
   Python module in `app/nodes/` AND a `NODE_DEFS` entry in
@@ -339,6 +340,7 @@ OWNER_EMAIL=
 | Script names | Script runs show a readable name and a "script" tag on the Runs and Metrics pages and can be searched by either name; one SQL rule, `_RUN_NAME_SQL` in `db.py`; `GET /api/runs?script=` returns one script's runs, so the Scripts page no longer shows another run's status |
 | First-run hint | Trigger steps in the canvas explain how to start a flow that has never run (`FirstRunHint.jsx`); the canvas Save button works again on existing flows. The step editor is `NodeEditorModal.jsx`: the canvas only shows the empty state of `ConfigPanel`, so hints added there are never seen |
 | Schedules | Canvas schedules are listed, and saving a flow only changes its own: `schedules.node_id` (migration 0019) links a schedule to its Cron step, NULL means made on the Schedules page; editing, pausing and deleting work; weekday numbers count from Sunday; one invalid schedule no longer stops the scheduler |
+| Permissions | Viewers and limited API tokens are refused on every endpoint that changes something. `tests/test_endpoint_permissions.py` walks all routes |
 
 ---
 
@@ -402,11 +404,11 @@ Pick the next item off the top. Cross it off and add a "Completed sprints" row w
 
 80. ~~**API rate limiting** — FastAPI routes have no `slowapi` / rate-limit middleware. All endpoints are unprotected against burst/DoS. Add `slowapi` with configurable per-IP and per-token limits on critical routes.~~ ✓ Done — IMP-BF: slowapi==0.1.9, Redis-backed Limiter, @limiter.limit("10/minute") on login, "60/minute" on webhooks
 
-81. **Scoped API tokens** — All tokens are unscoped (owner-level only). A compromised token grants full access. Implement token scopes: `runs:read`, `runs:write`, `graphs:read`, `graphs:write`, `credentials:read`, `credentials:write`, etc.
+81. ~~**Scoped API tokens** — All tokens are unscoped (owner-level only). A compromised token grants full access. Implement token scopes: `runs:read`, `runs:write`, `graphs:read`, `graphs:write`, `credentials:read`, `credentials:write`, etc.~~ ✓ Done — tokens keep their three levels (`read`, `run`, `manage`), now enforced on every endpoint, together with user roles.
 
-82. **CORS restrictions** — Caddyfile has no `Access-Control-Allow-Origin` restrictions. The React SPA and API are same-origin so CORS isn't triggered, but explicit allowlist improves defence-in-depth.
+82. ~~**CORS restrictions** — Caddyfile has no `Access-Control-Allow-Origin` restrictions. The React SPA and API are same-origin so CORS isn't triggered, but explicit allowlist improves defence-in-depth.~~ ✓ Done — `CORSMiddleware` in `main.py` allows only the origins in `CORS_ALLOWED_ORIGINS`.
 
-83. **Dependency pinning** — Most packages float (`fastapi>=0.0.0` style). A compromised upstream release could introduce vulnerabilities. Pin all runtime dependencies in `requirements.txt` with `>=` or `==` bounds.
+83. ~~**Dependency pinning** — Most packages float (`fastapi>=0.0.0` style). A compromised upstream release could introduce vulnerabilities. Pin all runtime dependencies in `requirements.txt` with `>=` or `==` bounds.~~ ✓ Done — `requirements.lock` pins every package with checksums.
 
 84. **pydantic.BaseSettings for env validation** — Env vars are read with `os.environ.get()` and fail silently if malformed. Use `pydantic.BaseSettings` (or `pydantic-settings`) to validate required vars and types at startup.
 
@@ -416,7 +418,7 @@ Pick the next item off the top. Cross it off and add a "Completed sprints" row w
 
 ### 🟡 UX5 — Canvas polish
 
-77. **Canvas: dependency path highlight on hover** — when hovering a node, dim all unrelated edges and nodes; highlight upstream path in blue and downstream path in green.
+77. ~~**Canvas: dependency path highlight on hover** — when hovering a node, dim all unrelated edges and nodes; highlight upstream path in blue and downstream path in green.~~ ✓ Done — already in `CanvasApp.jsx`.
 
 78. **Canvas: execution timeline** — after a run, show a mini timeline bar below each executed node (relative duration). Pairs with the execution overlay.
 
@@ -576,7 +578,7 @@ directory structure changed.
 
 ### 🔴 V1 — v0.3.0 release + upgrade docs
 
-51. **CHANGELOG `[0.3.0]` + version bump** — full changelog entry covering all C/D/R/H/N sprints since 0.2.0; bump `app/_version.py` + `pyproject.toml`; create `v0.3.0` git tag.
+51. ~~**CHANGELOG `[0.3.0]` + version bump** — full changelog entry covering all C/D/R/H/N sprints since 0.2.0; bump `app/_version.py` + `pyproject.toml`; create `v0.3.0` git tag.~~ ✓ Done — `v0.3.0` is tagged and in the changelog.
 
 ---
 

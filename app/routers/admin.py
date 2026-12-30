@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from typing import Optional
 
-from app.deps import _check_admin, _require_owner
+from app.deps import _check_admin, _require_owner, _require_writer
 from app.core.dispatch import BROKER_ERRORS
 from app.core.db import log_audit, get_audit_log
 from app._version import __version__
@@ -408,7 +408,7 @@ def api_runlog_file(filename: str, request: Request):
 # ── Admin reset + maintenance ─────────────────────────────────────────────────
 @router.post("/api/admin/reset")
 def api_reset(request: Request):
-    user = _check_admin(request)
+    user = _require_owner(request)
     from app.core.db import get_conn
     with get_conn() as conn:
         conn.autocommit = False
@@ -428,7 +428,7 @@ def api_reset(request: Request):
 @router.post("/api/maintenance/reset_sequences")
 def api_reset_sequences(request: Request):
     """Reset all PostgreSQL SERIAL sequences back to 1."""
-    user = _check_admin(request)
+    user = _require_writer(request)
     from app.core.db import get_conn
     tables = [
         "runs", "workflows", "schedules", "graph_workflows",
@@ -454,7 +454,7 @@ def api_list_nodes(request: Request):
 @router.post("/api/admin/reload_nodes")
 def api_reload_nodes(request: Request):
     """Hot-reload custom nodes from app/nodes/custom/ without restarting."""
-    _check_admin(request)
+    _require_writer(request)
     from app.nodes import reload_custom, list_node_types
     reload_custom()
     return {"reloaded": True, "node_types": list_node_types()}
@@ -500,7 +500,7 @@ def api_get_script(name: str, request: Request):
 
 @router.post("/api/scripts")
 async def api_create_script(request: Request):
-    _check_admin(request)
+    _require_writer(request)
     content_length = request.headers.get("content-length")
     try:
         if content_length and int(content_length) > MAX_SCRIPT_SIZE_BYTES:
@@ -525,7 +525,7 @@ async def api_create_script(request: Request):
 
 @router.put("/api/scripts/{name}")
 async def api_update_script(name: str, request: Request):
-    _check_admin(request)
+    _require_writer(request)
     _safe_script_name(name)
     content_length = request.headers.get("content-length")
     try:
@@ -550,7 +550,7 @@ async def api_update_script(name: str, request: Request):
 
 @router.delete("/api/scripts/{name}")
 def api_delete_script(name: str, request: Request):
-    _check_admin(request)
+    _require_writer(request)
     _safe_script_name(name)
     p = SCRIPTS_DIR / f"{name}.py"
     if not p.exists():
@@ -564,7 +564,7 @@ def api_delete_script(name: str, request: Request):
 
 @router.post("/api/scripts/{name}/run")
 async def api_run_script(name: str, request: Request):
-    user = _check_admin(request)
+    user = _require_writer(request, "run")
     _safe_script_name(name)
     try:
         payload = await request.json()

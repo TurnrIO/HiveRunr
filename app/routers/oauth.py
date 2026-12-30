@@ -26,7 +26,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from app.core.db import upsert_credential
-from app.deps import _check_admin, _resolve_workspace
+from app.deps import _check_admin, _require_writer, _resolve_workspace
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -184,7 +184,7 @@ def oauth_start(provider: str, cred_name: str, request: Request):
     if provider not in PROVIDERS:
         return RedirectResponse(_admin_url("?oauth_error=unknown_provider"))
 
-    user = _check_admin(request)
+    user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     cfg = PROVIDERS[provider]
 

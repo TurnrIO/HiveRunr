@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client.js";
 import { useResilientLoad } from "../../components/useResilientLoad.js";
+import { useAuth } from "../../contexts/AuthContext.jsx";
+import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 
 const CATEGORY_COLORS = {
   "Monitoring":   "#0891b2",
@@ -12,6 +14,8 @@ const CATEGORY_COLORS = {
 };
 
 export function Templates({ showToast }) {
+  const { currentUser: user } = useAuth();
+  const ro = user?.role === "viewer";
   const [templates, setTemplates] = useState([]);
   const [importing, setImporting] = useState(null);
 
@@ -52,6 +56,7 @@ export function Templates({ showToast }) {
 
   return (
     <div className="page">
+      {ro && <ViewerBanner />}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 24 }}>
         <div>
           <h1 className="page-title" style={{ marginBottom: 6 }}>📐 Workflow Templates</h1>
@@ -112,7 +117,7 @@ export function Templates({ showToast }) {
                   </div>
                   <button
                     className="btn btn-primary btn-sm"
-                    disabled={importing === t.id}
+                    disabled={ro || importing === t.id}
                     onClick={() => useTemplate(t)}
                     style={{ minWidth: 80 }}>
                     {importing === t.id ? "Importing…" : "Use template"}

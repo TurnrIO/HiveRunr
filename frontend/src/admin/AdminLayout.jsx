@@ -202,7 +202,9 @@ export function AdminLayout({ showToast }) {
             )}
           </div>
           <a className="ext-link" href="/canvas"><span className="el-icon">🎨</span>Node Canvas</a>
-          <a className="ext-link" href="/flower/" target="_blank" rel="noopener"><span className="el-icon">🌸</span>Flower / Celery</a>
+          {currentUser?.role !== "viewer" && (
+            <a className="ext-link" href="/flower/" target="_blank" rel="noopener"><span className="el-icon">🌸</span>Flower / Celery</a>
+          )}
           <a className="ext-link" href="/docs" target="_blank" rel="noopener"><span className="el-icon">📖</span>API Docs</a>
           <a className="ext-link" href="/health" target="_blank" rel="noopener"><span className="el-icon">💚</span>Health check</a>
           <button className="ext-link" onClick={() => setShowPalette(true)}

@@ -52,8 +52,25 @@ def _extract_raw_token(request: Request) -> str:
     return ""
 
 
-def _check_admin(request: Request):
-    """Accept session cookie (browser) OR token via Authorization: Bearer / legacy headers."""
+def _check_token_scope(user: dict, min_scope: str):
+    """403 if the caller is an API token below *min_scope*. Session users always pass."""
+    scope = user.get("token_scope")
+    if scope is not None and TOKEN_SCOPE_LEVELS.get(scope, 0) < TOKEN_SCOPE_LEVELS[min_scope]:
+        raise HTTPException(
+            403,
+            f"This action requires token scope '{min_scope}' "
+            f"(your token has scope '{scope}')",
+        )
+
+
+def _check_admin(request: Request, min_scope: str | None = None):
+    """Any signed-in user (despite the name), or an API token.
+
+    A token needs *min_scope*; by default 'read' for GET requests and 'manage'
+    for everything else. User roles are not checked here: an endpoint that
+    changes something also needs _require_writer, _require_owner or
+    _check_flow_access.
+    """
     from app.auth import get_current_user, hash_token
     user = get_current_user(request)
     if user:
@@ -64,13 +81,14 @@ def _check_admin(request: Request):
         tok = get_api_token_by_hash(th)
         if tok:
             touch_api_token(th)
-            scope = tok.get("scope", "manage")
-            return {
+            user = {
                 "id": 0,
                 "username": f"api:{tok['name']}",
                 "role": "owner",
-                "token_scope": scope,
+                "token_scope": tok.get("scope", "manage"),
             }
+            _check_token_scope(user, min_scope or ("read" if request.method in ("GET", "HEAD") else "manage"))
+            return user
     raise HTTPException(401, "Authentication required")
 
 
@@ -91,16 +109,8 @@ def _require_scope(user_or_request, min_scope: str, *, _user=_UNSET, **kwargs):
         # pre-resolved user dict passed directly (test path)
         user = user_or_request
     else:
-        user = _check_admin(user_or_request)
-    scope = user.get("token_scope")
-    if scope is not None:
-        # token-based auth — enforce scope
-        if TOKEN_SCOPE_LEVELS.get(scope, 0) < TOKEN_SCOPE_LEVELS.get(min_scope, 0):
-            raise HTTPException(
-                403,
-                f"This action requires token scope '{min_scope}' "
-                f"(your token has scope '{scope}')",
-            )
+        user = _check_admin(user_or_request, min_scope)
+    _check_token_scope(user, min_scope)
     return user
 
 
@@ -114,8 +124,10 @@ def _require_manage_scope(request: Request):
     return _require_scope(request, "manage")
 
 
-def _require_writer(user_or_request, *, _user=_UNSET, **kwargs):
+def _require_writer(user_or_request, min_scope: str = "manage", *, _user=_UNSET, **kwargs):
     """Authenticated + admin or owner role (viewers are read-only).
+
+    API tokens need *min_scope*.
 
     Supports both call signatures (see _require_scope).
     """
@@ -124,7 +136,8 @@ def _require_writer(user_or_request, *, _user=_UNSET, **kwargs):
     elif isinstance(user_or_request, dict):
         user = user_or_request
     else:
-        user = _check_admin(user_or_request)
+        user = _check_admin(user_or_request, min_scope)
+    _check_token_scope(user, min_scope)
     if ROLE_LEVELS.get(user.get("role", "viewer"), 0) < 1:
         raise HTTPException(403, "This action requires admin or owner role")
     return user
@@ -140,7 +153,8 @@ def _require_owner(user_or_request, *, _user=_UNSET, **kwargs):
     elif isinstance(user_or_request, dict):
         user = user_or_request
     else:
-        user = _check_admin(user_or_request)
+        user = _check_admin(user_or_request, "manage")
+    _check_token_scope(user, "manage")
     if user.get("role") != "owner":
         raise HTTPException(403, "This action requires owner role")
     return user
@@ -156,7 +170,8 @@ def _require_admin(user_or_request, *, _user=_UNSET, **kwargs):
     elif isinstance(user_or_request, dict):
         user = user_or_request
     else:
-        user = _check_admin(user_or_request)
+        user = _check_admin(user_or_request, "manage")
+    _check_token_scope(user, "manage")
     if ROLE_LEVELS.get(user.get("role", "viewer"), 0) < 1:
         raise HTTPException(403, "This action requires admin or owner role")
     return user

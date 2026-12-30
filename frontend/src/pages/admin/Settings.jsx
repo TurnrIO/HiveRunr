@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../contexts/AuthContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
+import { ViewerBanner } from "../../components/ViewerBanner.jsx";
 import { StatusDot } from "../../components/StatusDot.jsx";
 import { useFocusTrap } from "../../components/useFocusTrap.js";
 
@@ -51,6 +52,7 @@ function TokenRevealModal({ token, onCopy, onClose }) {
 export function Settings({ showToast }) {
   const { currentUser: user } = useAuth();
   const isOwner = user?.role === "owner";
+  const ro = user?.role === "viewer";
 
   const [status,          setStatus]          = useState(null);
   const [loadingSt,       setLoadingSt]        = useState(true);
@@ -289,6 +291,7 @@ export function Settings({ showToast }) {
   return (
     <div style={{ maxWidth: 820 }}>
       <h1 className="page-title">Settings</h1>
+      {ro && <ViewerBanner />}
 
       {/* ── System Health ── */}
       <div className="card">
@@ -417,11 +420,12 @@ export function Settings({ showToast }) {
         <div className="card-title">Quick Links</div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-primary btn-sm" onClick={() => window.open("/canvas")}>⚡ Open Canvas →</button>
-          <a href="/flower/" target="_blank" className="btn btn-ghost btn-sm">🌸 Flower monitor ↗</a>
+          {!ro && <a href="/flower/" target="_blank" className="btn btn-ghost btn-sm">🌸 Flower monitor ↗</a>}
           <a href="/docs" target="_blank" className="btn btn-ghost btn-sm">📖 Swagger docs ↗</a>
         </div>
       </div>
 
+      <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {/* ── Node Registry ── */}
       <div className="card">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -557,6 +561,8 @@ export function Settings({ showToast }) {
           {resetting ? "Resetting…" : "Reset ID sequences"}
         </button>
       </div>
+
+      </fieldset>
 
       {confirmState && (
         <ConfirmModal

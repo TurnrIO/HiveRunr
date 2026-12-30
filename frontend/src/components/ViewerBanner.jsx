@@ -15,12 +15,12 @@ export function ViewerBanner() {
         alignItems: "center",
         gap: 8,
         fontSize: 12,
-        color: "#94a3b8",
+        color: "var(--text-muted)",
       }}
     >
       <span>👁</span>
       <span>
-        <strong style={{ color: "#e2e8f0" }}>View-only mode.</strong> Your
+        <strong style={{ color: "var(--text)" }}>View-only mode.</strong> Your
         account has the Viewer role — you can browse but not make changes.
         Contact an admin to request elevated access.
       </span>

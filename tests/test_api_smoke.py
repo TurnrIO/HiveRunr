@@ -164,7 +164,7 @@ def test_saving_a_script_without_write_access_explains_the_fix(client, monkeypat
     def denied(*args, **kwargs):
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr(admin, "_check_admin", lambda request: None)
+    monkeypatch.setattr(admin, "_require_writer", lambda request: None)
     monkeypatch.setattr(admin, "SCRIPTS_DIR", tmp_path)
     monkeypatch.setattr(admin.Path, "write_text", denied)
     monkeypatch.setattr(admin.Path, "unlink", denied)

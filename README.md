@@ -58,7 +58,7 @@ HiveRunr uses session-based authentication. No tokens in URLs.
 |---|---|
 | **Owner** | Everything including user management and API token generation |
 | **Admin** | All operational actions (create/edit/run flows, manage credentials) |
-| **Viewer** | Read-only access — view runs, flows, metrics, schedules |
+| **Viewer** | Read-only access — view runs, flows, metrics, schedules. Can also be given run or edit access to single flows |
 
 ### API tokens
 
@@ -67,6 +67,14 @@ For CI/CD and service-to-service calls, owners can generate API tokens from **Se
 ```
 x-api-token: hr_your_token_here
 ```
+
+Each token has a level. Pick the lowest one that does the job:
+
+| Level | Can do |
+|---|---|
+| **read** | `GET` requests only, except users, tokens and the audit log |
+| **run** | Also run, replay and cancel flows and scripts |
+| **manage** | Everything an owner can do |
 
 Recent reliability polish in the React admin/canvas UI also tightened session expiry handling: if the authenticated session disappears, the shared auth context now clears stale user state instead of leaving privileged UI visible until a full reload.
 

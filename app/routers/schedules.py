@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import Optional
 
-from app.deps import _check_admin, _resolve_workspace
+from app.deps import _check_admin, _require_writer, _resolve_workspace
 from app.core.db import list_schedules, create_schedule, update_schedule, toggle_schedule, delete_schedule, get_schedule
 from app.core.cron import cron_trigger
 
@@ -41,9 +41,9 @@ class ScheduleUpdate(BaseModel):
     run_at: Optional[str] = None
 
 
-def _get_own_schedule(sid: int, request: Request) -> dict:
+def _get_own_schedule(sid: int, request: Request, min_scope: str = "manage") -> dict:
     """The schedule, if it exists and belongs to the caller's workspace."""
-    user = _check_admin(request)
+    user = _require_writer(request, min_scope)
     workspace_id = _resolve_workspace(request, user)
     s = get_schedule(sid)
     if not s:
@@ -69,7 +69,7 @@ def _check_cron(body):
 
 @router.post("/api/schedules")
 def api_create_schedule(body: ScheduleCreate, request: Request):
-    user = _check_admin(request)
+    user = _require_writer(request)
     workspace_id = _resolve_workspace(request, user)
     _check_cron(body)
     return create_schedule(
@@ -106,7 +106,7 @@ def api_delete_schedule(sid: int, request: Request):
 @router.post("/api/schedules/{sid}/run-now")
 def api_run_schedule_now(sid: int, request: Request):
     """"Manually trigger a schedule immediately, using its stored payload."""
-    s = _get_own_schedule(sid, request)
+    s = _get_own_schedule(sid, request, "run")
     if not s.get("graph_id"):
         raise HTTPException(status_code=400, detail="Schedule has no graph_id — cannot trigger manually")
 

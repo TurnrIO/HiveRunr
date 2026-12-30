@@ -3,6 +3,7 @@ import { api } from "../../api/client.js";
 import { TraceRow } from "../../components/TraceRow.jsx";
 import { ScriptTag } from "../../components/ScriptTag.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
+import { useAuth } from "../../contexts/AuthContext.jsx";
 
 const STATUS_COLOR = {
   succeeded: "#4ade80", failed: "#f87171", dead: "#ef4444",
@@ -21,6 +22,8 @@ function fmtDur(ms) {
 }
 
 export function Logs({ showToast }) {
+  const { currentUser: user } = useAuth();
+  const ro = user?.role === "viewer";
   const [runs, setRuns]               = useState([]);
   const [total, setTotal]             = useState(0);
   const [page, setPage]               = useState(1);
@@ -266,7 +269,7 @@ export function Logs({ showToast }) {
         {/* Run list + pagination */}
         <div>
           <div style={{ background: "var(--bg-elev)", border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden" }}>
-            {!loading && runs.length > 0 && (
+            {!ro && !loading && runs.length > 0 && (
               <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 8, background: "var(--bg-elev-2)" }}>
                 <input type="checkbox" checked={allChecked} onChange={toggleAll}
                   style={{ width: 14, height: 14, cursor: "pointer", accentColor: "#7c3aed" }}
@@ -286,9 +289,11 @@ export function Logs({ showToast }) {
                   borderLeft: `3px solid ${checked.has(r.id) || selected === r.id ? "var(--accent)" : "transparent"}`,
                   transition: "background .12s", display: "flex", gap: 10, alignItems: "flex-start",
                 }}>
-                <input type="checkbox" checked={checked.has(r.id)}
-                  onClick={e => toggleCheck(r.id, e)} onChange={() => {}}
-                  style={{ marginTop: 3, flexShrink: 0, width: 14, height: 14, cursor: "pointer", accentColor: "#7c3aed" }} />
+                {!ro && (
+                  <input type="checkbox" checked={checked.has(r.id)}
+                    onClick={e => toggleCheck(r.id, e)} onChange={() => {}}
+                    style={{ marginTop: 3, flexShrink: 0, width: 14, height: 14, cursor: "pointer", accentColor: "#7c3aed" }} />
+                )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
                     <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
