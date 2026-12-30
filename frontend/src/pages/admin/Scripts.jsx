@@ -57,7 +57,7 @@ export function Scripts({ showToast }) {
       setRunStatus(prev => Object.fromEntries(Object.entries(prev).filter(([name]) => names.has(name))));
       const lastRunEntries = await Promise.all(list.map(async sc => {
         try {
-          const runs = await api("GET", `/api/runs?q=${encodeURIComponent(sc.name)}&page_size=1`);
+          const runs = await api("GET", `/api/runs?script=${encodeURIComponent(sc.name)}&page_size=1`);
           const latest = (runs.runs ?? runs)[0];
           if (latest) {
             return [sc.name, {
@@ -241,10 +241,10 @@ export function Scripts({ showToast }) {
                   onClick={() => selectScript(s.name)}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div className="script-item-name">{s.name}</div>
+                    <div className="script-item-name" title={s.name}>{s.name}</div>
                     {displayStatus && (
                       <span style={{
-                        fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 8,
+                        fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 8, flexShrink: 0,
                         color: RUN_STATUS_COLOR[displayStatus] || "var(--text-muted)",
                         animation: isRunning ? "pulse 1.2s ease-in-out infinite" : "none",
                       }}>

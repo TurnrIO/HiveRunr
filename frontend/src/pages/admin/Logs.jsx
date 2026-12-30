@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { api } from "../../api/client.js";
 import { TraceRow } from "../../components/TraceRow.jsx";
+import { ScriptTag } from "../../components/ScriptTag.jsx";
 import { ReplayEditModal } from "../../components/ReplayEditModal.jsx";
 
 const STATUS_COLOR = {
@@ -236,7 +237,7 @@ export function Logs({ showToast }) {
 
       {/* Filter bar */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <input placeholder="Search by flow name or run ID…" value={searchInput}
+        <input placeholder="Search by flow, script or run ID…" value={searchInput}
           onChange={e => setSearchInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && handleSearch(searchInput)}
           onBlur={() => handleSearch(searchInput)}
@@ -293,7 +294,8 @@ export function Logs({ showToast }) {
                     <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {r.flow_name || `run #${r.id}`}
                     </span>
-                    <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
+                    {!r.graph_id && <ScriptTag script={r.workflow} />}
+                    <div style={{ display: "flex", gap: 5, alignItems: "center", marginLeft: "auto", paddingLeft: 8 }}>
                       {r.status === "dead" && (
                         <span title="Exhausted all retries" style={{ fontSize: 10, fontWeight: 700, color: "#ef4444", background: "#1f0a0a", border: "1px solid #dc262644", borderRadius: 10, padding: "1px 6px" }}>DEAD</span>
                       )}
@@ -371,6 +373,7 @@ export function Logs({ showToast }) {
                   <div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>
                       {selRun.flow_name || `Run #${selRun.id}`}
+                      {!selRun.graph_id && <ScriptTag script={selRun.workflow} />}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted-2)" }}>
                       Started: {fmtTs(selRun.created_at)}

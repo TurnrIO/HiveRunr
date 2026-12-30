@@ -26,14 +26,14 @@ export function TraceRow({ t, fmtDur, dot }) {
             style={{ background: dot[t.status] || "#64748b" }}
           />
         </td>
-        <td style={{ color: "#e2e8f0", fontWeight: 500 }}>
+        <td style={{ color: "var(--text)", fontWeight: 500 }}>
           {t.label || t.node_id}
         </td>
-        <td style={{ fontFamily: "monospace", fontSize: 11, color: "#94a3b8" }}>
+        <td style={{ fontFamily: "monospace", fontSize: 11, color: "var(--text-muted)" }}>
           {t.type}
         </td>
-        <td style={{ color: "#94a3b8" }}>{fmtDur(t.duration_ms)}</td>
-        <td style={{ color: "#94a3b8", textAlign: "center" }}>
+        <td style={{ color: "var(--text-muted)" }}>{fmtDur(t.duration_ms)}</td>
+        <td style={{ color: "var(--text-muted)", textAlign: "center" }}>
           {t.attempts || 1}
         </td>
         <td style={{ color: t.status === "error" ? "#f87171" : "#64748b", fontSize: 11 }}>

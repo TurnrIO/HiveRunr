@@ -46,8 +46,23 @@ def test_dashboard_metrics_names_script_runs(db):
 
 
 def test_flow_analytics_names_script_runs(db):
-    names = [r["flow_name"] for r in db.get_flow_analytics(days=30)]
-    assert "legacy: Scripts Cleanup Old Runs" in names
+    scripts = {r["flow_name"]: r["script"] for r in db.get_flow_analytics(days=30)}
+    assert scripts["Scripts Cleanup Old Runs"] == "scripts/cleanup_oldRuns.py"
+
+
+def test_top_failing_names_script_runs(db):
+    scripts = {r["name"]: r["script"] for r in db.get_run_metrics()["top_failing"]}
+    assert scripts["Scripts Cleanup Old Runs"] == "scripts/cleanup_oldRuns.py"
+
+
+@pytest.mark.parametrize("q", ["cleanup old runs", "cleanup_oldRuns"])
+def test_script_runs_are_found_by_shown_and_stored_name(db, q):
+    assert "Scripts Cleanup Old Runs" in [r["flow_name"] for r in db.list_runs(q=q)["runs"]]
+
+
+def test_script_filter_matches_the_whole_name(db):
+    assert db.list_runs(script="scripts/cleanup_oldRuns.py")["total"] >= 1
+    assert db.list_runs(script="cleanup")["total"] == 0
 
 
 def test_close_open_run_keeps_a_stored_outcome(db):
