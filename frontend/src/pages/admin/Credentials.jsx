@@ -23,6 +23,8 @@ const CRED_SCHEMAS = {
                                                             { k: "port",            l: "Port",                     ph: "587" },
                                                             { k: "user",            l: "Username",                 ph: "inbox@agentmail.to" },
                                                             { k: "pass",            l: "Password / API key",       ph: "your-api-key",                          secret: true }] },
+  resend:     { label: "Resend",                  fields: [{ k: "key",             l: "API Key",                  ph: "re_…",                                  secret: true },
+                                                            { k: "from",            l: "Default sender (optional)", ph: "Shop <hello@example.com>" }] },
   ssh:        { label: "SSH Server",              fields: [{ k: "host",            l: "Host / IP",                ph: "192.168.1.1" },
                                                             { k: "port",            l: "Port",                     ph: "22" },
                                                             { k: "username",        l: "Username",                 ph: "admin" },
@@ -123,6 +125,7 @@ const USAGE_HINTS = {
   api_key:    <>In HTTP Request headers use <code style={ACCENT_CODE_STYLE}>{'{"Authorization":"Bearer {{creds.name.key}}"}'}</code>.</>,
   basic_auth: <>Reference <code style={ACCENT_CODE_STYLE}>{"{{creds.name.username}}"}</code> and <code style={ACCENT_CODE_STYLE}>{"{{creds.name.password}}"}</code> directly.</>,
   openai_api: <>Use <code style={ACCENT_CODE_STYLE}>{"{{creds.name.secret}}"}</code> as the API key in LLM Call steps, or enter the <strong>name</strong> as Credential in OpenAI Assistant steps. Set <code style={ACCENT_CODE_STYLE}>{"{{creds.name.base_url}}"}</code> for non-OpenAI providers.</>,
+  resend:     <>In Resend nodes set <strong>Resend Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. The domain of the sender must be verified at Resend.</>,
   smtp:       <>In Send Email nodes set <strong>SMTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   ssh:        <>In SSH nodes set <strong>SSH Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   sftp:       <>In SFTP nodes set <strong>SFTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
@@ -395,6 +398,7 @@ export function Credentials({ showToast }) {
                               <option value="api_key">API Key</option>
                               <option value="basic_auth">Basic Auth</option>
                               <option value="smtp">SMTP</option>
+                              <option value="resend">Resend</option>
                               <option value="postgres">PostgreSQL</option>
                               <option value="mysql">MySQL</option>
                               <option value="mongodb">MongoDB</option>

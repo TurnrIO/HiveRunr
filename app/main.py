@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from app.core.secrets import load_secrets
 load_secrets()  # populate os.environ from provider BEFORE any other imports use env vars
-from app.core.settings import exit_on_errors, log_warnings
+from app.core.settings import email_service, exit_on_errors, log_warnings
 exit_on_errors(api=True)  # before the imports below use the settings
 
 from app.core.db import PlanLimitReached, init_db, list_workflows, upsert_workflow
@@ -306,10 +306,10 @@ def _validate_config() -> None:
         )
 
     # ── Warning: Email ────────────────────────────────────────────────────────
-    if not os.environ.get("AGENTMAIL_API_KEY", "").strip():
+    if not email_service():
         log.warning(
-            "startup: AGENTMAIL_API_KEY is not set — email alerts and "
-            "password reset are disabled. Sign up at agentmail.to to enable them."
+            "startup: email is not set up — alerts, invites by email and password reset are disabled. "
+            "Set RESEND_API_KEY and RESEND_FROM (resend.com), or AGENTMAIL_API_KEY and AGENTMAIL_FROM (agentmail.to)."
         )
 
     # ── Warning: OWNER_EMAIL ──────────────────────────────────────────────────

@@ -14,7 +14,7 @@
 | Scheduler | APScheduler `BlockingScheduler` + Redis leader-lock |
 | Frontend | **Vite + React** multi-page app (F-series complete; ongoing polish tracked below) |
 | Reverse proxy | Caddy |
-| Email | AgentMail.to REST API (`POST /v0/inboxes/{inbox_id}/messages/send`, Bearer auth) |
+| Email | Resend (`app/core/resend.py`) or AgentMail.to REST API (`POST /v0/inboxes/{inbox_id}/messages/send`, Bearer auth) |
 | Container | Docker Compose — bind-mount `./app:/app/app` so host files are live |
 
 ---
@@ -29,7 +29,7 @@ app/
   static/dist/        — Vite build output (served by FastAPI in production)
   worker.py           — Celery tasks, alert/webhook dispatch
   scheduler.py        — APScheduler entry point + nightly jobs
-  email.py            — AgentMail.to send helpers
+  email.py            — HiveRunr's own emails, through Resend or AgentMail
   main.py             — FastAPI app + middleware
   nodes/              — built-in node modules (one file per node type)
   nodes/custom/       — hot-reloadable custom nodes (no restart needed)
@@ -177,6 +177,7 @@ type?, options?}`). Its help goes in
 | `action.run_script` | Arbitrary Python (opt-in, `ENABLE_RUN_SCRIPT=true`) | `script` |
 | `action.call_graph` | Run another flow of the same workspace; output: the last step's fields, plus every step under its ID | `graph_id`, `payload` |
 | `action.send_email` | SMTP email | `to`, `subject`, `body`, `credential` |
+| `action.resend` | Email with Resend | `credential`/`api_key`, `from`, `to`, `subject`, `html`/`text`, `attachment` |
 | `action.slack` | Slack incoming webhook | `credential`/`webhook_url`, `message`, `channel` |
 | `action.discord` | Discord incoming webhook | `credential`/`webhook_url`, `message`, `username` |
 | `action.telegram` | Telegram bot message | `bot_token`, `chat_id`, `text` |
@@ -196,6 +197,7 @@ type?, options?}`). Its help goes in
 - **Alembic "Will assume transactional DDL"** — this is normal. It means Alembic connected and found nothing to migrate (already at head). Not a hang.
 - **configure_logging() suppresses uvicorn access logs** — "Application startup complete" won't appear; check `/health` instead.
 - **JSX Fragments `<>…</>`** — every opened `<>` needs a matching `</>` before the closing `);`. A missing close breaks the Babel parser for the entire remainder of the `<script>` block.
+- **Is email set up?** — ask `email_service()` in `app/core/settings.py`; never look at `RESEND_…` or `AGENTMAIL_…` yourself. `send_email()` returns False when it was not sent, and never raises.
 - **AgentMail.to** — `inbox_id` = full `AGENTMAIL_FROM` address (e.g. `alerts@agentmail.to`). Endpoint: `POST /v0/inboxes/{inbox_id}/messages/send`. Auth: `Authorization: Bearer <AGENTMAIL_API_KEY>`.
 - **app_settings KV table** — generic key/value store for system config (added in 0005). Use `get_setting(key, default)` / `set_setting(key, value)` rather than adding new columns for simple scalar config.
 - **Starting a flow run** — always call `dispatch_graph()` in `app/core/dispatch.py`; never call `enqueue_graph.apply_async()` directly. It records the run first, then queues it, or runs it in-process when Redis is down (task IDs start with `inline-`). Webhooks and logins still fail closed without Redis, because their rate limits need it.
@@ -237,6 +239,8 @@ OWNER_USERNAME=
 OWNER_PASSWORD=
 APP_URL=http://localhost
 APP_UID=1001
+RESEND_API_KEY=
+RESEND_FROM=
 AGENTMAIL_API_KEY=
 AGENTMAIL_FROM=
 OWNER_EMAIL=
@@ -384,6 +388,7 @@ ALLOW_SIGNUP=false
 | Sign-up | `POST /api/auth/signup` emails a link (an `invite_tokens` row without a flow); `invite.jsx` makes the account, for invites too. `signup_open()` in `settings.py` says whether it is allowed. New accounts are viewers and members of the workspace (`add_workspace_viewer()`); roles count for the whole install, so never make someone who signs up an admin; `tests/test_signup.py` |
 | Plans | `PLAN_LIMITS` in `db.py`, applied by `_one_more()` in the transaction that adds something; `workspace_runs` counts runs per hour, so deleting history makes no room. `enterprise` is "No limits" and the default; only the owner changes a plan (`PATCH /api/workspaces/{id}`); `GET /api/workspaces/{id}/usage`; migration 0023; `tests/test_plan_limits.py` |
 | V5 | Release v0.6.0 — covers PRs 43 to 50; upgrade notes are in the changelog |
+| Resend | HiveRunr's own emails and the step `action.resend` share `app/core/resend.py`, which waits when Resend says it goes too fast; `tests/test_resend.py` |
 
 ---
 

@@ -153,8 +153,22 @@ info "Select which services you want to configure now."
 info "You can always edit .env manually later and restart the stack."
 echo ""
 
-# ── AgentMail.to (email alerts + password reset) ──────────────────────────────
-if ask_yn "Configure email alerts via AgentMail.to?" n; then
+# ── Email (alerts, invites, sign-up and password reset) ───────────────────────
+email_with=""
+if ask_yn "Set up email with Resend (resend.com)?" n; then
+  email_with="Resend"
+  info "Verify your domain at https://resend.com and make an API key that may send."
+  echo ""
+
+  current_key=$(get_env "RESEND_API_KEY")
+  new_key=$(ask_val "RESEND_API_KEY" "$current_key")
+  [ -n "$new_key" ] && set_env "RESEND_API_KEY" "$new_key"
+
+  current_from=$(get_env "RESEND_FROM")
+  new_from=$(ask_val "RESEND_FROM (an address of that domain, e.g. alerts@yourdomain.com)" "$current_from")
+  [ -n "$new_from" ] && set_env "RESEND_FROM" "$new_from"
+elif ask_yn "Set up email with AgentMail (agentmail.to)?" n; then
+  email_with="AgentMail"
   info "Sign up at https://agentmail.to and create an inbox to get your API key."
   echo ""
 
@@ -165,12 +179,14 @@ if ask_yn "Configure email alerts via AgentMail.to?" n; then
   current_from=$(get_env "AGENTMAIL_FROM")
   new_from=$(ask_val "AGENTMAIL_FROM (e.g. alerts@agentmail.to)" "$current_from")
   [ -n "$new_from" ] && set_env "AGENTMAIL_FROM" "$new_from"
+fi
 
+if [ -n "$email_with" ]; then
   current_owner=$(get_env "OWNER_EMAIL")
   new_owner=$(ask_val "OWNER_EMAIL (your email — gets all failure alerts + forgot-password)" "$current_owner")
   [ -n "$new_owner" ] && set_env "OWNER_EMAIL" "$new_owner"
 
-  ok "AgentMail.to configured"
+  ok "Email set up with $email_with"
   info "Per-flow alert recipients can be set inside the app via ⋯ → 🔔 Alerts on each flow."
 fi
 
@@ -209,6 +225,7 @@ echo ""
 echo -e "  ${BOLD}Your .env is ready.${RESET} Key values:"
 echo ""
 printf "  %-22s %s\n" "API_KEY:"           "$(get_env "API_KEY")"
+printf "  %-22s %s\n" "RESEND_FROM:"       "$(get_env "RESEND_FROM")"
 printf "  %-22s %s\n" "AGENTMAIL_FROM:"    "$(get_env "AGENTMAIL_FROM")"
 printf "  %-22s %s\n" "OWNER_EMAIL:"       "$(get_env "OWNER_EMAIL")"
 printf "  %-22s %s\n" "APP_URL:"           "$(get_env "APP_URL")"

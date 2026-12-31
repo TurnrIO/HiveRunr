@@ -12,11 +12,15 @@ HiveRunr should be a tool you can install in ten minutes and then trust: a flow 
 
 | | What | Why |
 |---|---|---|
-| 1 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
-| 2 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
-| 3 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
-| 4 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
-| 5 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
+| 1 | **Steps for working with data** | Edit fields, sort, remove duplicates, split and group lists, read JSON, XML, HTML and Markdown, hashes and encoding, answer a webhook. Now this takes a Python expression |
+| 2 | **AI steps** | Claude, Gemini and local models with Ollama, and ready-made steps to sort text into groups and take fields out of it. Now there are only OpenAI and services that work the same way |
+| 3 | **iCloud mail and calendar** | Read and send iCloud mail with an app-specific password, and list, add and change events |
+| 4 | **Examples to learn from** | Small flows that run at once without an account, one idea each: Switch, sub-flows, errors, merge, approval, webhooks |
+| 5 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
+| 6 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
+| 7 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
+| 8 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
+| 9 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
 
 ## Later: ideas, not promises
 

@@ -6,6 +6,11 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Email with Resend
+- **HiveRunr can send its own emails with [Resend](https://resend.com)**: alerts, invites, sign-up links, approvals and password resets. Set `RESEND_API_KEY` and `RESEND_FROM` in `.env`; the domain of the sender must be verified at Resend. AgentMail keeps working, and Resend is used when both are set
+- **New step: Resend** sends an email from a flow, as HTML or text, with an attachment, or later at a time you choose. It has its own credential type, which the Test button can check
+- An invite whose email was refused no longer says it was sent; you get the link to pass on
+
 ---
 
 ## [0.6.0] — 2026-12-31 — Room for More People

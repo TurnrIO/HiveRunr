@@ -184,10 +184,10 @@ docker compose restart scheduler
 ## Email / alerts not sending
 
 1. Check **Admin → System** — the Email row shows exactly which env vars are missing.
-2. Verify `AGENTMAIL_API_KEY`, `AGENTMAIL_FROM`, and `OWNER_EMAIL` are all set in `.env`.
-3. `AGENTMAIL_FROM` must be the **full inbox address** (e.g. `alerts@agentmail.to`), not just the local part.
+2. Set up one service in `.env`, plus `OWNER_EMAIL`: `RESEND_API_KEY` and `RESEND_FROM`, or `AGENTMAIL_API_KEY` and `AGENTMAIL_FROM`. Resend is used when both are filled in.
+3. With Resend, the domain of `RESEND_FROM` must be verified there. With AgentMail, `AGENTMAIL_FROM` must be the **full inbox address** (e.g. `alerts@agentmail.to`), not just the local part.
 4. Test by triggering a flow failure or using the "Send test" option in alert settings.
-5. Check API logs for `email: AgentMail returned` errors.
+5. Look for `email: send failed` in the logs of the API and the worker; the line says what the service answered.
 
 ---
 
@@ -225,7 +225,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 | 500 errors with no log trace | Used to be `BaseHTTPMiddleware` swallowing exceptions; now fixed in `app/observability.py` | Check `docker compose logs api` — errors now propagate to uvicorn |
 | `alembic: Will assume transactional DDL` | Normal Alembic output — means it connected and is already at head | Not a problem, ignore |
 | Scheduler shows warning on System page | Scheduler container not running, or just restarted (lock TTL 45 s) | Wait 45 s then refresh; or `docker compose restart scheduler` |
-| Emails not delivered | Wrong `inbox_id` format or endpoint | `inbox_id` = full `AGENTMAIL_FROM` address; endpoint is `/messages/send` |
+| Emails not delivered with AgentMail | Wrong `inbox_id` format or endpoint | `inbox_id` = full `AGENTMAIL_FROM` address; endpoint is `/messages/send` |
 | "HiveRunr can't write to app/workflows" when saving a script | The containers run as a different user than the folder's owner | Set `APP_UID` in `.env` to the owner's ID (`id -u`), then `docker compose up -d --build` |
 | Canvas goes black after editing | JSX Fragment `<>` not closed | Find unclosed `<>` near the edit; every `<>` needs `</>` |
 
@@ -260,12 +260,14 @@ See `.env.example` for the full annotated list. Critical ones:
 | `SECRET_KEY` | ⚠ Warning | Fernet key for credential encryption |
 | `APP_URL` | ⚠ Warning | Public base URL — must be `https://` in production |
 | `API_KEY` | ✅ Fatal | Gates the older `/run/*` endpoints, not webhooks — change from default |
-| `AGENTMAIL_API_KEY` | Optional | Email alerts and password reset |
+| `RESEND_API_KEY` | Optional | Email with Resend: alerts, invites, sign-up, approvals and password reset |
+| `RESEND_FROM` | Optional | Sender address; its domain must be verified at Resend |
+| `AGENTMAIL_API_KEY` | Optional | The same emails with AgentMail, if Resend is not set up |
 | `AGENTMAIL_FROM` | Optional | Sender address (full inbox address) |
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |
 | `APP_UID` | Optional | User ID the containers run as; must own `app/workflows` (default 1001; needs a rebuild) |
 | `APP_TIMEZONE` | Optional | Display timezone for scheduler UI (default UTC) |
-| `ALLOW_SIGNUP` | Optional | Let people make their own account, with a link by email (default false; needs AgentMail). New accounts see nothing until an admin gives them access to a flow |
+| `ALLOW_SIGNUP` | Optional | Let people make their own account, with a link by email (default false; needs email). New accounts see nothing until an admin gives them access to a flow |
 | `DB_POOL_MIN` | Optional | Min DB connections in pool (default 2) |
 | `DB_POOL_MAX` | Optional | Max DB connections in pool (default 10) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional | Enable distributed tracing (OTLP/HTTP URL) |

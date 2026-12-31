@@ -539,23 +539,10 @@ def api_invite_to_flow(graph_id: int, body: InviteBody, request: Request):
 
     sent = False
     if _is_configured():
-        try:
-            from app.email import send_flow_invite
-            send_flow_invite(
-                to=email,
-                invite_url=invite_url,
-                flow_name=g["name"],
-                role=body.role,
-                invited_by=user["username"],
-            )
-            sent = True
-        except (OSError, RuntimeError, AttributeError) as exc:
-            log.warning("Could not send invite email: %s", exc)
-            raise HTTPException(500, "Failed to send invite email. Please try again.")
+        from app.email import send_flow_invite
+        sent = send_flow_invite(email, invite_url, g["name"], body.role, user["username"])
 
-    # Create the token only after confirmed email send (so a failed send cannot
-    # leave a permanently-unredeemable token), or when email is not configured
-    # (inviter must share the URL manually).
+    # Without an email, the inviter passes on the link that this returns
     create_invite_token(token_hash, email, graph_id, body.role, actor_id, expires_at)
 
     log_audit(user["username"], "flow.invite", "graph", graph_id,
