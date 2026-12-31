@@ -554,6 +554,13 @@ humanize==4.17.0 \
     --hash=sha256:02d0899527760efe18011944f882df4970943b4cdff7b5a0ba7fed43a576ef98 \
     --hash=sha256:1d6a36c453dbfbb3f0b34601d2e0b4ce5d48d780305cd45714843f0068fde6ac
     # via flower
+icalendar==7.3.3 \
+    --hash=sha256:816a74360ad679c93d2c1db00a44d30cef490f4c3d8d62e4d0e40bd5d1cd5082 \
+    --hash=sha256:8bc797aab033668a20228951b8106f01cdc5f4ceb44f48df9f3a303c5ad4a278
+    # via
+    #   -r requirements.txt
+    #   recurring-ical-events
+    #   x-wr-timezone
 idna==3.22 \
     --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
     --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
@@ -1168,6 +1175,8 @@ python-dateutil==4.0.0 \
     # via
     #   botocore
     #   celery
+    #   icalendar
+    #   recurring-ical-events
 python-dotenv==1.2.5 \
     --hash=sha256:073c49d7fb901a4825ab4a42bb8c4b18e1a13b7b920344888a6f40dc1f9ae300 \
     --hash=sha256:1167a9181eac99aaee333b23145ef2c9c4f616bb079738aa7f4ccd2bbcaac245
@@ -1261,6 +1270,10 @@ pyyaml==6.0.5 \
     --hash=sha256:f7e4db8e8cc1b38cdbf6cc86f0908b3c274fa72c069ddd883eccd85161d79cc2 \
     --hash=sha256:ffdb7956c5bca882b520fa9c5a1e48393211028b32bd2220b10f26d001d7ae03
     # via uvicorn
+recurring-ical-events==3.10.3 \
+    --hash=sha256:5f6cb2d464004ba990daae725e7557f6a81c0efdc7108171ca580541c57133f1 \
+    --hash=sha256:ba9223127b297511c374319339bcefc2c06cb1840a58b56c309cc7a7c17cb52a
+    # via -r requirements.txt
 redis==5.0.4 \
     --hash=sha256:7adc2835c7a9b5033b7ad8f8918d09b7344188228809c98df07af226d39dec91 \
     --hash=sha256:ec31f2ed9675cc54c21ba854cfe0462e6faf1d83c8ce5944709db8a4700b9c61
@@ -1423,6 +1436,7 @@ typing-extensions==4.16.0 \
     #   click-repl
     #   fastapi
     #   httpx2
+    #   icalendar
     #   limits
     #   openai
     #   opentelemetry-api
@@ -1440,9 +1454,12 @@ tzdata==2026.6 \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
     # via
     #   celery
+    #   icalendar
     #   kombu
     #   python-dateutil
+    #   recurring-ical-events
     #   tzlocal
+    #   x-wr-timezone
 tzlocal==5.4.5 \
     --hash=sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f \
     --hash=sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454
@@ -1844,3 +1861,7 @@ wrapt==2.5.2 \
     --hash=sha256:fa642d3781c061579cb138773add4a55b16f99de9ebc41603e89a756cf9e62c6 \
     --hash=sha256:fabc60720d1e4a36bbe8aaf1c32024f04c6674991313f5acaca5eeadb564c600
     # via deprecated
+x-wr-timezone==3.0.0 \
+    --hash=sha256:6b8cadcda5b81735af7895ba8e07ccfe4463fe0da00cb4e68331c87b77cd86a7 \
+    --hash=sha256:f3a81e02747520d2a02268be32db9757d8ee1c23433dc1b56e58f57aa1257e50
+    # via recurring-ical-events

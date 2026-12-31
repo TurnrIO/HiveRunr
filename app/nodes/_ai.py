@@ -12,7 +12,7 @@ import re
 import anthropic
 import httpx
 
-from app.nodes._utils import StepError, _chosen_token, _render, _resolve_cred_raw, _text_from
+from app.nodes._utils import StepError, _chosen_token, _render, _resolve_cred_raw, _text_from, whole_number
 
 SERVICES = {"claude": "Claude", "gemini": "Gemini", "openai": "OpenAI", "ollama": "Ollama"}
 MODELS = {"claude": "claude-opus-5-6", "gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}
@@ -47,15 +47,6 @@ def text_of(setting, inp, context: dict, creds: dict) -> str:
     """The text a step reads. Fields and lists are written as JSON."""
     text = _text_from(setting, inp, context, creds)
     return text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str)
-
-
-def whole_number(text, name: str, default: int) -> int:
-    text = str(text or "").strip()
-    if not text:
-        return default
-    if not (text.isascii() and text.isdigit() and int(text)):
-        raise StepError(f"{name} must be a whole number above 0")
-    return int(text)
 
 
 def ask(service: str, prompt: str, *, key: str = "", system: str = "", model: str = "", schema: dict = None,

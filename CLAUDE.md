@@ -194,6 +194,9 @@ type?, options?}`). Its help goes in
 | `action.call_graph` | Run another flow of the same workspace; output: the last step's fields, plus every step under its ID | `graph_id`, `payload` |
 | `action.send_email` | SMTP email | `to`, `subject`, `body`, `credential` |
 | `action.resend` | Email with Resend | `credential`/`api_key`, `from`, `to`, `subject`, `html`/`text`, `attachment` |
+| `action.icloud_mail` | Read iCloud Mail | `credential`, `folder`, `which`, `from`, `subject`, `days`, `mark_read` |
+| `action.icloud_send` | Send iCloud Mail | `credential`, `from`, `to`, `subject`, `text`/`html`, `attachment` |
+| `action.icloud_calendar` | iCloud calendars | `credential`, `operation` (list/add/change/calendars), `calendar`, `event_id`, `start`, `end`, `title` |
 | `action.slack` | Slack incoming webhook | `credential`/`webhook_url`, `message`, `channel` |
 | `action.discord` | Discord incoming webhook | `credential`/`webhook_url`, `message`, `username` |
 | `action.telegram` | Telegram bot message | `bot_token`, `chat_id`, `text` |
@@ -412,6 +415,7 @@ ALLOW_SIGNUP=false
 | Resend | HiveRunr's own emails and the step `action.resend` share `app/core/resend.py`, which waits when Resend says it goes too fast; `tests/test_resend.py` |
 | Data steps | Lists come from `_list_from()`, texts from `_text_from()` and JSON settings with placeholders from `_filled_json()` in `app/nodes/_utils.py`; `app/core/webhook_answer.py` waits in the run's Redis stream for the Answer Webhook step; `tests/test_data_steps.py`, `tests/test_webhook_answer.py` |
 | AI steps | `ask()` in `app/nodes/_ai.py` talks to every service and raises `StepError` unless the answer is whole and in the form that was asked; the usual models are in `MODELS`; `tests/test_ai_steps.py` |
+| iCloud | `app/nodes/_icloud.py` signs in and talks CalDAV with `httpx`; the password only goes to `*.icloud.com`. An event is known by its address, because iCloud refuses to search for a UID; repeating events are worked out by `recurring-ical-events`. `_mail.py` has what steps that send email share; `tests/test_icloud.py` |
 
 ---
 

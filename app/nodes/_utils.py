@@ -469,6 +469,15 @@ def _number(value) -> Decimal | None:
     return None
 
 
+def whole_number(text, name: str, default: int) -> int:
+    text = str(text or "").strip()
+    if not text:
+        return default
+    if not (text.isascii() and text.isdigit() and int(text)):
+        raise StepError(f"{name} must be a whole number above 0")
+    return int(text)
+
+
 def hide_address(text) -> str:
     """Shorten web addresses to the site's name.
 

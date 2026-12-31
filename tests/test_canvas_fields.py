@@ -25,6 +25,8 @@ def test_step_reads_its_fields(ntype):
     code = inspect.getsource(inspect.getmodule(get_handler(ntype)))
     if "_chosen_token(" in code:   # reads the credential for the step
         code += '"credential"'
+    if "_icloud.account(" in code:
+        code += '"credential"'
     if "_ai.key_for(" in code:
         code += '"credential", "api_key"'
     unread = {k for k in FIELDS[ntype] if not re.search(rf"""["']{k}["']""", code)}

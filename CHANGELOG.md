@@ -24,8 +24,17 @@ All notable changes are documented here, newest first.
 - Credential types for Claude and Gemini, which the Test button can check
 - One package is added: `anthropic`. Build the image again after updating
 
+### iCloud
+- **Read iCloud Mail** and **Send iCloud Mail** work with your iCloud Mail address, and **iCloud Calendar** lists, adds and changes events in your calendars
+- They share one credential type, iCloud: your Apple Account and an app-specific password, which the Test button can check
+- Two packages are added: `icalendar` and `recurring-ical-events`. Build the image again after updating
+
 ### Fixed
+- **The canvas could lose what you typed**: autosave stored the flow as it was at the first change, half a word included, and then showed it as saved. It now stores the flow as it is, 30 seconds after the last change
+- **Run and Test in the canvas used the flow as it was last saved**; they now save your changes first
+- Undo, redo and a new name count as changes, so they are saved too
 - **Resend was missing from the list of types when you add a credential**
+- Email Trigger no longer fails on a message that names a text encoding that does not exist, and no longer doubles spaces in subjects with accents
 
 ## [0.6.0] — 2026-12-31 — Room for More People
 

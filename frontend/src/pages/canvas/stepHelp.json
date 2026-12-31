@@ -90,6 +90,29 @@
     "output": ["sent", "id", "to", "subject"],
     "tip": "The domain of the sender must be verified at Resend. Without one, `onboarding@resend.dev` works as the sender, but only for emails to yourself."
   },
+  "action.icloud_mail": {
+    "text": "Reads messages from iCloud Mail, the newest first.",
+    "credential": {"label": "iCloud"},
+    "output": ["emails", "count", "more", "email"],
+    "tip": "`email` is the newest message, with `subject`, `from`, `to`, `date`, `body`, `html_body` and `attachment_names`; `emails` has all of them. To handle each message once, start the flow with a Cron step, read `unread` messages and mark them as read."
+  },
+  "action.icloud_send": {
+    "text": "Sends an email from your iCloud Mail address, as text or HTML, with one attachment if you like.",
+    "credential": {"label": "iCloud"},
+    "output": ["sent", "to", "subject", "message_id"],
+    "tip": "From may also be an alias of your iCloud Mail address. Apple allows 1000 emails a day, and 20 MB for one email."
+  },
+  "action.icloud_calendar": {
+    "text": "Lists, adds and changes events in your iCloud calendars.",
+    "credential": {"label": "iCloud"},
+    "operations": {
+      "list": {"text": "The events from a moment on, for a number of days. Each has `id`, `calendar`, `title`, `start`, `end`, `all_day`, `location`, `notes`, `url`, `repeats` and `guests`; `event` is the first one.", "output": ["events", "count", "more", "event"]},
+      "add": {"text": "Adds an event. If you have several calendars, fill in which one.", "output": ["id", "event"]},
+      "change": {"text": "Changes the fields you fill in and leaves the others as they are. The ID comes from an event that was listed or added.", "output": ["id", "event"]},
+      "calendars": {"text": "The names of your calendars, and whether you can change them.", "output": ["calendars", "count"]}
+    },
+    "tip": "Write a date as `2027-01-31`, `2027-01-31 14:00`, `today` or `tomorrow`. The end of an all-day event is its last day. For a repeating event, a change applies to every time it happens, and its time cannot be changed. If an event has guests, Apple may tell them about a change."
+  },
   "action.telegram": {
     "text": "Sends a message with a Telegram bot.",
     "output": ["sent", "chat_id"],
