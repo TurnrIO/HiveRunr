@@ -354,7 +354,8 @@ def enqueue_graph(self, graph_id: int, payload: dict,
                            node_callback=_node_callback,
                            workspace_id=g.get('workspace_id'),
                            start_node_id=start_node_id,
-                           prior_context=prior_context)
+                           prior_context=prior_context,
+                           task_id=task_id)
         traces = result.get('traces', [])
         update_run(task_id, "succeeded", result=result, traces=traces, retry_count=retry_attempt)
         if publish:

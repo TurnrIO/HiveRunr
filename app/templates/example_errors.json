@@ -1,0 +1,125 @@
+{
+  "name": "🛟 When a Step Fails",
+  "description": "A step fails on purpose; the flow tries again, goes on and handles it.",
+  "category": "Learn",
+  "tags": [
+    "errors",
+    "condition"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex9_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex9_read",
+        "type": "action.json",
+        "position": {
+          "x": 300,
+          "y": 240
+        },
+        "data": {
+          "label": "Read broken JSON",
+          "config": {
+            "operation": "read",
+            "content": "{\"name\": \"Ann\", "
+          },
+          "retry_max": 1,
+          "retry_delay": 1,
+          "fail_mode": "continue"
+        }
+      },
+      {
+        "id": "ex9_failed",
+        "type": "action.condition",
+        "position": {
+          "x": 570,
+          "y": 240
+        },
+        "data": {
+          "label": "Did it fail?",
+          "config": {
+            "expression": "'__error' in input"
+          }
+        }
+      },
+      {
+        "id": "ex9_handle",
+        "type": "action.log",
+        "position": {
+          "x": 850,
+          "y": 140
+        },
+        "data": {
+          "label": "Handle it",
+          "config": {
+            "message": "The flow went on. What went wrong: {{ex9_read.__error}}"
+          }
+        }
+      },
+      {
+        "id": "ex9_fine",
+        "type": "action.log",
+        "position": {
+          "x": 850,
+          "y": 340
+        },
+        "data": {
+          "label": "It worked",
+          "config": {
+            "message": "The JSON could be read"
+          }
+        }
+      },
+      {
+        "id": "ex9_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Read broken JSON is tried twice (Max retries: 1) and may fail (On failure: continue), so the run goes on and still succeeds.\nTry it: correct the JSON to {\"name\": \"Ann\"} and run again.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex9_e1",
+        "source": "ex9_start",
+        "target": "ex9_read"
+      },
+      {
+        "id": "ex9_e2",
+        "source": "ex9_read",
+        "target": "ex9_failed"
+      },
+      {
+        "id": "ex9_e3",
+        "source": "ex9_failed",
+        "target": "ex9_handle",
+        "sourceHandle": "true"
+      },
+      {
+        "id": "ex9_e4",
+        "source": "ex9_failed",
+        "target": "ex9_fine",
+        "sourceHandle": "false"
+      }
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "name": "🔗 Answer a Webhook",
+  "description": "Another program calls this flow and gets an answer back.",
+  "category": "Learn",
+  "tags": [
+    "webhook"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex13_hook",
+        "type": "trigger.webhook",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "A program calls",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex13_greet",
+        "type": "action.transform",
+        "position": {
+          "x": 320,
+          "y": 240
+        },
+        "data": {
+          "label": "Make the answer",
+          "config": {
+            "expression": "{'message': 'Hello ' + str(input.get('name', 'world')) + '!'}"
+          }
+        }
+      },
+      {
+        "id": "ex13_answer",
+        "type": "action.webhook_response",
+        "position": {
+          "x": 600,
+          "y": 240
+        },
+        "data": {
+          "label": "Answer",
+          "config": {
+            "type": "json",
+            "body": "{\"message\": \"{{ex13_greet.message}}\"}"
+          }
+        }
+      },
+      {
+        "id": "ex13_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Open the first step for the address of this flow, then call it from a terminal:\ncurl -H 'Content-Type: application/json' -d '{\"name\": \"Ann\"}' ADDRESS\nRun by hand, it greets the world.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex13_e1",
+        "source": "ex13_hook",
+        "target": "ex13_greet"
+      },
+      {
+        "id": "ex13_e2",
+        "source": "ex13_greet",
+        "target": "ex13_answer"
+      }
+    ]
+  }
+}

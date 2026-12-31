@@ -29,7 +29,14 @@ All notable changes are documented here, newest first.
 - They share one credential type, iCloud: your Apple Account and an app-specific password, which the Test button can check
 - Two packages are added: `icalendar` and `recurring-ical-events`. Build the image again after updating
 
+### Examples to learn from
+- **Seven new example flows**, one idea each, that run at once without an account: Choose a Path (Switch), Merge Two Results, When a Step Fails, Call Another Flow with its Add Tax, Ask Before Going On (approval) and Answer a Webhook. Every example has a note that explains it and says what to try. On an existing install, press **Restore examples** on the Flows page to get them
+- **Approvals can be answered in HiveRunr**: leave the email address of Wait for Approval empty, and whoever may run the flow gets the question on the Dashboard and in the canvas
+
 ### Fixed
+- **The Approve and Reject links in approval emails ended in an error**, so nobody could answer. The email and the page after the click now name the flow, and a flow goes on within seconds of the answer
+- Sticky notes could hardly be read in the light theme
+- A sticky note in a flow that another flow calls hid the result of its last step
 - **The canvas could lose what you typed**: autosave stored the flow as it was at the first change, half a word included, and then showed it as saved. It now stores the flow as it is, 30 seconds after the last change
 - **Run and Test in the canvas used the flow as it was last saved**; they now save your changes first
 - Undo, redo and a new name count as changes, so they are saved too

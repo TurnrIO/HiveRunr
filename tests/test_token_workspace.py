@@ -55,7 +55,7 @@ def test_token_cannot_reach_another_workspace(key, token, monkeypatch):
     conn.__enter__.return_value.cursor.return_value = cursor
     monkeypatch.setattr("app.core.db._get_pool", mock.Mock(return_value=mock.MagicMock()))
     monkeypatch.setattr("app.core.db.get_conn", lambda: conn)
-    for module in ("runs", "graphs", "schedules", "credentials", "admin", "auth"):
+    for module in ("runs", "graphs", "schedules", "credentials", "admin", "auth", "approvals"):
         monkeypatch.setattr(f"app.routers.{module}.get_conn", lambda: conn, raising=False)
     r = call(key)
     if r.status_code in (403, 404):

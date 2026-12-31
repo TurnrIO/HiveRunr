@@ -5,8 +5,9 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.core.db import create_graph, get_graph_by_name, log_audit, save_graph_version, sync_graph_schedules
-from app.core.flow_templates import fill_in, get_template, load_templates
+from app.core.flow_templates import fill_in, get_template, link_flows, load_templates
 from app.deps import _check_admin, _require_writer, _resolve_workspace
+from app.seeds import example_flow_id
 
 router = APIRouter()
 
@@ -47,6 +48,7 @@ def use_template(slug: str, request: Request, body: UseTemplate = UseTemplate())
     template = _find(slug)
     workspace_id = _resolve_workspace(request, user)
     graph_data, complete = fill_in(template, body.answers)
+    graph_data = link_flows(graph_data, lambda other: example_flow_id(other, workspace_id))
 
     base = name = body.name.strip() or template["name"]
     n = 2

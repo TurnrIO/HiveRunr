@@ -1,12 +1,12 @@
 """action.wait_for_approval — Human-in-the-loop approval gate.
 
-Sends an email to the configured approver with Approve / Reject buttons.
-The node blocks (polls Redis every 10 s) until a decision is made or
-the timeout elapses.
+With an approver, sends them an email with Approve / Reject buttons. Without
+one, whoever may run the flow answers on the Dashboard or in the canvas.
+The node blocks (polls Redis) until a decision is made or the timeout elapses.
 
 Config fields
 ─────────────
-approver_email  Recipient of the approval request (required; supports {{}} templates)
+approver_email  Recipient of the approval request (blank = answer in HiveRunr; supports {{}} templates)
 subject         Email subject  (default: "Action required: approval needed")
 message         Body text / context shown to the approver  (supports templates)
 timeout_hours   How long to wait before failing  (default 48, max 168 / 7 days)
@@ -28,22 +28,20 @@ import logging
 
 import psycopg2
 
-from app.nodes._utils import _render
+from app.nodes._utils import StepError, _render
 
 logger = logging.getLogger(__name__)
 
 NODE_TYPE = "action.wait_for_approval"
 LABEL     = "Wait for Approval"
 
-_POLL_INTERVAL = 10   # seconds between Redis checks
+_POLL_INTERVAL = 2   # seconds between Redis checks
 _MAX_HOURS     = 168  # 7 days hard cap
 
 
 def run(config, inp, context, logger, creds=None, **kwargs):
     logger.info("[action.wait_for_approval] Starting approval gate")
     approver_email = _render(config.get("approver_email", ""), context, creds).strip()
-    if not approver_email:
-        raise ValueError("approver_email is required")
 
     subject       = _render(config.get("subject",  "Action required: approval needed"), context, creds)
     message       = _render(config.get("message",  ""), context, creds)
@@ -53,15 +51,16 @@ def run(config, inp, context, logger, creds=None, **kwargs):
 
     token       = uuid.uuid4().hex           # 32-char hex, no dashes
     task_id     = str(context.get("__task_id", "") or "")
-    graph_name  = str(context.get("__graph_name", "") or "")
-    node_id     = str(kwargs.get("node_id", "") or "")
+    if not approver_email and not task_id:
+        raise StepError("Only a run of the whole flow can wait for an answer in HiveRunr. Fill in an email address to test this step")
+    node_id     = str(kwargs.get("_nid", "") or "")
     app_url     = os.environ.get("APP_URL", "http://localhost").rstrip("/")
 
     approve_url = f"{app_url}/api/approvals/{token}/approve"
     reject_url  = f"{app_url}/api/approvals/{token}/reject"
 
     # ── Persist approval record ──────────────────────────────────────────────
-    logger.info("Wait for Approval: approver=%s", approver_email)
+    logger.info("Wait for Approval: approver=%s", approver_email or "(in HiveRunr)")
     try:
         from app.core.db import get_conn
         with get_conn() as conn:
@@ -69,22 +68,26 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                 cur.execute(
                     """INSERT INTO approvals
                    (token, task_id, graph_name, node_id, approver_email,
-                    subject, message, timeout_hours, status)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'pending')""",
-                    (token, task_id, graph_name, node_id,
-                     approver_email, subject, message, timeout_hours),
+                    subject, message, timeout_hours, workspace_id, status)
+                   VALUES (%s,%s,COALESCE((SELECT g.name FROM runs r JOIN graph_workflows g ON g.id=r.graph_id
+                                           WHERE r.task_id=%s LIMIT 1),''),%s,%s,%s,%s,%s,%s,'pending')
+                   RETURNING graph_name""",
+                    (token, task_id, task_id, node_id,
+                     approver_email, subject, message, timeout_hours, kwargs.get("workspace_id")),
                 )
+                graph_name = cur.fetchone()[0]
     except psycopg2.Error as exc:
         logger.warning("wait_for_approval: could not persist record — %s", exc)
         raise RuntimeError(f"wait_for_approval: could not persist approval record: {exc}") from exc
 
     # ── Send email ───────────────────────────────────────────────────────────
-    _send_approval_email(approver_email, subject, message, approve_url, reject_url,
-                         graph_name, app_url)
+    if approver_email:
+        _send_approval_email(approver_email, subject, message, approve_url, reject_url,
+                             graph_name, app_url)
 
     logger.info(
         "Approval requested from %s (token=%s…), waiting up to %dh",
-        approver_email, token[:8], timeout_hours,
+        approver_email or "whoever may run the flow", token[:8], timeout_hours,
     )
 
     # ── Poll Redis for decision ──────────────────────────────────────────────
@@ -151,15 +154,15 @@ def _send_approval_email(
     approve_url: str, reject_url: str,
     graph_name: str, app_url: str,
 ) -> None:
+    import html as _html
     msg_block = ""
     if message:
-        import html as _html
         msg_block = f"""
         <div style="background:#1e2130;border-left:3px solid #7c3aed;padding:14px 18px;
                     border-radius:6px;margin:20px 0;font-size:14px;color:#cbd5e1;
                     white-space:pre-wrap;">{_html.escape(message)}</div>"""
 
-    flow_label = f" for <strong style='color:#e2e8f0;'>{graph_name}</strong>" if graph_name else ""
+    flow_label = f" for <strong style='color:#e2e8f0;'>{_html.escape(graph_name)}</strong>" if graph_name else ""
 
     html = f"""
 <div style="background:#0d0f1a;min-height:100vh;padding:40px 20px;

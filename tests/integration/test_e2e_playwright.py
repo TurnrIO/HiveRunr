@@ -385,8 +385,52 @@ def test_canvas_offers_templates(page):
 
 def test_new_install_lists_the_example_flows(page):
     page.goto("/graphs")
-    expect(page.get_by_text("Example Flows")).to_contain_text("(4)")
+    expect(page.get_by_text("Example Flows")).to_contain_text("(11)")
     expect(page.get_by_text("Scheduled Cron Flow")).to_be_visible()
+
+
+def example(page, name):
+    """The ID of an example flow."""
+    return next(g["id"] for g in page.request.get("/api/graphs?page_size=100").json()["graphs"] if g["name"].endswith(name))
+
+
+@pytest.mark.parametrize("name", ["Choose a Path", "Merge Two Results", "When a Step Fails", "Call Another Flow", "Add Tax", "Answer a Webhook"])
+def test_example_runs_in_the_canvas(page, name):
+    page.goto(f"/canvas#graph-{example(page, name)}")
+    expect(page.locator(".setup-banner")).to_have_count(0)
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.get_by_text("Run succeeded ✓")).to_be_visible(timeout=20_000)
+
+
+def test_webhook_example_answers_the_caller(page):
+    token = page.request.get(f"/api/graphs/{example(page, 'Answer a Webhook')}").json()["webhook_token"]
+    r = page.request.post(f"/webhook/{token}", data={"name": "Ann"})
+    assert (r.status, r.json()) == (200, {"message": "Hello Ann!"})
+
+
+@pytest.mark.parametrize("where, answer, logged", [
+    ("canvas", "Approve", "Approved: here the newsletter would go out"),
+    ("dashboard", "Reject", "Rejected: nothing was sent"),
+])
+def test_approval_example_waits_for_an_answer(page, where, answer, logged):
+    graph_id = example(page, "Ask Before Going On")
+    if where == "canvas":
+        page.goto(f"/canvas#graph-{graph_id}")
+        page.get_by_role("button", name="▶ Run").click()
+    else:
+        assert page.request.post(f"/api/graphs/{graph_id}/run", data={}).ok
+        page.goto("/")
+    box = page.get_by_role("status", name="Waiting for your answer")
+    expect(box).to_contain_text("It goes to 120 readers.", timeout=20_000)
+    box.get_by_role("button", name=answer).click()
+    expect(box).to_have_count(0, timeout=10_000)
+    for _ in range(40):
+        run = page.request.get(f"/api/runs?flow_id={graph_id}").json()["runs"][0]
+        if run["status"] not in ("queued", "running"):
+            break
+        page.wait_for_timeout(500)
+    assert run["status"] == "succeeded"
+    assert logged in [(t.get("output") or {}).get("logged") for t in run["traces"]]
 
 
 def test_flow_list_copies_a_webhook_address_that_works(page, make_flow):

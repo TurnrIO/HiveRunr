@@ -55,7 +55,7 @@
         "id": "ex3_n4",
         "type": "action.loop",
         "position": {
-          "x": 720,
+          "x": 780,
           "y": 220
         },
         "data": {
@@ -70,7 +70,7 @@
         "id": "ex3_n5",
         "type": "action.log",
         "position": {
-          "x": 960,
+          "x": 1020,
           "y": 140
         },
         "data": {
@@ -84,13 +84,28 @@
         "id": "ex3_n6",
         "type": "action.log",
         "position": {
-          "x": 720,
+          "x": 780,
           "y": 400
         },
         "data": {
           "label": "Done",
           "config": {
             "message": "Loop complete"
+          }
+        }
+      },
+      {
+        "id": "ex3_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": -60
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Everything behind 'body' runs once for each item; {{item.title}} is a field of that item.\nWhat is behind 'done' runs once, at the end.",
+            "width": "420"
           }
         }
       }

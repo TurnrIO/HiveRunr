@@ -3,7 +3,7 @@ import json
 import logging
 
 from app.core.db import create_graph, get_default_workspace, get_graph_by_name, get_setting, set_setting
-from app.core.flow_templates import load_templates
+from app.core.flow_templates import get_template, link_flows, load_templates
 
 log = logging.getLogger(__name__)
 
@@ -12,15 +12,25 @@ def example_templates() -> list[dict]:
     return [t for t in load_templates() if t.get("example")]
 
 
+def example_flow_id(slug: str, workspace_id: int) -> int:
+    """The flow of this example in the workspace, which is created when it is missing."""
+    t = get_template(slug)
+    flow = get_graph_by_name(t["name"], workspace_id)
+    return (flow or _create(t, workspace_id))["id"]
+
+
+def _create(t: dict, workspace_id: int) -> dict:
+    graph_data = link_flows(t["graph_data"], lambda slug: example_flow_id(slug, workspace_id))
+    return create_graph(t["name"], t["description"], json.dumps(graph_data), workspace_id=workspace_id, is_example=True)
+
+
 def seed_example_graphs(workspace_id: int) -> int:
     """Create the example flows this workspace is missing. Returns how many were created."""
     seeded = 0
-    for t in example_templates():
+    for t in [t for t in example_templates() if not get_graph_by_name(t["name"], workspace_id)]:
         try:
-            if not get_graph_by_name(t["name"], workspace_id):
-                create_graph(t["name"], t["description"], json.dumps(t["graph_data"]),
-                             workspace_id=workspace_id, is_example=True)
-                seeded += 1
+            example_flow_id(t["slug"], workspace_id)   # may be there by now: another example calls it
+            seeded += 1
         except (ValueError, TypeError, OSError, RuntimeError) as e:
             log.warning("Could not create example '%s': %s", t["name"], e)
     return seeded

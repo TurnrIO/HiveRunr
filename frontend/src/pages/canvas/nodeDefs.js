@@ -74,7 +74,7 @@ export const NODE_DEFS = {
     {k:"instructions",l:"Extra instructions (optional)",ph:"Amounts are in euros.",textarea:true},
   ]},
   "action.wait_for_approval": { label:"Wait for Approval", icon:"🔔", color:"#d97706", group:"action", fields:[
-    {k:"approver_email", l:"Approver Email",     ph:"manager@example.com"},
+    {k:"approver_email", l:"Approver Email (blank = answer in HiveRunr)", ph:"manager@example.com"},
     {k:"subject",        l:"Email Subject",       ph:"Action required: approval needed"},
     {k:"message",        l:"Context / Message",   ph:"Please review and approve this step.\n\nDetails: {{upstream.summary}}", textarea:true},
     {k:"timeout_hours",  l:"Timeout (hours)",     ph:"48"},

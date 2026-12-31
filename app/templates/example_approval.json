@@ -1,0 +1,124 @@
+{
+  "name": "✋ Ask Before Going On",
+  "description": "Stops until someone approves or rejects, and follows the answer.",
+  "category": "Learn",
+  "tags": [
+    "approval",
+    "condition"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex12_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex12_ask",
+        "type": "action.wait_for_approval",
+        "position": {
+          "x": 300,
+          "y": 240
+        },
+        "data": {
+          "label": "Ask",
+          "config": {
+            "approver_email": "",
+            "subject": "Publish the newsletter?",
+            "message": "It goes to 120 readers.",
+            "timeout_hours": "1"
+          }
+        }
+      },
+      {
+        "id": "ex12_answer",
+        "type": "action.condition",
+        "position": {
+          "x": 650,
+          "y": 240
+        },
+        "data": {
+          "label": "Approved?",
+          "config": {
+            "expression": "input['approved']"
+          }
+        }
+      },
+      {
+        "id": "ex12_yes",
+        "type": "action.log",
+        "position": {
+          "x": 930,
+          "y": 140
+        },
+        "data": {
+          "label": "Publish",
+          "config": {
+            "message": "Approved: here the newsletter would go out"
+          }
+        }
+      },
+      {
+        "id": "ex12_no",
+        "type": "action.log",
+        "position": {
+          "x": 930,
+          "y": 340
+        },
+        "data": {
+          "label": "Stop",
+          "config": {
+            "message": "Rejected: nothing was sent"
+          }
+        }
+      },
+      {
+        "id": "ex12_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Press Run, then answer at the top of the canvas or on the Dashboard.\nFill in an email address in Ask, and that person gets the question by email instead.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex12_e1",
+        "source": "ex12_start",
+        "target": "ex12_ask"
+      },
+      {
+        "id": "ex12_e2",
+        "source": "ex12_ask",
+        "target": "ex12_answer"
+      },
+      {
+        "id": "ex12_e3",
+        "source": "ex12_answer",
+        "target": "ex12_yes",
+        "sourceHandle": "true"
+      },
+      {
+        "id": "ex12_e4",
+        "source": "ex12_answer",
+        "target": "ex12_no",
+        "sourceHandle": "false"
+      }
+    ]
+  }
+}

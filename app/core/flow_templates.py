@@ -5,6 +5,7 @@ Each JSON file holds name, description, category, tags and graph_data, plus:
   setup    what the user has to fill in: [{key, kind, label, ...}]
            kind "credential"  key is the credential name used in the steps, types the kinds that fit
            kind "text"        key is a placeholder such as YOUR_URL
+A Call Sub-flow step may name another template, as "template:<slug>", see link_flows().
 """
 import json
 import logging
@@ -28,6 +29,17 @@ def load_templates() -> list[dict]:
 
 def get_template(slug: str) -> dict | None:
     return next((t for t in load_templates() if t["slug"] == slug), None)
+
+
+def link_flows(graph_data: dict, flow_id) -> dict:
+    """Replace "template:<slug>" in Call Sub-flow steps by flow_id(slug), the ID of the flow made from it."""
+    graph_data = json.loads(json.dumps(graph_data))
+    for node in graph_data["nodes"]:
+        config = (node.get("data") or {}).get("config") or {}
+        kind, _, slug = str(config.get("graph_id") or "").partition(":")
+        if node["type"] == "action.call_graph" and kind == "template":
+            config["graph_id"] = str(flow_id(slug))
+    return graph_data
 
 
 def fill_in(template: dict, answers: dict) -> tuple[dict, bool]:

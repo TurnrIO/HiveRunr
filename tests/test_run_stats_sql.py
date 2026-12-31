@@ -4,6 +4,7 @@ The other DB tests mock the cursor, so invalid SQL passes them unnoticed.
 Skipped when no database is reachable (CI provides one).
 """
 import importlib.util
+import json
 import os
 import uuid
 
@@ -149,6 +150,11 @@ def test_example_flows_are_visible_and_stay_deleted(db, monkeypatch):
         db.set_setting("examples_seeded", "")
         seeds.seed_new_install()
         assert set(examples()) == names
+        call = json.loads(db.get_graph(examples()["⛓ Call Another Flow"])["graph_json"])["nodes"][1]
+        assert call["data"]["config"]["graph_id"] == str(examples()["🧮 Add Tax"])
+        for name in ("⛓ Call Another Flow", "🧮 Add Tax"):
+            db.delete_graph(examples()[name])
+        assert seeds.seed_example_graphs(ws) == 2
         gone = "🐍 Python Data Transform"
         db.delete_graph(examples()[gone])
         seeds.seed_new_install()                     # the next start

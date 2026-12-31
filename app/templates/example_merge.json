@@ -1,0 +1,123 @@
+{
+  "name": "🧩 Merge Two Results",
+  "description": "Collects two things side by side and puts them together.",
+  "category": "Learn",
+  "tags": [
+    "merge"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex8_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex8_price",
+        "type": "action.transform",
+        "position": {
+          "x": 320,
+          "y": 140
+        },
+        "data": {
+          "label": "Price",
+          "config": {
+            "expression": "{'product': 'Tea', 'price': 4.5}"
+          }
+        }
+      },
+      {
+        "id": "ex8_stock",
+        "type": "action.transform",
+        "position": {
+          "x": 320,
+          "y": 340
+        },
+        "data": {
+          "label": "Stock",
+          "config": {
+            "expression": "{'stock': 12}"
+          }
+        }
+      },
+      {
+        "id": "ex8_merge",
+        "type": "action.merge",
+        "position": {
+          "x": 600,
+          "y": 240
+        },
+        "data": {
+          "label": "Put together",
+          "config": {
+            "mode": "dict"
+          }
+        }
+      },
+      {
+        "id": "ex8_log",
+        "type": "action.log",
+        "position": {
+          "x": 860,
+          "y": 240
+        },
+        "data": {
+          "label": "Log Result",
+          "config": {
+            "message": "{{ex8_merge.product}} costs {{ex8_merge.price}}, {{ex8_merge.stock}} in stock"
+          }
+        }
+      },
+      {
+        "id": "ex8_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Merge waits for every step connected to it.\nMode 'dict' puts all fields in one object; 'all' makes a list of the results.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex8_e1",
+        "source": "ex8_start",
+        "target": "ex8_price"
+      },
+      {
+        "id": "ex8_e2",
+        "source": "ex8_start",
+        "target": "ex8_stock"
+      },
+      {
+        "id": "ex8_e3",
+        "source": "ex8_price",
+        "target": "ex8_merge"
+      },
+      {
+        "id": "ex8_e4",
+        "source": "ex8_stock",
+        "target": "ex8_merge"
+      },
+      {
+        "id": "ex8_e5",
+        "source": "ex8_merge",
+        "target": "ex8_log"
+      }
+    ]
+  }
+}
