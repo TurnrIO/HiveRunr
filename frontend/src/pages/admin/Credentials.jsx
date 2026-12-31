@@ -27,6 +27,9 @@ const CRED_SCHEMAS = {
                                                             { k: "pass",            l: "Password / API key",       ph: "your-api-key",                          secret: true }] },
   resend:     { label: "Resend",                  fields: [{ k: "key",             l: "API Key",                  ph: "re_…",                                  secret: true },
                                                             { k: "from",            l: "Default sender (optional)", ph: "Shop <hello@example.com>" }] },
+  icloud:     { label: "iCloud",                  fields: [{ k: "username",        l: "Apple Account (email)",    ph: "you@example.com" },
+                                                            { k: "password",        l: "App-specific password",    ph: "abcd-efgh-ijkl-mnop",                   secret: true },
+                                                            { k: "email",           l: "iCloud Mail address (if different)", ph: "you@icloud.com" }] },
   ssh:        { label: "SSH Server",              fields: [{ k: "host",            l: "Host / IP",                ph: "192.168.1.1" },
                                                             { k: "port",            l: "Port",                     ph: "22" },
                                                             { k: "username",        l: "Username",                 ph: "admin" },
@@ -64,7 +67,7 @@ const TYPE_GROUPS = [
   ["AI", ["anthropic", "gemini", "openai_api"]],
   ["Messaging & Notifications", ["slack", "webhook", "telegram"]],
   ["HTTP / API Auth", ["api_key", "basic_auth"]],
-  ["Email", ["smtp", "resend", "imap"]],
+  ["Email & Calendar", ["smtp", "resend", "imap", "icloud"]],
   ["Infrastructure", ["postgres", "mysql", "mongodb", "ssh", "sftp", "aws"]],
 ];
 
@@ -141,6 +144,7 @@ const USAGE_HINTS = {
   gemini:     <>In Gemini, Classify Text and Extract Fields steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Make a key at aistudio.google.com.</>,
   resend:     <>In Resend nodes set <strong>Resend Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. The domain of the sender must be verified at Resend.</>,
   smtp:       <>In Send Email nodes set <strong>SMTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
+  icloud:     <>In iCloud steps set <strong>iCloud Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Your normal password does not work: make an app-specific password at account.apple.com, under Sign-In and Security. It gives access to all your mail and calendars.</>,
   ssh:        <>In SSH nodes set <strong>SSH Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   sftp:       <>In SFTP nodes set <strong>SFTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   imap:       <>In Email Trigger steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>.</>,

@@ -225,6 +225,9 @@ function CanvasApp() {
   const [confirmState,    setConfirmState]    = useState(null);
   const [saving,          setSaving]          = useState(false);
   const [isDirty,         setIsDirty]         = useState(false);
+  const [changes,         setChanges]         = useState(0);   // counts edits, so autosave waits for the last one
+  const changesRef = useRef(0);
+  const lastSave   = useRef(Promise.resolve(true));
   const [running,         setRunning]         = useState(false);
   const [runError,        setRunError]        = useState(null);
   const [showMap,         setShowMap]         = useState(true);
@@ -419,7 +422,7 @@ function CanvasApp() {
   /* ── Keyboard shortcuts ──────────────────────────────────────────────── */
   const kbRef = useRef({});
   kbRef.current = {
-    saveGraph, doUndo, doRedo, doCopy, doPaste, doDuplicate, doSelectAll,
+    storeGraph, saveGraph, doUndo, doRedo, doCopy, doPaste, doDuplicate, doSelectAll,
     setSelectedNode, setSelectedEdge, setContextMenu, setRunError,
     setShowModal, setShowTestModal, setShowHistoryModal, setShowPermissionsModal,
     setShowShortcuts, setShowSearch,
@@ -475,15 +478,17 @@ function CanvasApp() {
   }, [isDirty]);
 
   /* ── Autosave (30 s after last change, existing graphs only) ─────────── */
-  const autosaveTimer = useRef(null);
+  function markChanged() {
+    changesRef.current++;
+    setChanges(changesRef.current);
+    setIsDirty(true);
+  }
+
   useEffect(() => {
     if (!isDirty || !currentGraph) return;
-    clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => {
-      saveGraph();
-    }, 30000);
-    return () => clearTimeout(autosaveTimer.current);
-  }, [isDirty, currentGraph]); // eslint-disable-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => saveGraph(), 30000);
+    return () => clearTimeout(timer);
+  }, [isDirty, changes, currentGraph]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Undo / redo ─────────────────────────────────────────────────────── */
   function saveSnap(ns, es) {
@@ -496,7 +501,7 @@ function CanvasApp() {
     if (histRef.current.length > 60) histRef.current.shift();
     histIdx.current = histRef.current.length - 1;
     syncHistState();
-    setIsDirty(true);
+    markChanged();
   }
 
   function doUndo() {
@@ -508,6 +513,7 @@ function CanvasApp() {
     setEdges(snap.edges.map(e => ({ ...styledEdge(e) })));
     setSelectedNode(null);
     syncHistState();
+    markChanged();
     setTimeout(() => { restoring.current = false; }, 50);
   }
 
@@ -520,6 +526,7 @@ function CanvasApp() {
     setEdges(snap.edges.map(e => ({ ...styledEdge(e) })));
     setSelectedNode(null);
     syncHistState();
+    markChanged();
     setTimeout(() => { restoring.current = false; }, 50);
   }
 
@@ -644,7 +651,7 @@ function CanvasApp() {
 
     await loadGraphList();
     setShowExtractModal(false);
-    setIsDirty(true);
+    markChanged();
     showToast(`Extracted to "${name}" (ID ${newGraph.id}) — Call Sub-flow node added`);
   }
 
@@ -811,26 +818,45 @@ function CanvasApp() {
   }
 
   /* ── Save ────────────────────────────────────────────────────────────── */
-  async function saveGraph(saveNote) {
+  // One save at a time, each with the flow as it is when its turn comes: an
+  // older copy must never replace a newer one. Resolves to whether it was saved.
+  function saveGraph(saveNote, quiet) {
+    lastSave.current = lastSave.current.then(() => kbRef.current.storeGraph(saveNote, quiet));
+    return lastSave.current;
+  }
+
+  // What runs is the saved flow, so save what was changed first
+  async function saveChanges() {
+    if (!isDirty || await saveGraph(undefined, true)) return true;
+    showToast("Not started, because your changes could not be saved", "error");
+    return false;
+  }
+
+  async function storeGraph(saveNote, quiet) {
     setSaving(true);
+    const at = changesRef.current;
+    let saved = false;
     try {
       const gd = buildGraphData();
       if (currentGraph) {
         const body = { name: graphName, graph_data: gd };
         if (saveNote) body.save_note = saveNote;
         await api("PUT", `/api/graphs/${currentGraph.id}`, body);
-        setIsDirty(false);
-        showToast(saveNote ? `Saved: "${saveNote}"` : "Graph saved!");
+        saved = true;
+        if (changesRef.current === at) setIsDirty(false);   // else there is something newer to save
+        if (!quiet) showToast(saveNote ? `Saved: "${saveNote}"` : "Graph saved!");
         await loadGraphList();
       } else {
         const g = await api("POST", "/api/graphs", { name: graphName, description: "", graph_data: gd });
         setCurrentGraph(g);
-        setIsDirty(false);
+        saved = true;
+        if (changesRef.current === at) setIsDirty(false);
         showToast("Graph created!");
         await loadGraphList();
       }
     } catch (e) { showToast(e.message, "error"); }
     setSaving(false);
+    return saved;
   }
 
   async function saveGraphWithNote() {
@@ -892,6 +918,7 @@ function CanvasApp() {
     if (!currentGraph) { showToast("Save the graph first", "error"); return; }
     setRunning(true);
     setRunError(null);
+    if (!await saveChanges()) { setRunning(false); return; }
     setNodes(ns => ns.map(n => ({
       ...n, data: {
         ...n.data,
@@ -1025,6 +1052,7 @@ function CanvasApp() {
   /* ── Single-node test ────────────────────────────────────────────────── */
   async function testNode(nodeId, testInput) {
     if (!currentGraph) { showToast("Save the graph first", "error"); return; }
+    if (!await saveChanges()) return;
     setSelectedNode(s => s ? { ...s, data: { ...s.data, _runStatus: "pending", _runOutput: undefined, _runInput: testInput } } : s);
     setNodes(ns => ns.map(n => n.id !== nodeId ? n : { ...n, data: { ...n.data, _runStatus: "pending" } }));
     try {
@@ -1269,7 +1297,7 @@ function CanvasApp() {
         <input
           className="name-input"
           value={graphName}
-          onChange={e => setGraphName(e.target.value)}
+          onChange={e => { setGraphName(e.target.value); markChanged(); }}
           placeholder="Flow name…"
         />
         {/* Mobile: node palette toggle */}

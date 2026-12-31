@@ -31,6 +31,13 @@ LABEL     = "Email Trigger (IMAP)"
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _text(raw: bytes, charset: str | None) -> str:
+    try:
+        return raw.decode(charset or "utf-8", errors="replace")
+    except LookupError:   # the sender named an encoding that does not exist
+        return raw.decode("utf-8", errors="replace")
+
+
 def _decode_header(value: str) -> str:
     """Decode RFC 2047 encoded email headers to a plain string."""
     if not value:
@@ -39,10 +46,10 @@ def _decode_header(value: str) -> str:
     decoded = []
     for part, charset in parts:
         if isinstance(part, bytes):
-            decoded.append(part.decode(charset or "utf-8", errors="replace"))
+            decoded.append(_text(part, charset))
         else:
             decoded.append(str(part))
-    return " ".join(decoded).strip()
+    return "".join(decoded).strip()
 
 
 def _get_body(msg) -> tuple:
@@ -54,19 +61,17 @@ def _get_body(msg) -> tuple:
             cdispo = str(part.get("Content-Disposition", ""))
             if "attachment" in cdispo:
                 continue
-            charset = part.get_content_charset() or "utf-8"
             payload = part.get_payload(decode=True)
             if payload is None:
                 continue
-            text = payload.decode(charset, errors="replace")
+            text = _text(payload, part.get_content_charset())
             if ctype == "text/plain" and not plain:
                 plain = text
             elif ctype == "text/html" and not html:
                 html = text
     else:
-        charset = msg.get_content_charset() or "utf-8"
         payload = msg.get_payload(decode=True)
-        text = payload.decode(charset, errors="replace") if payload else ""
+        text = _text(payload, msg.get_content_charset()) if payload else ""
         if msg.get_content_type() == "text/html":
             html = text
         else:
@@ -84,6 +89,22 @@ def _get_attachment_names(msg) -> list:
                 if fname:
                     names.append(_decode_header(fname))
     return names
+
+
+def read_message(raw: bytes) -> dict:
+    """The parts of an email that a flow can use."""
+    msg = _email_module.message_from_bytes(raw)
+    plain, html = _get_body(msg)
+    return {
+        "message_id":       str(msg.get("Message-ID", "")).strip(),
+        "subject":          _decode_header(msg.get("Subject", "")),
+        "from":             _decode_header(msg.get("From", "")),
+        "to":               _decode_header(msg.get("To", "")),
+        "date":             str(msg.get("Date", "")),
+        "body":             plain,
+        "html_body":        html,
+        "attachment_names": _get_attachment_names(msg),
+    }
 
 
 # ── Node entry point ──────────────────────────────────────────────────────────
@@ -187,21 +208,7 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
             if not isinstance(raw_bytes, bytes):
                 continue
             read.append(uid)
-            msg = _email_module.message_from_bytes(raw_bytes)
-
-            plain, html = _get_body(msg)
-            attachments = _get_attachment_names(msg)
-
-            entry = {
-                "message_id":       msg.get("Message-ID", "").strip(),
-                "subject":          _decode_header(msg.get("Subject", "")),
-                "from":             _decode_header(msg.get("From", "")),
-                "to":               _decode_header(msg.get("To", "")),
-                "date":             msg.get("Date", ""),
-                "body":             plain,
-                "html_body":        html,
-                "attachment_names": attachments,
-            }
+            entry = read_message(raw_bytes)
 
             if filter_expr:
                 try:

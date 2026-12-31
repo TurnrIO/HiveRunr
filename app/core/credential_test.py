@@ -13,9 +13,9 @@ import anthropic
 import httpx
 from botocore.exceptions import ClientError
 
-from app.nodes import (action_http_request, action_llm_call, action_mongodb, action_postgres, action_s3,
+from app.nodes import (action_http_request, action_icloud_mail, action_llm_call, action_mongodb, action_postgres, action_s3,
                        action_send_email, action_sftp, action_ssh, trigger_email)
-from app.nodes import _ai
+from app.nodes import _ai, _icloud
 from app.nodes._utils import StepError, _token_from, hide_address
 from app.core import resend
 from app.core.smtp import open_smtp
@@ -121,6 +121,18 @@ def _gemini(secret, fields):
     _ask("Gemini", "GET", f"{_ai.GEMINI}/models?pageSize=1", headers={"x-goog-api-key": _token_from(secret)})
 
 
+def _icloud_account(secret, fields):
+    account = _icloud.account({"credential": "tested"}, {}, {"tested": secret})
+    with _icloud.Calendars(**account, timeout=15) as icloud:
+        names = [c["name"] for c in icloud.all()]
+    try:
+        with action_icloud_mail.open_mailbox(account, timeout=15):
+            pass
+    except StepError as exc:
+        return f"The calendars work, but mail does not. {exc}"
+    return f"Mail and calendars work. Calendars: {', '.join(names[:8]) or 'none'}"
+
+
 def _github(secret, fields):
     return f"Signed in as {_ask('GitHub', 'GET', 'https://api.github.com/user', headers=_bearer(secret)).json()['login']}"
 
@@ -169,7 +181,7 @@ def _webhook(secret, fields):
 TESTS = {
     "ssh": _ssh, "sftp": _sftp, "postgres": _sql, "mysql": _sql, "mongodb": _mongodb, "imap": _imap, "smtp": _smtp,
     "aws": _aws, "telegram": _telegram, "openai_api": _openai, "anthropic": _claude, "gemini": _gemini, "slack": _webhook, "webhook": _webhook,
-    "github_oauth": _github, "google_oauth": _google, "notion_oauth": _notion, "resend": _resend,
+    "github_oauth": _github, "google_oauth": _google, "notion_oauth": _notion, "resend": _resend, "icloud": _icloud_account,
 }
 
 

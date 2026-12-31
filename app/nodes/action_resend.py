@@ -1,31 +1,15 @@
 """Resend action node: send an email with resend.com."""
 import base64
-import binascii
 import json
-import re
 
 from app.core import resend
-from app.nodes._utils import StepError, _chosen_token, _json_setting, _render, _resolve_cred_raw
+from app.nodes._mail import addresses, attachment
+from app.nodes._utils import StepError, _chosen_token, _render, _resolve_cred_raw
 
 NODE_TYPE = "action.resend"
 LABEL = "Resend"
 
 MOST_RECIPIENTS = 50
-
-
-def _addresses(text: str, name: str) -> list[str]:
-    """Addresses separated by commas, or a list that was filled in."""
-    if text.lstrip().startswith("["):
-        parts = [str(a) for a in _json_setting(text, name, [])]
-    else:
-        parts = re.split(r',(?=(?:[^"]*"[^"]*")*[^"]*$)', text)   # a comma in "Doe, Jane" <…> does not count
-    parts = [p.strip() for p in parts if p.strip()]
-    for part in parts:
-        if "@" not in part:
-            raise StepError(f'{name} has something that is not an email address: "{part[:80]}"')
-    if len(parts) > MOST_RECIPIENTS:
-        raise StepError(f"{name} has {len(parts)} addresses; Resend allows {MOST_RECIPIENTS}. Use a Loop to send more")
-    return parts
 
 
 def _default_sender(config: dict, context: dict, creds: dict) -> str:
@@ -35,20 +19,6 @@ def _default_sender(config: dict, context: dict, creds: dict) -> str:
         return str(json.loads(raw or "{}").get("from") or "").strip()
     except (ValueError, AttributeError):   # only a key
         return ""
-
-
-def _attachment(name: str, content: str, kind: str) -> dict:
-    if not name:
-        raise StepError("The attachment needs a file name, such as report.csv")
-    if kind == "base64":
-        content = re.sub(r"\s", "", content)
-        try:
-            base64.b64decode(content, validate=True)
-        except binascii.Error:
-            raise StepError("The attachment is not base64. Choose text if it is ordinary text") from None
-    else:
-        content = base64.b64encode(content.encode()).decode()
-    return {"filename": name, "content": content}
 
 
 def run(config, inp, context, logger, creds=None, **kwargs):
@@ -61,7 +31,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     if "@" not in sender:
         raise StepError("From needs an email address of a domain that is verified at Resend, "
                         "in the step or in the credential")
-    message = {"from": sender, "to": _addresses(setting("to"), "To"), "subject": setting("subject")}
+    message = {"from": sender, "to": addresses(setting("to"), "To", MOST_RECIPIENTS, "Resend"), "subject": setting("subject")}
     if not message["to"]:
         raise StepError("To is empty")
     if not message["subject"]:
@@ -72,13 +42,14 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     if not (message.keys() & {"html", "text"}):
         raise StepError("The email is empty: fill in HTML or Text")
     for name, label in (("cc", "Cc"), ("bcc", "Bcc"), ("reply_to", "Reply to")):
-        if addresses := _addresses(setting(name), label):
-            message[name] = addresses
+        if people := addresses(setting(name), label, MOST_RECIPIENTS, "Resend"):
+            message[name] = people
     if setting("scheduled_at"):
         message["scheduled_at"] = setting("scheduled_at")
-    attachment = _render(config.get("attachment") or "", context, creds)
-    if attachment.strip():
-        message["attachments"] = [_attachment(setting("filename"), attachment, setting("attachment_is"))]
+    file = _render(config.get("attachment") or "", context, creds)
+    if file.strip():
+        content = attachment(setting("filename"), file, setting("attachment_is"))
+        message["attachments"] = [{"filename": setting("filename"), "content": base64.b64encode(content).decode()}]
 
     logger.info("Resend: sending to %d address(es)", len(message["to"]))
     try:

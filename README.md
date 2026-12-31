@@ -207,6 +207,9 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 | `action.extract` | A language model finds fields in a text |
 | `action.send_email` | Send email via SMTP |
 | `action.resend` | Send email with Resend: HTML, attachment, send later |
+| `action.icloud_mail` | Read messages from iCloud Mail |
+| `action.icloud_send` | Send email from your iCloud Mail address |
+| `action.icloud_calendar` | List, add and change events in iCloud calendars |
 | `action.slack` | Post to Slack via incoming webhook |
 | `action.discord` | Post to Discord via incoming webhook |
 | `action.telegram` | Send a Telegram bot message |
