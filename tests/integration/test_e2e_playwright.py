@@ -142,7 +142,7 @@ def viewer(browser, page):
     yield viewer
     problems = viewer.problems
     context.close()
-    page.request.delete(f"/api/users/{r.json()['id']}")
+    assert page.request.delete(f"/api/users/{r.json()['id']}").ok
     assert problems == []
 
 
@@ -501,10 +501,62 @@ def test_script_can_be_edited_and_saved(page):
         page.request.delete("/api/scripts/e2e_script")
 
 
+def test_invite_someone_new(browser, page, make_flow):
+    """They make an account with the link, and see that flow and nothing else."""
+    graph_id = make_flow("e2e invited", ("trigger.manual", {}))
+    make_flow("e2e not invited", ("trigger.manual", {}))
+    name = f"guest-{uuid.uuid4().hex[:8]}"
+    r = page.request.post(f"/api/graphs/{graph_id}/invite", data={"email": f"{name}@ci.local", "role": "viewer"})
+    assert r.ok, r.text()
+    path = "/invite/accept?" + r.json()["invite_url"].split("?")[1]
+    context = browser.new_context(base_url=BASE_URL)
+    guest = context.new_page()
+    guest.goto(path)
+    expect(guest.get_by_text("You were given access to e2e invited as viewer")).to_be_visible()
+    guest.get_by_label("Username").fill(name)
+    guest.get_by_label("Password").fill("guest-pass-1")
+    guest.get_by_role("button", name="Create account").click()
+    expect(guest).to_have_url(re.compile(rf"/canvas#graph-{graph_id}$"))
+    assert [g["name"] for g in guest.request.get("/api/graphs").json()["graphs"]] == ["e2e invited"]
+    assert [m["username"] for m in guest.request.get("/api/workspaces/1/members").json()] == [name]
+    assert list(guest.request.get("/api/system/status").json()) == ["system"]
+    guest.goto(path)
+    expect(guest.get_by_text("This link is not valid, has expired or was used already")).to_be_visible()
+    context.close()
+
+    # The owner can manage the new account
+    user_id = next(u["id"] for u in page.request.get("/api/users").json() if u["username"] == name)
+    assert page.request.patch(f"/api/users/{user_id}/role", data={"role": "admin"}).ok
+    assert page.request.post(f"/api/users/{user_id}/reset-password", data={"new_password": "other-pass-1"}).ok
+    assert page.request.delete(f"/api/users/{user_id}").ok
+
+
+def test_sign_up_is_closed_by_default(browser):
+    page = browser.new_page(base_url=BASE_URL)
+    page.goto("/signup")
+    expect(page).to_have_url(re.compile("/login"))
+    expect(page.get_by_role("button", name="Sign in")).to_be_visible()
+    expect(page.get_by_role("link", name="Create one")).to_have_count(0)
+    page.close()
+
+
+def test_sign_in_only_leads_to_this_site(browser):
+    context = browser.new_context(base_url=BASE_URL)
+    page = context.new_page()
+    page.goto("/login?next=https://example.com/")
+    page.fill("input[name=username]", USERNAME)
+    page.fill("input[name=password]", PASSWORD)
+    page.click("button[type=submit]")
+    expect(heading(page, "/")).to_be_visible()
+    assert page.url.startswith(BASE_URL)
+    context.close()
+
+
 def test_viewer_does_not_see_scripts(page, viewer):
     menu = viewer.get_by_role("navigation")
     expect(menu.get_by_role("link", name="Schedules")).to_be_visible()
-    expect(menu.get_by_role("link", name="Scripts")).to_have_count(0)
+    for name in ("Scripts", "Users", "Audit Log", "Workspaces", "Settings", "System"):
+        expect(menu.get_by_role("link", name=name)).to_have_count(0)
     viewer.goto("/scripts")
     expect(viewer.get_by_text("Only admins and owners can open scripts.")).to_be_visible()
     viewer.goto("/schedules")

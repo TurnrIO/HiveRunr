@@ -51,7 +51,10 @@ def api_system_status(request: Request):
       + subsystem-specific fields
     """
     import os, sys, platform, socket, time
-    _check_admin(request)
+    from app.core.settings import signup_open
+    user = _check_admin(request)
+    if user["role"] == "viewer":   # the Schedules page needs the time zone; the rest is for who runs the install
+        return {"system": {"status": "ok", "app_timezone": os.environ.get("APP_TIMEZONE", "UTC")}}
     results: dict = {}
 
     # ── Database ──────────────────────────────────────────────────────────────
@@ -278,7 +281,7 @@ def api_system_status(request: Request):
         "pid":          os.getpid(),
         "app_timezone": os.environ.get("APP_TIMEZONE", "UTC"),
         "app_url":      app_url,
-        "allow_signup": os.environ.get("ALLOW_SIGNUP", "false").lower() == "true",
+        "allow_signup": signup_open(),
     }
 
     return results

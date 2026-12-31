@@ -239,6 +239,7 @@ APP_UID=1001
 AGENTMAIL_API_KEY=
 AGENTMAIL_FROM=
 OWNER_EMAIL=
+ALLOW_SIGNUP=false
 ```
 
 ---
@@ -379,6 +380,7 @@ OWNER_EMAIL=
 | Switch | Each case has a path: `sourceHandle` is `case:<name>` or `else`, made by `path_of()` in `action_switch.py` and `switchPaths()` in `canvasHelpers.js`, which must agree; a connection without one runs for every case; `tests/test_switch.py` |
 | Failed Condition | `_paths_not_taken()` in `executor.py` decides for Condition and Switch which steps are skipped; one that fails but may continue follows `false` or `else`; `tests/test_condition.py` |
 | Timeline | Traces have `started_at` and `ended_at` (milliseconds since 1970), shown by `TimeBar` in `TraceRow.jsx`; the canvas compares a step with the slowest (`_runLongestMs`); older runs have no times; `tests/test_timeline.py` |
+| Sign-up | `POST /api/auth/signup` emails a link (an `invite_tokens` row without a flow); `invite.jsx` makes the account, for invites too. `signup_open()` in `settings.py` says whether it is allowed. New accounts are viewers and members of the workspace (`add_workspace_viewer()`); roles count for the whole install, so never make someone who signs up an admin; `tests/test_signup.py` |
 
 ---
 

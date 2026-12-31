@@ -1,12 +1,17 @@
 """Auth, user management, and API token routers."""
+import datetime as _dt
 import logging
+import re
 import redis
 import secrets as _sec
-from fastapi import APIRouter, HTTPException, Request
+
+import psycopg2.errors
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from app.routers._rate_limit import limiter
 from pydantic import BaseModel
 
+from app.core.settings import signup_open
 from app.deps import _check_admin, _require_writer, _require_owner, _resolve_workspace
 
 log = logging.getLogger(__name__)
@@ -86,9 +91,13 @@ from app.core.db import (
     consume_password_reset_token,
     log_audit,
     get_invite_by_hash, consume_invite_token, set_flow_permission, get_user_by_email,
+    create_invite_token, signup_link_expiry, username_taken, add_workspace_viewer, get_graph, get_default_workspace,
 )
 
 router = APIRouter()
+
+SIGNUP_LINK_LIFE = _dt.timedelta(hours=24)
+SIGNUP_LINK_AGAIN = _dt.timedelta(minutes=10)   # the same address gets one link in this time
 
 
 def _user_in_workspace(user_id: int, workspace_id: int) -> bool:
@@ -119,6 +128,7 @@ def auth_status(request: Request):
         "setup_needed": setup_needed,
         "logged_in": user is not None,
         "encryption_configured": encryption_configured(),
+        "allow_signup": signup_open() and not setup_needed,
         "user": {"id": user["id"], "username": user["username"],
                  "email": user["email"], "role": user["role"]} if user else None,
     }
@@ -243,8 +253,13 @@ def api_create_user(body: CreateUserBody, request: Request):
     try:
         user = create_user(body.username.strip(), body.email.strip().lower(),
                            hash_password(body.password), body.role)
+    except psycopg2.errors.UniqueViolation:
+        raise HTTPException(409, "There is already an account with this username or email address")
     except (ValueError, RuntimeError, TypeError) as e:
         raise HTTPException(400, str(e))
+    workspace_id = _resolve_workspace(request, actor)
+    if workspace_id:   # only members can be managed on the Users page
+        add_workspace_viewer(workspace_id, user["id"])
     log_audit(actor["username"], "user.create", "user", user["id"],
               {"username": user["username"], "role": user["role"]},
               request.client.host if request.client else None)
@@ -452,62 +467,89 @@ def auth_reset_password(body: ResetPasswordBody):
     return {"ok": True, "message": "Password updated. You can now log in."}
 
 
+# ── Signing up ────────────────────────────────────────────────────────────────
+class SignupBody(BaseModel):
+    email: str
+
+
+def _send_signup_link(email: str):
+    """Send a link to someone without an account. Runs after the answer was sent, which says nothing about it."""
+    from app.auth import hash_token
+    from app.email import _app_url, send_signup_link
+    if get_user_by_email(email):
+        log.info("sign-up: this address has an account already, no link sent")
+        return
+    now = _dt.datetime.now(_dt.timezone.utc)
+    expiry = signup_link_expiry(email)
+    if expiry and expiry > now + SIGNUP_LINK_LIFE - SIGNUP_LINK_AGAIN:
+        log.info("sign-up: this address got a link a moment ago, no new one sent")
+        return
+    token = _sec.token_urlsafe(32)
+    if send_signup_link(email, f"{_app_url()}/invite/accept?token={token}"):
+        create_invite_token(hash_token(token), email, None, "viewer", None, now + SIGNUP_LINK_LIFE)
+
+
+@router.post("/api/auth/signup")
+@limiter.limit("10/hour")
+def auth_signup(body: SignupBody, request: Request, background: BackgroundTasks):
+    """Send a link for making an account, if signing up is allowed.
+
+    The link proves that the address is theirs: an invite to a flow goes to
+    whoever has the account with that address. The answer is always the same,
+    so it does not tell who has an account.
+    """
+    if not signup_open() or not users_exist():
+        raise HTTPException(403, "Signing up is not open here. Ask an admin for an account.")
+    email = body.email.strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[^@\s,<>\"]+@[^@\s,<>\"]+\.[^@\s,<>\"]+", email):
+        raise HTTPException(422, "This is not a valid email address")
+    background.add_task(_send_signup_link, email)
+    return {"ok": True, "message": "Check your email. If this address has no account yet, "
+                                   "a link to create one is on its way."}
+
+
 # ── Invite accept endpoint ────────────────────────────────────────────────────
+def _find_invite(token: str) -> dict:
+    """The invite or sign-up link for this token, which stays valid. Fails if it cannot be used."""
+    from app.auth import hash_token
+    invite = get_invite_by_hash(hash_token(token))
+    if not invite:
+        raise HTTPException(400, "This link is not valid, has expired or was used already")
+    if invite["graph_id"] is None and not signup_open():
+        raise HTTPException(403, "Signing up is not open here. Ask an admin for an account.")
+    return invite
+
+
+def _join(user_id: int, invite: dict):
+    """Give someone what their invite is for: a flow and its workspace, or only the default workspace."""
+    graph = get_graph(invite["graph_id"]) if invite["graph_id"] else None
+    workspace_id = (graph or {}).get("workspace_id") or (get_default_workspace() or {}).get("id")
+    if workspace_id:
+        add_workspace_viewer(workspace_id, user_id)
+    if graph:
+        set_flow_permission(user_id, graph["id"], invite["role"])
+
+
 @router.get("/api/invite/accept")
 def invite_accept(token: str, request: Request):
-    """Redeem an invite token.
+    """Look at an invite or sign-up link.
 
-    Flow:
-    1. Validate the token (not expired, not used).
-    2. If the email matches an existing user → grant flow permission + auto-login.
-    3. Otherwise → return 200 with {needs_signup: true, token, email, role, graph_name}
-       so the frontend can redirect to a pre-filled registration form.
+    Someone with an account gets access to the flow, and signs in as usual: the
+    link alone does not sign them in. Anyone else gets what the page needs to
+    ask for a username and password; the link is used up when they send those.
     """
-    from app.auth import hash_token, generate_token, SESSION_COOKIE, SESSION_DAYS
-
-    token_hash = hash_token(token)
-    invite     = get_invite_by_hash(token_hash)
-    if not invite:
-        raise HTTPException(400, "Invalid or expired invite link")
-
-    email      = invite["email"]
-    graph_id   = invite.get("graph_id")
-    role       = invite.get("role", "viewer")
-    graph_name = invite.get("graph_name") or "a flow"
-
-    # Check if the user already exists
-    existing = get_user_by_email(email)
-    if existing:
-        # Grant permission and log them in
-        if graph_id:
-            set_flow_permission(existing["id"], graph_id, role)
-        consume_invite_token(token_hash)
-        sess_token = generate_token()
-        create_session(existing["id"], hash_token(sess_token))
-        from fastapi.responses import JSONResponse
-        resp = JSONResponse({
-            "ok": True,
-            "logged_in": True,
-            "graph_id": graph_id,
-            "role": role,
-            "graph_name": graph_name,
-        })
-        resp.set_cookie(SESSION_COOKIE, sess_token, httponly=True, samesite="lax",
-                        max_age=SESSION_DAYS * 86400)
-        return resp
-
-    # New user — consume token atomically to prevent replay, then return
-    # signup info so the frontend can show a pre-filled registration form.
-    consume_invite_token(token_hash)
-    return {
-        "ok": True,
-        "needs_signup": True,
-        "token": token,        # pass back raw token for the signup form to submit
-        "email": email,
-        "role": role,
-        "graph_id": graph_id,
-        "graph_name": graph_name,
-    }
+    from app.auth import get_current_user, hash_token
+    invite   = _find_invite(token)
+    existing = get_user_by_email(invite["email"])
+    about    = {"ok": True, "graph_id": invite["graph_id"], "graph_name": invite.get("graph_name"),
+                "role": invite["role"], "email": invite["email"]}
+    if not existing:
+        return {**about, "needs_signup": True}
+    if not consume_invite_token(hash_token(token)):
+        raise HTTPException(400, "This link is not valid, has expired or was used already")
+    _join(existing["id"], invite)
+    current = get_current_user(request)
+    return {**about, "logged_in": bool(current) and current["id"] == existing["id"]}
 
 
 class InviteSignupBody(BaseModel):
@@ -517,60 +559,39 @@ class InviteSignupBody(BaseModel):
 
 
 @router.post("/api/invite/signup")
+@limiter.limit("10/minute")
 def invite_signup(body: InviteSignupBody, request: Request):
-    """Complete signup for a new user arriving via an invite link.
+    """Make an account with an invite or sign-up link, and sign in.
 
-    Validates the invite token, creates the account (viewer global role),
-    grants the per-flow permission, consumes the token, and logs the user in.
+    New accounts are viewers: they see nothing but the flows they were given access to.
     """
     from app.auth import hash_token, hash_password, generate_token, SESSION_COOKIE, SESSION_DAYS
-    from fastapi.responses import JSONResponse
 
+    invite   = _find_invite(body.token)
+    username = body.username.strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,38}", username):
+        raise HTTPException(422, "A username has 2 to 39 lowercase letters, numbers, dots, hyphens or underscores, "
+                                 "and starts with a letter or number")
     if len(body.password) < 8:
         raise HTTPException(422, "Password must be at least 8 characters")
-
-    token_hash = hash_token(body.token)
-    invite     = get_invite_by_hash(token_hash)
-    if not invite:
-        raise HTTPException(400, "Invalid or expired invite link")
-
-    email      = invite["email"]
-    graph_id   = invite.get("graph_id")
-    role       = invite.get("role", "viewer")
-
-    # Double-check the email is not already registered
-    if get_user_by_email(email):
-        raise HTTPException(400, "An account with this email already exists. Please log in.")
-
+    if get_user_by_email(invite["email"]):
+        raise HTTPException(409, "There is already an account with this email address. Please sign in.")
+    if username_taken(username):
+        raise HTTPException(409, "This username is taken. Choose another one.")
     try:
-        new_user = create_user(
-            body.username.strip(),
-            email,
-            hash_password(body.password),
-            role="viewer",   # global role is always viewer for invited users
-        )
-    except (ValueError, RuntimeError, TypeError) as exc:
-        raise HTTPException(400, str(exc))
+        user = create_user(username, invite["email"], hash_password(body.password), role="viewer")
+    except psycopg2.errors.UniqueViolation:   # someone was faster, or the button was pressed twice
+        raise HTTPException(409, "This username or email address is taken")
+    consume_invite_token(hash_token(body.token))
+    _join(user["id"], invite)
 
-    if graph_id:
-        set_flow_permission(new_user["id"], graph_id, role)
-
-    consume_invite_token(token_hash)
-
-    sess_token = generate_token()
-    create_session(new_user["id"], hash_token(sess_token))
-
-    log_audit("invite", "user.create", "user", new_user["id"],
-              {"username": new_user["username"], "via_invite": True,
-               "graph_id": graph_id, "role": role},
+    session = generate_token()
+    create_session(user["id"], hash_token(session))
+    via = "invite" if invite["graph_id"] else "sign-up"
+    log_audit(via, "user.create", "user", user["id"],
+              {"username": user["username"], "via": via, "graph_id": invite["graph_id"], "role": invite["role"]},
               request.client.host if request.client else None)
-
-    resp = JSONResponse({
-        "ok": True,
-        "user": {"id": new_user["id"], "username": new_user["username"], "role": new_user["role"]},
-        "graph_id": graph_id,
-        "role": role,
-    })
-    resp.set_cookie(SESSION_COOKIE, sess_token, httponly=True, samesite="lax",
-                    max_age=SESSION_DAYS * 86400)
+    resp = JSONResponse({"ok": True, "graph_id": invite["graph_id"], "role": invite["role"],
+                         "user": {"id": user["id"], "username": user["username"], "role": user["role"]}})
+    resp.set_cookie(SESSION_COOKIE, session, httponly=True, samesite="lax", max_age=SESSION_DAYS * 86400)
     return resp

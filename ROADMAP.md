@@ -12,13 +12,12 @@ HiveRunr should be a tool you can install in ten minutes and then trust: a flow 
 
 | | What | Why |
 |---|---|---|
-| 1 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
-| 2 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
-| 3 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
-| 4 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
-| 5 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
-| 6 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
-| 7 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
+| 1 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
+| 2 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
+| 3 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
+| 4 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
+| 5 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
+| 6 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
 
 ## Later: ideas, not promises
 

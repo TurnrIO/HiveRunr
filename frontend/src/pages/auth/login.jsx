@@ -1,12 +1,25 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { AuthCard } from "../../components/AuthCard.jsx";
+
+/** The page to open after signing in: only ever one of this site. */
+function nextPage() {
+  try {
+    const url = new URL(new URLSearchParams(window.location.search).get("next") || "/", window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/";
+  } catch { return "/"; }
+}
 
 function Login() {
   const [view, setView]       = useState("login");
   const [error, setError]     = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy]       = useState(false);
+  const [canSignUp, setCanSignUp] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/auth/status").then(r => r.json()).then(s => setCanSignUp(!!s.allow_signup)).catch(() => {});
+  }, []);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -22,8 +35,7 @@ function Login() {
         }),
       });
       if (res.ok) {
-        const next = new URLSearchParams(window.location.search).get("next") || "/";
-        window.location.href = next;
+        window.location.href = nextPage();
       } else {
         const data = await res.json().catch(() => ({}));
         setError(data.detail || "Invalid username or password");
@@ -85,6 +97,7 @@ function Login() {
           <button className="auth-btn" type="submit" disabled={busy}>
             {busy ? <><span className="auth-spinner"/>Signing in…</> : "Sign in"}
           </button>
+          {canSignUp && <p className="auth-link">No account yet? <a href="/signup">Create one</a></p>}
         </form>
       ) : (
         <form onSubmit={handleForgot}>

@@ -19,11 +19,11 @@ export const PAGES = [
   { path: "/schedules",   icon: "schedules",   label: "Schedules" },
   { path: "/logs",        icon: "runs",        label: "Runs",        group: "Monitor" },
   { path: "/metrics",     icon: "metrics",     label: "Metrics" },
-  { path: "/audit",       icon: "audit",       label: "Audit Log" },
-  { path: "/users",       icon: "users",       label: "Users",       group: "Manage" },
-  { path: "/workspaces",  icon: "workspaces",  label: "Workspaces" },
-  { path: "/settings",    icon: "settings",    label: "Settings" },
-  { path: "/system",      icon: "system",      label: "System" },
+  { path: "/audit",       icon: "audit",       label: "Audit Log", staff: true },
+  { path: "/users",       icon: "users",       label: "Users",       group: "Manage", staff: true },
+  { path: "/workspaces",  icon: "workspaces",  label: "Workspaces", staff: true },
+  { path: "/settings",    icon: "settings",    label: "Settings", staff: true },
+  { path: "/system",      icon: "system",      label: "System", staff: true },
 ];
 
 // ── Keyboard shortcuts modal ──────────────────────────────────────────────

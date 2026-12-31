@@ -6,6 +6,14 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Signing up and invites
+- **People can sign up, if you allow it** with `ALLOW_SIGNUP=true`. They enter their email address, get a link that works once, and choose a username and password. Email must be set up, because the link proves that the address is theirs. New accounts are viewers in the default workspace and see nothing until an admin gives them access to a flow. Off by default
+- **Invites work for people without an account**; their link was always refused. They also work for flows outside the default workspace
+- **An invite no longer signs in someone who has an account already**: they get access to the flow and sign in as usual
+- **New accounts can be managed on the Users page**; changing their role, resetting their password and deleting them was refused. Accounts made there before this update must first be added to the workspace, on the Workspaces page
+- Viewers no longer see the addresses of other members, system details, or pages in the menu that they cannot use. Someone without access to any flow does not see the names of credentials either
+- After signing in you always stay on HiveRunr, whatever the address of the sign-in page says
+
 ### Timeline
 - **See where the time goes**: the steps of a run have a timeline on the Runs page and the Dashboard, with when each step started and how long it took. A step in a loop spans all its items. Runs from before this update do not have one
 - In the canvas, a bar under each step compares its time with the slowest step of the run
