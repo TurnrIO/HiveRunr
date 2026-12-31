@@ -6,6 +6,10 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Timeline
+- **See where the time goes**: the steps of a run have a timeline on the Runs page and the Dashboard, with when each step started and how long it took. A step in a loop spans all its items. Runs from before this update do not have one
+- In the canvas, a bar under each step compares its time with the slowest step of the run
+
 ### Condition
 - **A Condition that fails, but may continue, follows only "false"**; it used to run both paths
 

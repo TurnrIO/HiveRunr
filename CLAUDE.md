@@ -378,6 +378,7 @@ OWNER_EMAIL=
 | Step help | `StepHelp.jsx` shows the texts of `stepHelp.json` in the step editor; `tests/test_step_help.py` compares them with what each step reads and returns. The old `ConfigPanel` is gone |
 | Switch | Each case has a path: `sourceHandle` is `case:<name>` or `else`, made by `path_of()` in `action_switch.py` and `switchPaths()` in `canvasHelpers.js`, which must agree; a connection without one runs for every case; `tests/test_switch.py` |
 | Failed Condition | `_paths_not_taken()` in `executor.py` decides for Condition and Switch which steps are skipped; one that fails but may continue follows `false` or `else`; `tests/test_condition.py` |
+| Timeline | Traces have `started_at` and `ended_at` (milliseconds since 1970), shown by `TimeBar` in `TraceRow.jsx`; the canvas compares a step with the slowest (`_runLongestMs`); older runs have no times; `tests/test_timeline.py` |
 
 ---
 

@@ -63,6 +63,8 @@ const EDGE_OVERLAY = {
  *  Nodes not present in traceMap are marked "unreached".
  *  Edges are coloured based on their source node's outcome. */
 function overlayTrace(nodes, edges, traceMap) {
+  // The slowest step, to compare the others with
+  const longest = Math.max(0, ...nodes.map(n => traceMap[n.id]?.duration_ms || 0));
   const nodeStatus = {};   // id → "ok" | "err" | "skip" | "unreached"
   const updatedNodes = nodes.map(n => {
     if (n.data.type === "note") return n;
@@ -74,7 +76,7 @@ function overlayTrace(nodes, edges, traceMap) {
       st = "unreached";
     }
     nodeStatus[n.id] = st;
-    return { ...n, data: { ...n.data, _runStatus: st, _runOutput: t?.output, _runInput: t?.input, _runDurationMs: t?.duration_ms, _runAttempts: t?.attempts } };
+    return { ...n, data: { ...n.data, _runStatus: st, _runOutput: t?.output, _runInput: t?.input, _runDurationMs: t?.duration_ms, _runLongestMs: longest, _runAttempts: t?.attempts } };
   });
   const updatedEdges = edges.map(e => {
     const srcSt = nodeStatus[e.source] || "unreached";
@@ -92,7 +94,7 @@ function overlayTrace(nodes, edges, traceMap) {
 /** Reset all overlay state on nodes + edges back to defaults. */
 function clearOverlay(nodes, edges) {
   return {
-    nodes: nodes.map(n => ({ ...n, data: { ...n.data, _runStatus: undefined, _runOutput: undefined, _runInput: undefined, _runDurationMs: undefined } })),
+    nodes: nodes.map(n => ({ ...n, data: { ...n.data, _runStatus: undefined, _runOutput: undefined, _runInput: undefined, _runDurationMs: undefined, _runLongestMs: undefined } })),
     edges: edges.map(styledEdge),
   };
 }
@@ -894,6 +896,7 @@ function CanvasApp() {
       ...n, data: {
         ...n.data,
         _runStatus: n.data.type === "note" ? undefined : "pending",
+        _runLongestMs: undefined,
         _runOutput: undefined, _runInput: undefined,
       },
     })));
@@ -1029,7 +1032,7 @@ function CanvasApp() {
       const status = result.error ? "err" : "ok";
       const out    = result.error ? { __error: result.error } : result.output;
       setSelectedNode(s => s ? { ...s, data: { ...s.data, _runStatus: status, _runOutput: out, _runInput: testInput, _runDurationMs: result.duration_ms } } : s);
-      setNodes(ns => ns.map(n => n.id !== nodeId ? n : { ...n, data: { ...n.data, _runStatus: status, _runOutput: out, _runDurationMs: result.duration_ms } }));
+      setNodes(ns => ns.map(n => n.id !== nodeId ? n : { ...n, data: { ...n.data, _runStatus: status, _runOutput: out, _runDurationMs: result.duration_ms, _runLongestMs: undefined } }));
       showToast(result.error ? `Test failed: ${result.error}` : "Test succeeded ✓", result.error ? "error" : "success");
     } catch (e) {
       showToast(e.message || "Test request failed", "error");

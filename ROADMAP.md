@@ -8,23 +8,17 @@ What is already finished is in the [changelog](CHANGELOG.md).
 
 HiveRunr should be a tool you can install in ten minutes and then trust: a flow that says *succeeded* did what it should, a flow that did not says so and why, and every page explains itself.
 
-## Now: a tool that explains itself
+## Now: a more complete product
 
 | | What | Why |
 |---|---|---|
-| 1 | **Execution timeline** | After a run, show under each step how long it took compared to the others |
-
-## Next: a more complete product
-
-| | What | Why |
-|---|---|---|
-| 2 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
-| 3 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
-| 4 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
-| 5 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
-| 6 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
-| 7 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
-| 8 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
+| 1 | **Sign-up that works, or none** | `ALLOW_SIGNUP` can be set, but new users still cannot sign up |
+| 2 | **Workspaces that are finished** | Plan limits are shown but not applied, and the first owner is missing from the member list |
+| 3 | **One kind of Python script** | "Python workflows" and "Scripts" do nearly the same and are managed in different places |
+| 4 | **New webhook address on request** | An address that has leaked can only be replaced by making a new flow |
+| 5 | **Faster recovery after a crash** | Runs that were waiting on a crashed worker can take up to an hour to continue |
+| 6 | **PDF step** | It is ready, but a package it needs (Pillow) has a known problem, CVE-2026-137940. Add the package when a fixed version is out |
+| 7 | **Small things** | Copy buttons on installs without https; page totals for people who only see some flows; the canvas on phones |
 
 ## Later: ideas, not promises
 

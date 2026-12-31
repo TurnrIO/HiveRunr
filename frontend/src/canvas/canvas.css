@@ -268,6 +268,8 @@ select.field-input{appearance:none;cursor:pointer;background-image:url("data:ima
 .switch-paths .lost{color:var(--danger);text-decoration:line-through}
 .switch-paths .lost .react-flow__handle{background:var(--danger)}
 .custom-node .node-footer{display:flex;align-items:center;justify-content:space-between;padding:3px 10px 6px}
+.node-time{height:4px;margin:0 10px 8px;border-radius:2px;background:var(--border);overflow:hidden}
+.node-time div{height:100%;min-width:2px;border-radius:2px;background:var(--accent)}
 .custom-node .node-id{font-size:9px;color:var(--text-muted-3);font-family:monospace}
 .node-status-badge{display:flex;align-items:center;gap:3px;font-size:9px;font-weight:600;border-radius:4px;padding:1px 5px;letter-spacing:.02em}
 .node-status-badge.ok{color:var(--success);background:var(--success-soft)}
