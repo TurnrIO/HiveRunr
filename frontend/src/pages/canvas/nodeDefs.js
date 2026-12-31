@@ -21,9 +21,9 @@ export const NODE_DEFS = {
   ]},
   "trigger.cron":        { label:"Cron Schedule",     icon:"⏰", color:"#7c3aed", group:"trigger",   fields:[{k:"cron",l:"Cron expression",ph:"0 9 * * 1-5"},{k:"timezone",l:"Timezone",ph:"UTC"},{k:"description",l:"Description (optional)",ph:"Weekdays at 9am"}] },
   "action.http_request": { label:"HTTP Request",      icon:"🌐", color:"#0891b2", group:"action",    fields:[{k:"url",l:"URL",ph:"https://api.example.com/data"},{k:"method",l:"Method",ph:"GET",type:"select",options:["GET","POST","PUT","PATCH","DELETE","HEAD"]},{k:"credential",l:"Bearer Credential (name)",ph:"my-api-credential"},{k:"headers_json",l:"Headers (JSON)",ph:'{"Authorization":"Bearer {{token}}"}',mono:true},{k:"body_json",l:"Body (JSON)",ph:'{"key":"{{value}}"}',mono:true,textarea:true},{k:"form_json",l:"Form data (JSON)",ph:'{"field":"value"}',mono:true},{k:"timeout",l:"Timeout (seconds)",ph:"30"},{k:"ignore_errors",l:"Ignore HTTP errors",ph:"false",type:"select",options:["false","true"]}] },
-  "action.transform":    { label:"Transform",         icon:"⚙",  color:"#7c3aed", group:"action",    fields:[{k:"expression",l:"Python expression",ph:"{'out': input['value'] * 2}",mono:true,textarea:true}] },
+  "action.transform":    { label:"Transform",         icon:"⚙",  color:"#7c3aed", group:"data",    fields:[{k:"expression",l:"Python expression",ph:"{'out': input['value'] * 2}",mono:true,textarea:true}] },
   "action.condition":    { label:"Condition",         icon:"◈",  color:"#d97706", group:"action",    fields:[{k:"expression",l:"Condition (Python bool)",ph:"input.get('status') == 'ok'",mono:true}] },
-  "action.filter":       { label:"Filter / Where",    icon:"🔽", color:"#0d9488", group:"action",    fields:[{k:"field",l:"Array field (blank = whole input)",ph:"items"},{k:"expression",l:"Keep condition (use 'item')",ph:"item.get('active') == True",mono:true,textarea:true}] },
+  "action.filter":       { label:"Filter / Where",    icon:"🔽", color:"#0d9488", group:"data",    fields:[{k:"field",l:"Array field (blank = whole input)",ph:"items"},{k:"expression",l:"Keep condition (use 'item')",ph:"item.get('active') == True",mono:true,textarea:true}] },
   "action.log":          { label:"Log",               icon:"📋", color:"#475569", group:"action",    fields:[{k:"message",l:"Message",ph:"{{input.value}}"}] },
   "action.set_variable": { label:"Set Variable",      icon:"📌", color:"#be185d", group:"action",    fields:[{k:"key",l:"Variable name",ph:"my_var"},{k:"value",l:"Value",ph:"{{input.result}}"}] },
   "action.delay":        { label:"Delay / Wait",      icon:"⏱", color:"#4b5563", group:"action",    fields:[{k:"seconds",l:"Seconds",ph:"5"}] },
@@ -99,12 +99,12 @@ export const NODE_DEFS = {
     {k:"value",l:"Value expression",ph:"input.get('status')",mono:true},
     {k:"cases",l:"Cases (JSON array)",ph:'[{"match":"ok","label":"success"},{"match":"error","label":"failure"}]',mono:true,textarea:true},
   ]},
-  "action.aggregate":    { label:"Aggregate",         icon:"⊞",  color:"#0f766e", group:"action", fields:[
+  "action.aggregate":    { label:"Aggregate",         icon:"⊞",  color:"#0f766e", group:"data", fields:[
     {k:"mode",l:"Mode",ph:"list",type:"select",options:["list","dict","concat"]},
     {k:"field",l:"Extract field from each item (optional)",ph:"result"},
     {k:"separator",l:"Separator (concat mode)",ph:"\\n"},
   ]},
-  "action.date":         { label:"Date / Time",       icon:"📅", color:"#0369a1", group:"action", fields:[
+  "action.date":         { label:"Date / Time",       icon:"📅", color:"#0369a1", group:"data", fields:[
     {k:"operation",l:"Operation",ph:"now",type:"select",options:["now","format","parse","add","subtract","diff"]},
     {k:"date",l:"Date / timestamp (blank = now)",ph:"{{upstream.created_at}}"},
     {k:"date2",l:"Second date (diff only)",ph:"{{upstream.updated_at}}"},
@@ -162,7 +162,67 @@ export const NODE_DEFS = {
     {k:"ignore_errors",l:"Ignore GraphQL errors",type:"select",options:["false","true"]},
     {k:"timeout",l:"Timeout (seconds)",ph:"30"},
   ]},
-  "action.csv":          { label:"CSV",               icon:"📄", color:"#16a34a", group:"action", fields:[
+  "action.edit_fields":  { label:"Edit Fields",       icon:"✏️", color:"#7c3aed", group:"data", fields:[
+    {k:"field",l:"Object or list (blank = whole input)",ph:"items"},
+    {k:"keep",l:"Keep only these fields (blank = all)",ph:"name, email"},
+    {k:"remove",l:"Remove these fields",ph:"password"},
+    {k:"rename",l:"Rename (JSON: old name to new name)",ph:'{"mail": "email"}',mono:true,textarea:true},
+    {k:"add",l:"Add or change (JSON; {{item.…}} is the item)",ph:'{"greeting": "Hi {{item.name}}"}',mono:true,textarea:true},
+  ]},
+  "action.sort":         { label:"Sort",              icon:"↕️", color:"#0369a1", group:"data", fields:[
+    {k:"field",l:"List (blank = whole input)",ph:"items"},
+    {k:"by",l:"Sort by field (blank = the item itself)",ph:"price"},
+    {k:"order",l:"Order",type:"select",options:["ascending","descending"]},
+    {k:"limit",l:"Keep only the first (blank = all)",ph:"10"},
+  ]},
+  "action.unique":       { label:"Remove Duplicates", icon:"🧹", color:"#0d9488", group:"data", fields:[
+    {k:"field",l:"List (blank = whole input)",ph:"items"},
+    {k:"by",l:"Same when these fields are the same (blank = all)",ph:"email"},
+    {k:"keep",l:"Which one to keep",type:"select",options:["first","last"]},
+  ]},
+  "action.split":        { label:"Split",             icon:"✂️", color:"#b45309", group:"data", fields:[
+    {k:"operation",l:"Split",type:"select",options:["batches","text"]},
+    {k:"field",l:"List (batches — blank = whole input)",ph:"items"},
+    {k:"size",l:"Items in a batch (batches)",ph:"10"},
+    {k:"text",l:"Text (text — blank = use input)",ph:"{{upstream.body}}",textarea:true},
+    {k:"separator",l:"Separator (text — blank = new line)",ph:"\\n"},
+  ]},
+  "action.group":        { label:"Group",             icon:"🗂", color:"#4f46e5", group:"data", fields:[
+    {k:"field",l:"List (blank = whole input)",ph:"items"},
+    {k:"by",l:"Group by field",ph:"country"},
+    {k:"totals",l:"Add up these fields in each group (optional)",ph:"price, amount"},
+  ]},
+  "action.json":         { label:"JSON",              icon:"🧾", color:"#ca8a04", group:"data", fields:[
+    {k:"operation",l:"Operation",type:"select",options:["read","write"]},
+    {k:"content",l:"Content (blank = use input)",ph:"{{upstream.body}}",mono:true,textarea:true},
+    {k:"path",l:"Only this part (read, optional)",ph:"data.items[0]"},
+    {k:"layout",l:"Layout (write)",type:"select",options:["compact","readable"]},
+  ]},
+  "action.xml":          { label:"XML",               icon:"🏷", color:"#c2410c", group:"data", fields:[
+    {k:"operation",l:"Operation",type:"select",options:["read","write"]},
+    {k:"content",l:"Content (blank = use input; JSON when writing)",ph:"{{upstream.body}}",mono:true,textarea:true},
+    {k:"root",l:"Outer element (write)",ph:"orders"},
+  ]},
+  "action.html":         { label:"HTML",              icon:"🌍", color:"#e11d48", group:"data", fields:[
+    {k:"operation",l:"Take out",type:"select",options:["text","elements","table"]},
+    {k:"content",l:"HTML (blank = use input)",ph:"{{upstream.body}}",mono:true,textarea:true},
+    {k:"selector",l:"Selector (CSS)",ph:"article h2 a",mono:true},
+    {k:"attribute",l:"Attribute (elements — blank = the text)",ph:"href"},
+  ]},
+  "action.markdown":     { label:"Markdown",          icon:"📝", color:"#334155", group:"data", fields:[
+    {k:"content",l:"Markdown (blank = use input)",ph:"# Hello {{input.name}}",mono:true,textarea:true},
+  ]},
+  "action.encode":       { label:"Hash / Encode",     icon:"🔐", color:"#57534e", group:"data", fields:[
+    {k:"operation",l:"Operation",type:"select",options:["sha256","sha512","sha1","md5","hmac-sha256","base64-encode","base64-decode","url-encode","url-decode","uuid"]},
+    {k:"content",l:"Text (blank = use input)",ph:"{{input.email}}",textarea:true},
+    {k:"secret",l:"Secret (hmac-sha256)",ph:"{{creds.my-secret}}",secret:true},
+  ]},
+  "action.webhook_response": { label:"Answer Webhook", icon:"↩️", color:"#0284c7", group:"action", fields:[
+    {k:"type",l:"Answer with",type:"select",options:["json","text"]},
+    {k:"body",l:"Answer (blank = what this step receives, as JSON)",ph:'{"ok": true, "name": "{{input.name}}"}',mono:true,textarea:true},
+    {k:"status",l:"Status (blank = 200)",ph:"200"},
+  ]},
+  "action.csv":          { label:"CSV",               icon:"📄", color:"#16a34a", group:"data", fields:[
     {k:"operation",l:"Operation",ph:"parse",type:"select",options:["parse","generate"]},
     {k:"content",l:"CSV content (parse — blank = use input)",ph:"{{upstream.body}}",textarea:true,mono:true},
     {k:"field",l:"Field containing items (generate)",ph:"rows"},
@@ -308,6 +368,7 @@ export const NODE_DEFS = {
 export const GROUPS = [
   { id: "trigger",     label: "Triggers"     },
   { id: "action",      label: "Actions"      },
+  { id: "data",        label: "Data"         },
   { id: "integration", label: "Integrations" },
   { id: "utility",     label: "Utilities"    },
 ];

@@ -13,6 +13,11 @@ All notable changes are documented here, newest first.
 
 ---
 
+### Steps for working with data
+- **Ten new steps** in their own group, Data: Edit Fields, Sort, Remove Duplicates, Split, Group, JSON, XML, HTML, Markdown, and Hash / Encode. They do what took a Python expression before
+- **Answer Webhook**: a flow can decide what the service that called its webhook gets back, as JSON or text. The caller waits up to 30 seconds; a flow without this step answers at once, as before
+- Two packages are added: Beautiful Soup and markdown-it-py. Build the image again after updating
+
 ## [0.6.0] — 2026-12-31 — Room for More People
 
 Others can join your install and see only what is meant for them, workspaces can have limits, and it is easier to see what a flow does and why. **This release fixes security problems with invites, signing in and API tokens; updating is recommended for every install with more than one user.**

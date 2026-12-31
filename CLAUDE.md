@@ -167,6 +167,17 @@ type?, options?}`). Its help goes in
 | `action.log` | Emit a message to the run log | `message` |
 | `action.date` | Date/time operations | `operation` (now/format/add/subtract/parse/diff), `date`, `format`, `amount`, `unit` |
 | `action.csv` | Parse CSV string → list of dicts, or list → CSV string | `operation` (parse/generate), `content`/`field`, `delimiter` |
+| `action.edit_fields` | Choose, rename and add fields of an object or of every item in a list | `field`, `keep`, `remove`, `rename`, `add` |
+| `action.sort` | Sort a list, and keep the first N | `field`, `by`, `order`, `limit` |
+| `action.unique` | Remove duplicates from a list | `field`, `by`, `keep` |
+| `action.split` | A list into batches, or a text into a list | `operation` (batches/text), `size`, `separator` |
+| `action.group` | Group a list by a field and add up numbers | `field`, `by`, `totals` |
+| `action.json` | Read or write JSON | `operation` (read/write), `content`, `path` |
+| `action.xml` | Read or write XML | `operation` (read/write), `content`, `root` |
+| `action.html` | Text, elements or a table from a web page | `operation` (text/elements/table), `selector`, `attribute` |
+| `action.markdown` | Markdown to HTML | `content` |
+| `action.encode` | Hashes, signatures, base64, URL encoding, unique IDs | `operation`, `content`, `secret` |
+| `action.webhook_response` | What the caller of the flow's webhook gets back | `type` (json/text), `body`, `status` |
 
 ### Action nodes — Network / Integration
 
@@ -216,6 +227,8 @@ type?, options?}`). Its help goes in
 - **Webhook tokens start flows** — return flow rows through `_graph_with_data(g, user)`, which leaves the token out for those who may not run the flow.
 - **A step that fails** — raise an exception, or return `{"__error": "message", …}`; both fail the run unless the step's `fail_mode` is `continue`. Never report a failure under another key, such as `error` or `ok: false` alone.
 - **Loops** — `_LoopPlan` in `app/core/executor.py` decides which steps run per item: everything behind `body`, up to an Aggregate step or a step that also waits for `done`. They run through `_run_sequential` like any other step, and get one trace with `runs`. Never rely on a step in a loop running outside it.
+- **Placeholders in a JSON setting** — read it with `_filled_json()`, which fills them in after reading: a value with quotes cannot break the JSON, and a number stays a number.
+- **Webhook answers are never HTML** — the address shares its site with the admin pages, so a script in it could use someone's session.
 - **Mistakes must fail** — `_render()` raises `StepError` for a placeholder it cannot fill in. In a node, read JSON settings with `_json_setting()` and list fields with `_input_field()` from `app/nodes/_utils.py`; never fall back to an empty value. `StepError` is shown as it is, so write it for the person who made the flow, without the value of a setting.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
@@ -389,6 +402,7 @@ ALLOW_SIGNUP=false
 | Plans | `PLAN_LIMITS` in `db.py`, applied by `_one_more()` in the transaction that adds something; `workspace_runs` counts runs per hour, so deleting history makes no room. `enterprise` is "No limits" and the default; only the owner changes a plan (`PATCH /api/workspaces/{id}`); `GET /api/workspaces/{id}/usage`; migration 0023; `tests/test_plan_limits.py` |
 | V5 | Release v0.6.0 — covers PRs 43 to 50; upgrade notes are in the changelog |
 | Resend | HiveRunr's own emails and the step `action.resend` share `app/core/resend.py`, which waits when Resend says it goes too fast; `tests/test_resend.py` |
+| Data steps | Lists come from `_list_from()`, texts from `_text_from()` and JSON settings with placeholders from `_filled_json()` in `app/nodes/_utils.py`; `app/core/webhook_answer.py` waits in the run's Redis stream for the Answer Webhook step; `tests/test_data_steps.py`, `tests/test_webhook_answer.py` |
 
 ---
 
