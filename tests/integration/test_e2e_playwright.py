@@ -516,7 +516,9 @@ def test_invite_someone_new(browser, page, make_flow):
     guest.get_by_label("Username").fill(name)
     guest.get_by_label("Password").fill("guest-pass-1")
     guest.get_by_role("button", name="Create account").click()
-    expect(guest).to_have_url(re.compile(rf"/canvas#graph-{graph_id}$"))
+    # The canvas replaces #graph-<id> in its address, so look at the flow that is open
+    expect(guest.get_by_placeholder("Flow name…")).to_have_value("e2e invited")
+    assert "/canvas#" in guest.url
     assert [g["name"] for g in guest.request.get("/api/graphs").json()["graphs"]] == ["e2e invited"]
     assert [m["username"] for m in guest.request.get("/api/workspaces/1/members").json()] == [name]
     assert list(guest.request.get("/api/system/status").json()) == ["system"]
