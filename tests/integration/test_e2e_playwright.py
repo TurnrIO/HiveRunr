@@ -818,6 +818,26 @@ def test_switch_paths(page, make_flow):
     expect(page.locator(".react-flow__edge")).to_have_count(3)
 
 
+def test_failed_condition_follows_false(page, make_flow):
+    """With On failure set to continue; run by the real worker."""
+    graph_id = make_flow("e2e condition", ("trigger.manual", {}), ("action.condition", {"expression": "input['n'] > 1"}),
+                         ("action.log", {"message": "x"}), ("action.log", {"message": "y"}))
+    flow = page.request.get(f"/api/graphs/{graph_id}").json()["graph_data"]
+    flow["nodes"][1]["data"]["fail_mode"] = "continue"
+    flow["edges"] = [{"id": "a", "source": "n0", "target": "n1"},
+                     {"id": "b", "source": "n1", "target": "n2", "sourceHandle": "true"},
+                     {"id": "c", "source": "n1", "target": "n3", "sourceHandle": "false"}]
+    assert page.request.put(f"/api/graphs/{graph_id}", data={"graph_data": flow}).ok
+    page.goto(f"/canvas#graph-{graph_id}")
+    page.get_by_role("button", name="Run", exact=False).filter(has_text="▶ Run").first.click()
+
+    def badge(node):
+        return page.locator(f'.react-flow__node[data-id="{node}"] .node-status-badge')
+    expect(badge("n3")).to_contain_text("✓", timeout=20000)
+    expect(badge("n1")).to_contain_text("err")
+    expect(badge("n2")).to_contain_text("skip")
+
+
 def test_every_step_has_help(page, make_flow):
     types = json.loads((Path(__file__).parents[2] / "frontend/src/pages/canvas/stepHelp.json").read_text())
     types = [t for t in types if t != "note"]

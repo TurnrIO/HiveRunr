@@ -6,6 +6,9 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Condition
+- **A Condition that fails, but may continue, follows only "false"**; it used to run both paths
+
 ### Switch
 - **Switch follows only the path of the matching case**; it used to run every step connected to it. In the canvas each case has its own path, and there is one for "no match"
 - Connections made before this are not tied to a case, and still run every time. The canvas shows them under "every case" with a warning: draw them again from the right case
