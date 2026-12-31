@@ -38,6 +38,9 @@ def test_every_type_on_the_page_has_an_answer():
     schemas = page[page.index("const CRED_SCHEMAS"):page.index("const typeColors")]
     types = set(re.findall(r"^  (\w+): +\{ label", schemas, re.M))
     assert types - set(TESTS) == {"generic", "api_key", "basic_auth"}
+    groups = page[page.index("const TYPE_GROUPS"):page.index("const typeColors")]
+    listed = [t for part in re.findall(r"\[([^\[\]]+)\]\]", groups) for t in re.findall(r'"(\w+)"', part)]
+    assert sorted(listed) == sorted(types)   # each can be chosen for a new credential
     for type_ in types - set(TESTS):
         assert check_credential(type_, '{"key": "k"}')["ok"] is None
 
@@ -47,6 +50,7 @@ def test_every_type_on_the_page_has_an_answer():
     ("github_oauth", '{"token": "t"}', {"login": "octo"}, "octo"),
     ("openai_api", '{"secret": "sk"}', {}, "works"),
     ("notion_oauth", '{"token": "t"}', {}, "works"),
+    ("gemini", '{"key": "k"}', {}, "works"),
     ("google_oauth", '{"access_token": "t"}', {}, "works"),
     ("webhook", '{"url": "https://discord.com/api/webhooks/1/a"}', {"name": "Alerts"}, "Alerts"),
 ])

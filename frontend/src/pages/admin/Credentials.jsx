@@ -19,6 +19,8 @@ const CRED_SCHEMAS = {
                                                             { k: "password",        l: "Password",                 ph: "••••••••",                              secret: true }] },
   openai_api: { label: "OpenAI / LLM API Key",   fields: [{ k: "secret",          l: "API Key",                  ph: "sk-…",                                  secret: true },
                                                             { k: "base_url",        l: "Base URL (optional)",      ph: "https://api.openai.com/v1" }] },
+  anthropic:  { label: "Claude API Key",          fields: [{ k: "key",             l: "API Key",                  ph: "sk-ant-…",                              secret: true }] },
+  gemini:     { label: "Gemini API Key",          fields: [{ k: "key",             l: "API Key",                  ph: "AIza…",                                 secret: true }] },
   smtp:       { label: "SMTP Server",             fields: [{ k: "host",            l: "Host",                     ph: "smtp.agentmail.to" },
                                                             { k: "port",            l: "Port",                     ph: "587" },
                                                             { k: "user",            l: "Username",                 ph: "inbox@agentmail.to" },
@@ -55,6 +57,16 @@ const CRED_SCHEMAS = {
                                                             { k: "region",          l: "Default Region",           ph: "us-east-1" },
                                                             { k: "endpoint_url",    l: "Endpoint (only for S3-compatible storage)", ph: "https://s3.example.com" }] },
 };
+
+// The list when you add a credential. Every type above must be in it.
+const TYPE_GROUPS = [
+  ["Generic", ["generic"]],
+  ["AI", ["anthropic", "gemini", "openai_api"]],
+  ["Messaging & Notifications", ["slack", "webhook", "telegram"]],
+  ["HTTP / API Auth", ["api_key", "basic_auth"]],
+  ["Email", ["smtp", "resend", "imap"]],
+  ["Infrastructure", ["postgres", "mysql", "mongodb", "ssh", "sftp", "aws"]],
+];
 
 const typeColors = {
   openai_api: "openai_api",
@@ -125,6 +137,8 @@ const USAGE_HINTS = {
   api_key:    <>In HTTP Request headers use <code style={ACCENT_CODE_STYLE}>{'{"Authorization":"Bearer {{creds.name.key}}"}'}</code>.</>,
   basic_auth: <>Reference <code style={ACCENT_CODE_STYLE}>{"{{creds.name.username}}"}</code> and <code style={ACCENT_CODE_STYLE}>{"{{creds.name.password}}"}</code> directly.</>,
   openai_api: <>Use <code style={ACCENT_CODE_STYLE}>{"{{creds.name.secret}}"}</code> as the API key in LLM Call steps, or enter the <strong>name</strong> as Credential in OpenAI Assistant steps. Set <code style={ACCENT_CODE_STYLE}>{"{{creds.name.base_url}}"}</code> for non-OpenAI providers.</>,
+  anthropic:  <>In Claude, Classify Text and Extract Fields steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Make a key at platform.claude.com.</>,
+  gemini:     <>In Gemini, Classify Text and Extract Fields steps set <strong>Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Make a key at aistudio.google.com.</>,
   resend:     <>In Resend nodes set <strong>Resend Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. The domain of the sender must be verified at Resend.</>,
   smtp:       <>In Send Email nodes set <strong>SMTP Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
   ssh:        <>In SSH nodes set <strong>SSH Credential</strong> to <code style={ACCENT_CODE_STYLE}>name</code>. Fields are filled automatically.</>,
@@ -262,31 +276,11 @@ export function Credentials({ showToast }) {
               <div className="form-group">
                 <label>Type</label>
                 <select value={form.type} onChange={e => changeType(e.target.value)}>
-                  <optgroup label="Generic">
-                    <option value="generic">Generic Secret</option>
-                  </optgroup>
-                  <optgroup label="Messaging &amp; Notifications">
-                    <option value="slack">Slack Incoming Webhook</option>
-                    <option value="webhook">Webhook URL (Discord, Teams…)</option>
-                    <option value="telegram">Telegram Bot</option>
-                  </optgroup>
-                  <optgroup label="HTTP / API Auth">
-                    <option value="api_key">API Key / Bearer Token</option>
-                    <option value="basic_auth">HTTP Basic Auth</option>
-                    <option value="openai_api">OpenAI / LLM API Key</option>
-                  </optgroup>
-                  <optgroup label="Email">
-                    <option value="smtp">SMTP Server</option>
-                    <option value="imap">Mailbox (IMAP)</option>
-                  </optgroup>
-                  <optgroup label="Infrastructure">
-                    <option value="postgres">PostgreSQL Database</option>
-                    <option value="mysql">MySQL / MariaDB Database</option>
-                    <option value="mongodb">MongoDB</option>
-                    <option value="ssh">SSH Server</option>
-                    <option value="sftp">SFTP / FTP Server</option>
-                    <option value="aws">AWS / S3-compatible storage</option>
-                  </optgroup>
+                  {TYPE_GROUPS.map(([label, types]) => (
+                    <optgroup key={label} label={label}>
+                      {types.map(t => <option key={t} value={t}>{CRED_SCHEMAS[t].label}{t === "webhook" && " (Discord, Teams…)"}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
               </div>
             </div>
@@ -394,20 +388,8 @@ export function Credentials({ showToast }) {
                           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                             <label style={{ fontSize: 11, color: "var(--text-muted)" }}>Type</label>
                             <select value={editForm.type} onChange={e => setEditForm(p => ({ ...p, type: e.target.value }))} style={{ width: 130 }}>
-                              <option value="generic">Generic</option>
-                              <option value="api_key">API Key</option>
-                              <option value="basic_auth">Basic Auth</option>
-                              <option value="smtp">SMTP</option>
-                              <option value="resend">Resend</option>
-                              <option value="postgres">PostgreSQL</option>
-                              <option value="mysql">MySQL</option>
-                              <option value="mongodb">MongoDB</option>
-                              <option value="ssh">SSH</option>
-                              <option value="sftp">SFTP</option>
-                              <option value="aws">AWS</option>
-                              <option value="openai_api">OpenAI API</option>
-                              <option value="slack">Slack</option>
-                              <option value="telegram">Telegram</option>
+                              {!CRED_SCHEMAS[editForm.type] && <option value={editForm.type}>{editForm.type}</option>}
+                              {Object.entries(CRED_SCHEMAS).map(([t, { label }]) => <option key={t} value={t}>{label}</option>)}
                             </select>
                           </div>
                           <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1, minWidth: 180 }}>

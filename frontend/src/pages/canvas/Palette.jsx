@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NODE_DEFS, GROUPS } from "./nodeDefs.js";
 
 // Integrations and Utilities are collapsed at first.
-const DEFAULT_OPEN = new Set(["trigger", "action", "data"]);
+const DEFAULT_OPEN = new Set(["trigger", "action", "data", "ai"]);
 
 export function Palette({ search, onSearch, open }) {
   const [collapsed, setCollapsed] = useState(

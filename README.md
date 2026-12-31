@@ -200,6 +200,11 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 |---|---|
 | `action.http_request` | HTTP GET/POST/PUT/DELETE with headers, body, credential |
 | `action.llm_call` | OpenAI-compatible LLM chat completion |
+| `action.claude` | Prompt to Claude (Anthropic) |
+| `action.gemini` | Prompt to Gemini (Google) |
+| `action.ollama` | Prompt to a model on your own computer |
+| `action.classify` | A language model chooses a category for a text |
+| `action.extract` | A language model finds fields in a text |
 | `action.send_email` | Send email via SMTP |
 | `action.resend` | Send email with Resend: HTML, attachment, send later |
 | `action.slack` | Post to Slack via incoming webhook |
@@ -342,6 +347,7 @@ See `.env.example` for the full list. Key variables:
 | `REDIS_URL` | Redis connection string |
 | `SECRET_KEY` | Credential encryption key — see below |
 | `API_KEY` | Protects the older `/run/*` endpoints; webhooks use the secret token in their address |
+| `OLLAMA_URL` | Address of Ollama, for language models on your own computer |
 | `OPENAI_API_KEY` | Required for `action.llm_call` |
 | `OWNER_EMAIL` | Email address for failure alerts |
 | `WEBHOOK_RATE_LIMIT` | Max webhook calls per window per endpoint |

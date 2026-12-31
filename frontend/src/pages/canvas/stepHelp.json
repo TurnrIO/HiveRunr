@@ -69,10 +69,15 @@
     "output": ["response", "model", "tokens"],
     "tip": "Save the key as an **OpenAI / LLM API Key** credential and enter `{{creds.name.secret}}` as API Key, with its own name for `name`. For another service, enter its address, which must start with `https://`, as API Base."
   },
+  "action.claude": {"text": "Sends a prompt to Claude, the language model of Anthropic.", "credential": {"label": "Claude API Key"}, "output": ["response", "model", "tokens"], "tip": "Make a key at platform.claude.com. For simple work in large numbers, `claude-haiku-5-5` costs much less than the usual model."},
+  "action.gemini": {"text": "Sends a prompt to Gemini, the language model of Google.", "credential": {"label": "Gemini API Key"}, "output": ["response", "model", "tokens"], "tip": "Make a key at aistudio.google.com. HiveRunr asks Google not to store the prompt and the answer."},
+  "action.ollama": {"text": "Sends a prompt to a language model on your own computer, so the text does not leave it.", "output": ["response", "model", "tokens"], "tip": "Whoever installed HiveRunr sets the address of Ollama as `OLLAMA_URL` in `.env`. Download the model there first, for example with `ollama pull llama3.2`. A text that is too long fails: give it more memory."},
+  "action.classify": {"text": "Lets a language model choose which category a text belongs to.", "credential": {"label": "Claude API Key", "when": "For claude"}, "output": ["category", "categories", "model", "tokens"], "tip": "For gemini, use a **Gemini API Key** credential; for openai, an **OpenAI / LLM API Key** credential. Put a Switch with `input['category']` behind this step to give every category its own path."},
+  "action.extract": {"text": "Lets a language model find fields in a text, such as a name, an amount or a date.", "credential": {"label": "Claude API Key", "when": "For claude"}, "output": ["data", "missing", "model", "tokens"], "tip": "The kind of a field is text, number, date, yes/no or list. A field that is not in the text is empty, and its name is in `missing`. For gemini, use a **Gemini API Key** credential; for openai, an **OpenAI / LLM API Key** credential."},
   "action.wait_for_approval": {
     "text": "Sends an email with an Approve and a Reject button, and waits for the answer. If nobody answers in time, the run fails.",
     "output": ["approved", "decision", "approve_url", "reject_url"],
-    "tip": "The flow also goes on after a rejection: put a Condition with `input['approved']` behind it. The email is sent with `AGENTMAIL_API_KEY` and `AGENTMAIL_FROM` from `.env`; without them, the two links are only in the log of the worker."
+    "tip": "The flow also goes on after a rejection: put a Condition with `input['approved']` behind it. Email must be set up in `.env`, with Resend or AgentMail; without it, the two links are only in the log of the worker."
   },
   "action.send_email": {
     "text": "Sends an email through a mail server.",

@@ -191,6 +191,23 @@ docker compose restart scheduler
 
 ---
 
+## Language models on your own computer (Ollama)
+
+1. Install [Ollama](https://ollama.com) and download a model, for example `ollama pull llama3.2`.
+2. Set its address in `.env`. On the computer that runs HiveRunr: `OLLAMA_URL=http://host.docker.internal:11434`.
+3. Ollama only listens to its own computer at first, which on Linux leaves out the containers. Run
+   `sudo systemctl edit ollama.service`, add the lines below, and run `sudo systemctl restart ollama`:
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_HOST=0.0.0.0:11434"
+   ```
+
+   Ollama has no password. With this setting, keep port 11434 closed to other computers in your firewall.
+4. Run `docker compose up -d`, and try an Ollama step.
+
+---
+
 ## Credential encryption
 
 Credentials are encrypted with Fernet (AES-128-CBC + HMAC-SHA256) using `SECRET_KEY`.
@@ -264,6 +281,7 @@ See `.env.example` for the full annotated list. Critical ones:
 | `RESEND_FROM` | Optional | Sender address; its domain must be verified at Resend |
 | `AGENTMAIL_API_KEY` | Optional | The same emails with AgentMail, if Resend is not set up |
 | `AGENTMAIL_FROM` | Optional | Sender address (full inbox address) |
+| `OLLAMA_URL` | Optional | Address of Ollama, for the AI steps |
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |
 | `APP_UID` | Optional | User ID the containers run as; must own `app/workflows` (default 1001; needs a rebuild) |
 | `APP_TIMEZONE` | Optional | Display timezone for scheduler UI (default UTC) |
