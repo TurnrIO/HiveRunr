@@ -34,7 +34,7 @@ This clones the repo, runs the interactive setup wizard, and optionally starts t
 ```bash
 git clone https://github.com/TurnrIO/HiveRunr
 cd HiveRunr
-bash setup.sh          # interactive: generates SECRET_KEY, configures AgentMail.to, etc.
+bash setup.sh          # interactive: generates SECRET_KEY, sets up email, etc.
 docker compose up -d --build
 ```
 
@@ -190,6 +190,7 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 | `action.http_request` | HTTP GET/POST/PUT/DELETE with headers, body, credential |
 | `action.llm_call` | OpenAI-compatible LLM chat completion |
 | `action.send_email` | Send email via SMTP |
+| `action.resend` | Send email with Resend: HTML, attachment, send later |
 | `action.slack` | Post to Slack via incoming webhook |
 | `action.discord` | Post to Discord via incoming webhook |
 | `action.telegram` | Send a Telegram bot message |

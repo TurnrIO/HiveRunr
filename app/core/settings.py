@@ -29,6 +29,7 @@ NUMBERS = {
 FLAGS = ("ENABLE_RUN_SCRIPT", "EXECUTOR_PARALLEL", "ALLOW_SIGNUP")
 # Settings that only work together
 PAIRS = (
+    ("RESEND_API_KEY", "RESEND_FROM"),
     ("AGENTMAIL_API_KEY", "AGENTMAIL_FROM"),
     ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"),
     ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"),
@@ -56,9 +57,18 @@ def env_int(name: str) -> int:
     return NUMBERS[name][0] if value is None else value
 
 
+def email_service() -> str | None:
+    """What HiveRunr sends its own emails with: "resend", "agentmail", or None. Resend goes first when both are set."""
+    if _get("RESEND_API_KEY") and _get("RESEND_FROM"):
+        return "resend"
+    if _get("AGENTMAIL_API_KEY") and _get("AGENTMAIL_FROM"):
+        return "agentmail"
+    return None
+
+
 def signup_open() -> bool:
     """Whether people may make their own account. It starts with a link by email, so email must be set up."""
-    return _get("ALLOW_SIGNUP").lower() == "true" and bool(_get("AGENTMAIL_API_KEY") and _get("AGENTMAIL_FROM"))
+    return _get("ALLOW_SIGNUP").lower() == "true" and email_service() is not None
 
 
 def _is_url(value: str, schemes: tuple) -> bool:
@@ -110,8 +120,8 @@ def find_warnings() -> list[str]:
             warnings.append(f"{present} is set, but {missing[0]} is not; both are needed")
     if _get("ALLOW_SIGNUP").lower() == "true" and not signup_open():
         warnings.append("ALLOW_SIGNUP is on, but nobody can sign up until email is set up "
-                        "(AGENTMAIL_API_KEY and AGENTMAIL_FROM): the address of a new user is checked with a link")
-    for name in ("AGENTMAIL_FROM", "OWNER_EMAIL"):
+                        "(Resend or AgentMail): the address of a new user is checked with a link")
+    for name in ("RESEND_FROM", "AGENTMAIL_FROM", "OWNER_EMAIL"):
         if _get(name) and "@" not in _get(name):
             warnings.append(f"{name} is not an email address")
     if _get("APP_URL") and not _is_url(_get("APP_URL"), ("http", "https")):

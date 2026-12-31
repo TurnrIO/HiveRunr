@@ -13,7 +13,7 @@ from typing import Optional
 from app.deps import _check_admin, _require_owner, _require_writer, _visible_graph_ids
 from app.core.dispatch import BROKER_ERRORS
 from app.core.db import log_audit, get_audit_log
-from app.core.settings import find_warnings
+from app.core.settings import email_service, find_warnings
 from app._version import __version__
 
 log = logging.getLogger(__name__)
@@ -187,29 +187,24 @@ def api_system_status(request: Request):
         "issues": issues,
     }
 
-    # ── Email (AgentMail) ─────────────────────────────────────────────────────
-    api_key  = os.environ.get("AGENTMAIL_API_KEY", "").strip()
-    from_addr = os.environ.get("AGENTMAIL_FROM", "").strip()
+    # ── Email ─────────────────────────────────────────────────────────────────
+    service = email_service()
     owner_email = os.environ.get("OWNER_EMAIL", "").strip()
-    if api_key and from_addr and owner_email:
+    if service:
+        sender = os.environ[f"{service.upper()}_FROM"].strip()
+        about = f"Set up with {'Resend' if service == 'resend' else 'AgentMail'} · sending from {sender}"
         results["email"] = {
-            "status": "ok",
-            "message": f"Configured · sending from {from_addr} · alerts to {owner_email}",
-            "configured": True,
-        }
-    elif api_key and from_addr:
-        results["email"] = {
-            "status": "warning",
-            "message": "AGENTMAIL_API_KEY and AGENTMAIL_FROM are set, but OWNER_EMAIL is missing",
-            "fix": "Set OWNER_EMAIL in .env to receive flow failure alerts.",
+            "status": "ok" if owner_email else "warning",
+            "message": f"{about} · alerts to {owner_email}" if owner_email else f"{about}, but OWNER_EMAIL is missing",
+            "fix": None if owner_email else "Set OWNER_EMAIL in .env to receive flow failure alerts.",
             "configured": True,
         }
     else:
-        missing = [v for v, k in [("AGENTMAIL_API_KEY", api_key), ("AGENTMAIL_FROM", from_addr)] if not k]
         results["email"] = {
             "status": "warning",
-            "message": f"Email not configured ({', '.join(missing)} not set) — alerts and password reset are disabled",
-            "fix": "Sign up at agentmail.to, create an inbox, then set AGENTMAIL_API_KEY and AGENTMAIL_FROM in .env.",
+            "message": "Email is not set up: no alerts, invites by email or password reset",
+            "fix": "Use Resend (resend.com): verify your domain there and set RESEND_API_KEY and RESEND_FROM in .env. "
+                   "Or AgentMail (agentmail.to): create an inbox and set AGENTMAIL_API_KEY and AGENTMAIL_FROM.",
             "configured": False,
         }
 

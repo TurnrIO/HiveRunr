@@ -51,6 +51,8 @@ log = logging.getLogger(__name__)
 _loaded = False  # process-level guard — load only once
 _INTERACTIVE_ENV_KEYS = {
     "API_KEY",
+    "RESEND_API_KEY",
+    "RESEND_FROM",
     "AGENTMAIL_API_KEY",
     "AGENTMAIL_FROM",
     "OWNER_EMAIL",

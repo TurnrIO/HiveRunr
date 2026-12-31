@@ -14,7 +14,7 @@ const CHECKS = [
   { id: "worker",     title: "Celery Workers" },
   { id: "scheduler",  title: "APScheduler" },
   { id: "settings",   title: "Settings (.env)" },
-  { id: "email",      title: "Email (AgentMail)" },
+  { id: "email",      title: "Email" },
   { id: "encryption", title: "Credential Encryption" },
   { id: "security",   title: "Security Posture" },
   { id: "oauth",      title: "OAuth Providers" },

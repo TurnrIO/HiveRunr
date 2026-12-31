@@ -15,6 +15,7 @@ from botocore.exceptions import ClientError
 from app.nodes import (action_http_request, action_llm_call, action_mongodb, action_postgres, action_s3,
                        action_send_email, action_sftp, action_ssh, trigger_email)
 from app.nodes._utils import StepError, _token_from, hide_address
+from app.core import resend
 from app.core.smtp import open_smtp
 
 log = logging.getLogger(__name__)
@@ -121,6 +122,19 @@ def _google(secret, fields):
         raise StepError("The sign-in at Google has expired. Connect it again") from None
 
 
+def _resend(secret, fields):
+    try:
+        domains = resend.ask(_token_from(secret), "GET", "/domains").get("data") or []
+    except resend.ResendError as exc:
+        if exc.name == "restricted_api_key" and "only send" in str(exc):
+            return "The key works. It may only send, so your domain could not be checked"
+        raise
+    verified = [d["name"] for d in domains if d.get("status") == "verified"]
+    if not verified:
+        return "The key works, but no domain is verified at Resend yet: until then you can only send to yourself"
+    return f"The key works. Verified: {', '.join(verified[:5])}"
+
+
 def _webhook(secret, fields):
     url = fields.get("webhook_url") or fields.get("url") or ("" if fields else secret.strip())
     if not url:
@@ -141,7 +155,7 @@ def _webhook(secret, fields):
 TESTS = {
     "ssh": _ssh, "sftp": _sftp, "postgres": _sql, "mysql": _sql, "mongodb": _mongodb, "imap": _imap, "smtp": _smtp,
     "aws": _aws, "telegram": _telegram, "openai_api": _openai, "slack": _webhook, "webhook": _webhook,
-    "github_oauth": _github, "google_oauth": _google, "notion_oauth": _notion,
+    "github_oauth": _github, "google_oauth": _google, "notion_oauth": _notion, "resend": _resend,
 }
 
 

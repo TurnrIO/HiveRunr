@@ -136,7 +136,7 @@ function AlertSettingsModal({ g, alertCfg, setAlertCfg, savingAlerts, onClose, o
           <input type="text" placeholder="alice@example.com, bob@example.com"
             value={alertCfg.alert_emails}
             onChange={e => setAlertCfg(c => ({ ...c, alert_emails: e.target.value }))} />
-          <div style={{ fontSize: 11, color: "var(--text-muted-3)", marginTop: 4 }}>Comma-separated. Requires AGENTMAIL_API_KEY in .env.</div>
+          <div style={{ fontSize: 11, color: "var(--text-muted-3)", marginTop: 4 }}>Comma-separated. Email must be set up; see the System page.</div>
         </div>
         <div className="form-group">
           <label>Webhook URL</label>

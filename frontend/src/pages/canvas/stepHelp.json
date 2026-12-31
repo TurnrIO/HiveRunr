@@ -79,6 +79,12 @@
     "credential": {"label": "SMTP Server"},
     "output": ["sent", "to", "subject"]
   },
+  "action.resend": {
+    "text": "Sends an email with resend.com, as HTML or text, with one attachment if you like.",
+    "credential": {"label": "Resend"},
+    "output": ["sent", "id", "to", "subject"],
+    "tip": "The domain of the sender must be verified at Resend. Without one, `onboarding@resend.dev` works as the sender, but only for emails to yourself."
+  },
   "action.telegram": {
     "text": "Sends a message with a Telegram bot.",
     "output": ["sent", "chat_id"],

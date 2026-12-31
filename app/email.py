@@ -1,22 +1,23 @@
-"""AgentMail.to email helper for HiveRunr.
+"""The emails HiveRunr sends itself: alerts, invites, sign-up links, approvals and password resets.
 
-Configuration (via .env):
-    AGENTMAIL_API_KEY  — API key from agentmail.to dashboard
-    AGENTMAIL_FROM     — Sender inbox address (e.g. alerts@agentmail.to)
-    APP_URL            — Base URL for links in emails (e.g. https://hiverunr.example.com)
-    OWNER_EMAIL        — Owner's email for password-reset and system alerts
+They go through Resend or AgentMail, whichever is set up in .env; Resend goes
+first when both are (see email_service() in app/core/settings.py):
+    RESEND_API_KEY, RESEND_FROM        — the domain of the sender must be verified at Resend
+    AGENTMAIL_API_KEY, AGENTMAIL_FROM  — the sender is an inbox at AgentMail
+    APP_URL                            — base URL for links in emails
+    OWNER_EMAIL                        — gets the alerts, and can reset the owner's password
 
-AgentMail API: https://docs.agentmail.to/api-reference/inboxes/messages/send
-  POST https://api.agentmail.to/v0/inboxes/{inbox_id}/messages/send
-  Authorization: Bearer {AGENTMAIL_API_KEY}
-  Body: { "to": ["addr"], "subject": "...", "html": "...", "text": "..." }
-
-IMPORTANT — inbox_id is the FULL from-address (e.g. "alerts@agentmail.to"),
-NOT just the local part.  The /messages/send suffix is also required.
-Using /messages (no /send) or just the local-part inbox_id returns 404/401.
+AgentMail wants the FULL address of the sender as the inbox in its URL, not just
+the part before the @, and /send at the end; anything else gives 404 or 401.
 """
-import os
 import logging
+import os
+import re
+
+import httpx
+
+from app.core import resend
+from app.core.settings import email_service
 
 log = logging.getLogger(__name__)
 
@@ -24,70 +25,47 @@ AGENTMAIL_BASE = "https://api.agentmail.to/v0"
 
 
 def _is_configured() -> bool:
-    return bool(os.environ.get("AGENTMAIL_API_KEY") and os.environ.get("AGENTMAIL_FROM"))
+    return email_service() is not None
+
+
+def _with_agentmail(message: dict) -> None:
+    inbox = os.environ["AGENTMAIL_FROM"].strip()
+    answer = httpx.post(
+        f"{AGENTMAIL_BASE}/inboxes/{inbox}/messages/send",
+        headers={"Authorization": f"Bearer {os.environ['AGENTMAIL_API_KEY'].strip()}"},
+        json=message,
+        timeout=15,
+    )
+    if answer.status_code >= 400:
+        raise RuntimeError(f"AgentMail returned {answer.status_code} — {answer.text[:300]}")
+
+
+def _with_resend(message: dict) -> None:
+    resend.send(os.environ["RESEND_API_KEY"].strip(), {"from": os.environ["RESEND_FROM"].strip(), **message})
 
 
 def send_email(to: "str | list[str]", subject: str, html: str, text: str = "") -> bool:
-    """Send an email via AgentMail.to.
+    """Send an email. True if the service accepted it, False on any error (never raises).
 
-    Args:
-        to:      Recipient address or list of addresses.
-        subject: Email subject line.
-        html:    HTML body.
-        text:    Plain-text fallback body (auto-stripped from html if empty).
-
-    Returns:
-        True if the message was accepted, False on any error (never raises).
+    text is made from the HTML when it is empty.
     """
-    api_key  = os.environ.get("AGENTMAIL_API_KEY", "")
-    from_addr = os.environ.get("AGENTMAIL_FROM", "")
-
-    if not api_key or not from_addr:
-        log.warning("email: AGENTMAIL_API_KEY / AGENTMAIL_FROM not configured — skipping")
+    service = email_service()
+    if not service:
+        log.warning("email: neither Resend nor AgentMail is set up — skipping")
         return False
-
-    # NOTE: inbox_id must be the FULL from-address, not just the local-part.
-    # e.g. "alerts@agentmail.to" not "alerts".  See module docstring.
-    inbox_id = from_addr
-
     if isinstance(to, str):
         to = [t.strip() for t in to.split(",") if t.strip()]
-
     if not to:
         log.warning("email: no recipients — skipping")
         return False
-
-    if not text:
-        # Basic strip of HTML tags for the plain-text fallback
-        import re
-        text = re.sub(r"<[^>]+>", "", html).strip()
-
-    payload = {
-        "to":      to,
-        "subject": subject,
-        "html":    html,
-        "text":    text,
-    }
-
+    message = {"to": to, "subject": subject, "html": html, "text": text or re.sub(r"<[^>]+>", "", html).strip()}
     try:
-        import httpx
-        resp = httpx.post(
-            f"{AGENTMAIL_BASE}/inboxes/{inbox_id}/messages/send",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type":  "application/json",
-            },
-            json=payload,
-            timeout=15,
-        )
-        if resp.status_code >= 400:
-            log.error("email: AgentMail returned %s — %s", resp.status_code, resp.text[:300])
-            return False
-        log.info("email: sent to %s (subject=%r)", to, subject)
-        return True
-    except (httpx.HTTPError, OSError) as exc:
+        (_with_resend if service == "resend" else _with_agentmail)(message)
+    except (httpx.HTTPError, OSError, RuntimeError) as exc:
         log.error("email: send failed — %s", exc)
         return False
+    log.info("email: sent to %s (subject=%r)", to, subject)
+    return True
 
 
 # ── Pre-built email templates ─────────────────────────────────────────────────
