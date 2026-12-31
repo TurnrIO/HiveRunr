@@ -775,6 +775,39 @@ def test_canvas_save_button_saves_changes(page, make_flow):
     assert page.request.get(f"/api/graphs/{graph_id}").json()["name"] == "e2e after"
 
 
+def saved_message(page, graph_id):
+    return page.request.get(f"/api/graphs/{graph_id}").json()["graph_data"]["nodes"][1]["data"]["config"]["message"]
+
+
+def test_autosave_keeps_everything_that_was_typed(page, make_flow):
+    graph_id = make_flow("e2e autosave", ("trigger.manual", {}), ("action.log", {"message": ""}))
+    page.clock.install()
+    open_step(page, graph_id, "step 1")
+    message = page.get_by_placeholder("{{input.value}}")
+    message.press_sequentially("a")
+    page.clock.run_for(20_000)
+    message.press_sequentially("bc")
+    page.clock.run_for(20_000)                       # 30 s after the first letter, but not after the last
+    assert saved_message(page, graph_id) == ""
+    page.clock.run_for(15_000)
+    expect(page.get_by_text("Graph saved!")).to_be_visible()
+    assert saved_message(page, graph_id) == "abc"
+
+
+def test_run_uses_what_was_just_typed(page, make_flow):
+    graph_id = make_flow("e2e unsaved", ("trigger.manual", {}), ("action.log", {"message": "old"}))
+    open_step(page, graph_id, "step 1")
+    page.get_by_placeholder("{{input.value}}").fill("new")
+    page.get_by_role("button", name="✕").last.click()
+    expect(page.get_by_role("button", name="💾 Save ●")).to_be_visible()
+    page.get_by_role("button", name="▶ Run").click()
+    expect(page.locator(".node-status-badge")).to_have_text([re.compile("✓")] * 2, timeout=30_000)
+    assert saved_message(page, graph_id) == "new"
+    run = page.request.get("/api/runs").json()["runs"][0]
+    assert run["graph_id"] == graph_id and "new" in json.dumps(run["traces"])
+    expect(page.get_by_role("button", name="💾 Save ●")).to_have_count(0)
+
+
 def open_step(page, graph_id, label="step 0"):
     page.goto(f"/canvas#graph-{graph_id}")
     page.locator(".react-flow__node", has_text=label).click()
