@@ -34,6 +34,7 @@ All notable changes are documented here, newest first.
 - **Approvals can be answered in HiveRunr**: leave the email address of Wait for Approval empty, and whoever may run the flow gets the question on the Dashboard and in the canvas
 
 ### Fixed
+- **Security: Email Trigger now checks the certificate of the mail server** before it signs in. A mailbox on a server with a self-signed or expired certificate, or one for another name, is refused with a clear message; give that server a valid certificate
 - **The Approve and Reject links in approval emails ended in an error**, so nobody could answer. The email and the page after the click now name the flow, and a flow goes on within seconds of the answer
 - Sticky notes could hardly be read in the light theme
 - A sticky note in a flow that another flow calls hid the result of its last step

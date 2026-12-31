@@ -19,7 +19,7 @@
     "text": "Reads messages from a mailbox.",
     "credential": {"label": "Mailbox (IMAP)"},
     "output": ["emails", "count", "subject", "from", "to", "date", "body", "html_body", "attachment_names"],
-    "tip": "The fields after `count` are those of the first message. The filter is a Python expression, such as `'invoice' in email['subject'].lower()`."
+    "tip": "The fields after `count` are those of the first message. The filter is a Python expression, such as `'invoice' in email['subject'].lower()`. The mail server needs a valid certificate for its name."
   },
   "trigger.file_watch": {
     "text": "Finds files that were changed recently, in a folder on the HiveRunr server or on an SFTP server.",

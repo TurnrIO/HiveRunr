@@ -21,6 +21,7 @@ import email.header as _email_header
 import imaplib
 import re as _re
 import logging
+import ssl
 from ._utils import _json_setting, _render, _resolve_cred_raw, _safe_eval, StepError
 
 logger = logging.getLogger(__name__)
@@ -154,7 +155,13 @@ def run(config: dict, inp: dict, context: dict, logger, creds=None, **kwargs) ->
     )
 
     try:
-        conn = imaplib.IMAP4_SSL(host, port, timeout=30) if use_ssl else imaplib.IMAP4(host, port, timeout=30)
+        # Without a context of its own, imaplib accepts every certificate
+        conn = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=30) if use_ssl \
+            else imaplib.IMAP4(host, port, timeout=30)
+    except ssl.SSLCertVerificationError as exc:
+        logger.warning("[trigger.email] Certificate refused — %s:%s — %s", host, port, exc)
+        return {"__error": f"Email trigger: the certificate of {host} is not valid ({exc.verify_message.rstrip('.')}). The password was not sent",
+                "emails": [], "count": 0}
     except OSError as exc:
         logger.warning("[trigger.email] Connection failed — %s:%s — %s", host, port, exc)
         return {"__error": f"Email trigger: could not connect to {host}:{port} — {exc}", "emails": [], "count": 0}
