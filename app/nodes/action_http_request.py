@@ -250,7 +250,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             "ok":      ok,
             "body":    rbody,
             "headers": dict(r.headers),
-            "redirects": [resp.url for resp in response_history],
+            "redirects": [str(resp.url) for resp in response_history],
             **({} if ok else {"error": f"HTTP {r.status_code} {r.reason_phrase}".strip()}),
         }
     finally:

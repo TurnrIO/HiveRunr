@@ -1,11 +1,13 @@
 """A step that fails makes the run fail, however the step reports it."""
 import json
+import os
 from unittest import mock
 
 import httpx
 import pytest
 
 from app.core.executor import run_graph, run_one_node
+from tests.test_run_stats_sql import db  # noqa: F401 — a fixture
 
 FAILED = {"__error": "service said no", "sent": False}
 
@@ -152,6 +154,43 @@ def test_example_when_the_site_is_up(web):
     web["up.test"] = {"status_code": 200, "json": 1}
     good, alert = check("https://up.test/")
     assert "healthy" in good and alert is None
+
+
+def test_result_of_a_redirect_can_be_saved(web):
+    import json
+    web.update({"old.test": {"status_code": 301, "headers": {"location": "https://new.test/"}}, "new.test": {"status_code": 200}})
+    out = run_graph(graph(node("get", "action.http_request", {"url": "https://old.test/"})))
+    assert out["results"]["get"]["redirects"] == ["https://old.test/"]
+    json.dumps(out)
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
+@pytest.mark.parametrize("body, status", [("fine", "succeeded"), (httpx.URL("https://a.test"), "succeeded"), ("GIF\0", "failed")])
+def test_run_always_gets_a_final_status(step, db, monkeypatch, body, status):  # noqa: F811
+    """The database refuses some texts, such as those with a NUL character."""
+    import uuid
+
+    from app import worker
+    monkeypatch.setattr(worker, "update_run", db.update_run)
+    monkeypatch.setattr(worker, "get_graph", lambda i: {"name": "f", "graph_json": json.dumps(graph(node("a")))})
+    monkeypatch.setattr(worker, "_make_run_publisher", lambda t: None)
+    monkeypatch.setattr(worker, "_send_run_alert", mock.Mock())
+    step.side_effect, step.return_value = None, {"body": body}
+    task = uuid.uuid4().hex
+    with db.get_conn() as conn:
+        cur = conn.cursor()
+        cur.execute("INSERT INTO runs (task_id, workflow, status) VALUES (%s, 'f', 'queued')", (task,))
+    try:
+        worker.enqueue_graph.apply(args=[1, {}], task_id=task)
+        with db.get_conn() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT status, result FROM runs WHERE task_id=%s", (task,))
+            saved, result = cur.fetchone()
+        assert saved == status
+        assert status == "succeeded" or "cannot be saved" in result["error"]
+    finally:
+        with db.get_conn() as conn:
+            conn.cursor().execute("DELETE FROM runs WHERE task_id=%s", (task,))
 
 
 @pytest.mark.parametrize("url", ["https://inside.test/", "http://down.test/"])

@@ -33,6 +33,7 @@ All notable changes are documented here, newest first.
 - **The canvas could lose what you typed**: autosave stored the flow as it was at the first change, half a word included, and then showed it as saved. It now stores the flow as it is, 30 seconds after the last change
 - **Run and Test in the canvas used the flow as it was last saved**; they now save your changes first
 - Undo, redo and a new name count as changes, so they are saved too
+- **A run never ended when HTTP Request was redirected**, which many websites do. A run whose result cannot be saved for another reason, such as an image, now fails and says so
 - **HTTP Request failed the run when a site's name could not be found**, even when it was told to ignore errors, so a flow that checks a site gave no alert. That setting is now called "Go on when the request fails", and `error` says what went wrong
 - **Resend was missing from the list of types when you add a credential**
 - Email Trigger no longer fails on a message that names a text encoding that does not exist, and no longer doubles spaces in subjects with accents
