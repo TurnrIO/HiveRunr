@@ -5,6 +5,51 @@ import { useAuth } from "../../contexts/AuthContext.jsx";
 import { useWorkspace } from "../../contexts/WorkspaceContext.jsx";
 import { ConfirmModal } from "../../components/ConfirmModal.jsx";
 
+const PLANS = {
+  enterprise: ["No limits", ""],
+  pro:        ["Pro", "50 flows, 20 members, 5,000 runs a day"],
+  free:       ["Free", "5 flows, 3 members, 100 runs a day"],
+};
+const planName = plan => PLANS[plan]?.[0] || plan;
+
+function PlanSelect({ value, onChange, ...props }) {
+  return (
+    <select value={value} onChange={e => onChange(e.target.value)} style={{ fontSize: 13, padding: "6px 8px" }} {...props}>
+      {Object.entries(PLANS).map(([plan, [name, about]]) => (
+        <option key={plan} value={plan}>{about ? `${name}: ${about}` : name}</option>
+      ))}
+    </select>
+  );
+}
+
+/** What the workspace has, with a bar for what its plan limits. */
+function Usage({ usage }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginTop: 14 }}>
+      {[["flows", "Flows"], ["members", "Members"], ["runs", "Runs in 24 hours"]].map(([key, label]) => {
+        const { used, limit } = usage[key];
+        const full = limit !== null && used >= limit;
+        return (
+          <div key={key}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{label}</div>
+            <div style={{ fontSize: 15, fontWeight: 600, margin: "2px 0 6px" }}>
+              {used.toLocaleString()}{limit !== null && ` of ${limit.toLocaleString()}`}
+              {full && <span style={{ fontSize: 12, color: "var(--danger)", marginLeft: 8 }}>Limit reached</span>}
+            </div>
+            {limit !== null && (
+              <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)}
+                style={{ height: 6, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${Math.min(100, used / limit * 100)}%`,
+                  background: full ? "var(--danger)" : "var(--accent)" }} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const WS_ROLE_COLORS = { owner: "var(--warn)", admin: "var(--accent-2)", viewer: "var(--text-muted-2)" };
 
 export function Workspaces({ showToast }) {
@@ -26,6 +71,8 @@ export function Workspaces({ showToast }) {
   const [addBusy,      setAddBusy]      = useState(false);
   const [showCreate,   setShowCreate]   = useState(false);
   const [createName,   setCreateName]   = useState("");
+  const [createPlan,   setCreatePlan]   = useState("enterprise");
+  const [usage,        setUsage]        = useState(null);
   const [createBusy,   setCreateBusy]   = useState(false);
   const [confirmState, setConfirmState] = useState(null);
 
@@ -46,8 +93,12 @@ export function Workspaces({ showToast }) {
         setWs(active);
         setNewName(active.name);
         setEditingName(false);
-        const mem = await api("GET", `/api/workspaces/${active.id}/members`);
+        const [mem, use] = await Promise.all([
+          api("GET", `/api/workspaces/${active.id}/members`),
+          api("GET", `/api/workspaces/${active.id}/usage`),
+        ]);
         setMembers(mem || []);
+        setUsage(use);
       } else {
         setWs(null);
         setMembers([]);
@@ -82,6 +133,14 @@ export function Workspaces({ showToast }) {
     } finally {
       setRenaming(false);
     }
+  };
+
+  const changePlan = async (plan) => {
+    try {
+      await api("PATCH", `/api/workspaces/${ws.id}`, { plan });
+      await load({ silent: true });
+      showToast("Plan changed");
+    } catch (e) { showToast(e.message, "error"); }
   };
 
   const addMember = async (e) => {
@@ -128,8 +187,8 @@ export function Workspaces({ showToast }) {
     if (!createName.trim()) return;
     setCreateBusy(true);
     try {
-      await api("POST", "/api/workspaces", { name: createName.trim() });
-      setCreateName(""); setShowCreate(false);
+      await api("POST", "/api/workspaces", { name: createName.trim(), plan: createPlan });
+      setCreateName(""); setCreatePlan("enterprise"); setShowCreate(false);
       await load();
       await refreshWorkspaces();
       showToast("Workspace created — switch to it using the sidebar or the table below");
@@ -188,7 +247,7 @@ export function Workspaces({ showToast }) {
               <div className="card-title" style={{ marginBottom: 2 }}>Current: {ws.name}</div>
               <div style={{ fontSize: 12, color: "var(--text-muted-2)" }}>
                 Slug: <code className="theme-inline-code">{ws.slug}</code>
-                &nbsp;·&nbsp; Plan: <span style={{ color: "var(--text-muted)", textTransform: "capitalize" }}>{ws.plan || "free"}</span>
+                {!isOwner && <>&nbsp;·&nbsp; Plan: <span style={{ color: "var(--text-muted)" }}>{planName(ws.plan)}</span></>}
               </div>
             </div>
             {isAdmin && !editingName && (
@@ -209,6 +268,16 @@ export function Workspaces({ showToast }) {
               <button type="button" className="btn btn-ghost" onClick={() => setEditingName(false)}>Cancel</button>
             </form>
           )}
+          {isOwner && (
+            <div className="form-group" style={{ marginBottom: 0, maxWidth: 340 }}>
+              <label htmlFor="ws-plan">Plan</label>
+              <PlanSelect id="ws-plan" value={ws.plan} onChange={changePlan} />
+              <div style={{ fontSize: 12, color: "var(--text-muted-2)", marginTop: 4 }}>
+                A lower plan removes nothing: it only stops new flows, members and runs above its limits.
+              </div>
+            </div>
+          )}
+          {usage && <Usage usage={usage} />}
         </div>
       )}
 
@@ -312,6 +381,10 @@ export function Workspaces({ showToast }) {
                 <input value={createName} onChange={e => setCreateName(e.target.value)}
                   required placeholder="e.g. Acme Corp" autoFocus />
               </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="new-ws-plan">Plan</label>
+                <PlanSelect id="new-ws-plan" value={createPlan} onChange={setCreatePlan} />
+              </div>
               <button type="submit" className="btn btn-primary" disabled={createBusy}>
                 {createBusy ? "Creating…" : "Create"}
               </button>
@@ -332,7 +405,7 @@ export function Workspaces({ showToast }) {
                         {isCurrent && <span className="theme-chip theme-chip-accent" style={{ fontSize: 10, marginLeft: 6 }}>current</span>}
                       </td>
                       <td><code style={{ fontSize: 11, color: "var(--text-muted-2)" }}>{w.slug}</code></td>
-                      <td style={{ fontSize: 12, color: "var(--text-muted)", textTransform: "capitalize" }}>{w.plan || "free"}</td>
+                      <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{planName(w.plan)}</td>
                       <td style={{ fontSize: 12, color: "var(--text-muted)" }}>{w.member_count ?? "—"}</td>
                       <td style={{ textAlign: "right" }}>
                         {!isCurrent && (

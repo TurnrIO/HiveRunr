@@ -554,6 +554,51 @@ def test_sign_in_only_leads_to_this_site(browser):
     context.close()
 
 
+def test_plan_of_a_workspace(page):
+    """The owner is a member, stays in their workspace when they add one, and decides what it may have."""
+    main = page.request.get("/api/workspaces/my/list").json()[0]
+    ws = None
+    try:
+        page.goto(f"{BASE_URL}/workspaces")
+        expect(page.get_by_role("row", name=re.compile(rf"{USERNAME}.*\(you\)"))).to_be_visible()
+        page.get_by_role("button", name="+ New Workspace").click()
+        page.get_by_placeholder("e.g. Acme Corp").fill("Aa e2e plan")   # sorts before "Default"
+        page.locator("#new-ws-plan").select_option("free")
+        page.get_by_role("button", name="Create", exact=True).click()
+        row = page.get_by_role("row", name=re.compile("Aa e2e plan"))
+        expect(row).to_contain_text("Free")
+        ws = next(w["id"] for w in page.request.get("/api/workspaces").json() if w["name"] == "Aa e2e plan")
+        page.reload()
+        expect(page.get_by_text(f"Current: {main['name']}")).to_be_visible()
+
+        page.get_by_role("row", name=re.compile("Aa e2e plan")).get_by_role("button", name="Switch").click()
+        expect(page.get_by_text("Current: Aa e2e plan")).to_be_visible()
+        in_ws = {"headers": {"X-Workspace-Id": str(ws)}}
+        flow = {"name": "e2e plan", "graph_data": {"nodes": [], "edges": []}}
+        for _ in range(5):
+            assert page.request.post("/api/graphs", data=flow, **in_ws).ok
+        refused = page.request.post("/api/graphs", data=flow, **in_ws)
+        assert refused.status == 403 and "allows 5 flows" in refused.json()["detail"]
+        page.reload()
+        expect(page.get_by_text("5 of 5")).to_be_visible()
+        expect(page.get_by_text("Limit reached")).to_have_count(1)
+
+        page.goto(f"{BASE_URL}/canvas")
+        expect(page.get_by_title("Switch workspace").locator("option:checked")).to_contain_text("Aa e2e plan")
+        page.goto(f"{BASE_URL}/workspaces")
+
+        page.locator("#ws-plan").select_option("enterprise")
+        expect(page.get_by_text("Limit reached")).to_have_count(0)
+        assert page.request.post("/api/graphs", data=flow, **in_ws).ok
+    finally:
+        if ws:
+            for g in page.request.get("/api/graphs", headers={"X-Workspace-Id": str(ws)}).json()["graphs"]:
+                page.request.delete(f"/api/graphs/{g['id']}", headers={"X-Workspace-Id": str(ws)})
+        page.request.post(f"/api/workspaces/{main['id']}/switch")
+        if ws:
+            page.request.delete(f"/api/workspaces/{ws}")
+
+
 def test_viewer_does_not_see_scripts(page, viewer):
     menu = viewer.get_by_role("navigation")
     expect(menu.get_by_role("link", name="Schedules")).to_be_visible()

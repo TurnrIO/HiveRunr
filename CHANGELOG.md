@@ -6,6 +6,14 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+### Workspaces
+- **Plans now limit a workspace**: Free allows 5 flows, 3 members and 100 runs in 24 hours, Pro 50, 20 and 5,000, and there is one without limits. The owner chooses the plan on the Workspaces page, which also shows what is used. A lower plan removes nothing; it only stops new flows, members and runs
+- **Nothing changes until you choose a plan**: limits were never applied before, so workspaces on Free, which all of them got, move to the plan without limits. New workspaces start there too
+- A schedule that is over the limit shows one failed run a day with the reason; a webhook gets status 429
+- **The first owner is a member of the default workspace**, and stays in it after making another workspace
+- Scripts started by a schedule show up on the Runs page
+- The canvas shows the workspace you are in; with more than one, it always showed the first
+
 ### Signing up and invites
 - **People can sign up, if you allow it** with `ALLOW_SIGNUP=true`. They enter their email address, get a link that works once, and choose a username and password. Email must be set up, because the link proves that the address is theirs. New accounts are viewers in the default workspace and see nothing until an admin gives them access to a flow. Off by default
 - **Invites work for people without an account**; their link was always refused. They also work for flows outside the default workspace

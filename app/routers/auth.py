@@ -92,6 +92,7 @@ from app.core.db import (
     log_audit,
     get_invite_by_hash, consume_invite_token, set_flow_permission, get_user_by_email,
     create_invite_token, signup_link_expiry, username_taken, add_workspace_viewer, get_graph, get_default_workspace,
+    check_room_for_member, set_workspace_member,
 )
 
 router = APIRouter()
@@ -149,6 +150,9 @@ def auth_setup(body: SetupBody):
         raise HTTPException(422, "Password must be at least 8 characters")
     user = create_user(body.username.strip(), body.email.strip().lower(),
                        hash_password(body.password), "owner")
+    workspace = get_default_workspace()
+    if workspace:
+        set_workspace_member(workspace["id"], user["id"], "owner")
     token = generate_token()
     create_session(user["id"], hash_token(token))
     resp = JSONResponse({"ok": True, "user": {"id": user["id"],
@@ -250,6 +254,9 @@ def api_create_user(body: CreateUserBody, request: Request):
         raise HTTPException(422, f"Invalid role '{body.role}'")
     if len(body.password) < 8:
         raise HTTPException(422, "Password must be at least 8 characters")
+    workspace_id = _resolve_workspace(request, actor)
+    if workspace_id:
+        check_room_for_member(workspace_id)
     try:
         user = create_user(body.username.strip(), body.email.strip().lower(),
                            hash_password(body.password), body.role)
@@ -257,7 +264,6 @@ def api_create_user(body: CreateUserBody, request: Request):
         raise HTTPException(409, "There is already an account with this username or email address")
     except (ValueError, RuntimeError, TypeError) as e:
         raise HTTPException(400, str(e))
-    workspace_id = _resolve_workspace(request, actor)
     if workspace_id:   # only members can be managed on the Users page
         add_workspace_viewer(workspace_id, user["id"])
     log_audit(actor["username"], "user.create", "user", user["id"],
@@ -520,10 +526,22 @@ def _find_invite(token: str) -> dict:
     return invite
 
 
-def _join(user_id: int, invite: dict):
-    """Give someone what their invite is for: a flow and its workspace, or only the default workspace."""
+def _invited_to(invite: dict) -> tuple[dict | None, int | None]:
+    """What an invite is for: a flow and its workspace, or only the default workspace."""
     graph = get_graph(invite["graph_id"]) if invite["graph_id"] else None
-    workspace_id = (graph or {}).get("workspace_id") or (get_default_workspace() or {}).get("id")
+    return graph, (graph or {}).get("workspace_id") or (get_default_workspace() or {}).get("id")
+
+
+def _check_room(invite: dict, user_id: int | None = None):
+    """Before the link is used up or an account is made: does the workspace take another member?"""
+    _, workspace_id = _invited_to(invite)
+    if workspace_id:
+        check_room_for_member(workspace_id, user_id)
+
+
+def _join(user_id: int, invite: dict):
+    """Give someone what their invite is for."""
+    graph, workspace_id = _invited_to(invite)
     if workspace_id:
         add_workspace_viewer(workspace_id, user_id)
     if graph:
@@ -543,6 +561,7 @@ def invite_accept(token: str, request: Request):
     existing = get_user_by_email(invite["email"])
     about    = {"ok": True, "graph_id": invite["graph_id"], "graph_name": invite.get("graph_name"),
                 "role": invite["role"], "email": invite["email"]}
+    _check_room(invite, existing and existing["id"])
     if not existing:
         return {**about, "needs_signup": True}
     if not consume_invite_token(hash_token(token)):
@@ -578,6 +597,7 @@ def invite_signup(body: InviteSignupBody, request: Request):
         raise HTTPException(409, "There is already an account with this email address. Please sign in.")
     if username_taken(username):
         raise HTTPException(409, "This username is taken. Choose another one.")
+    _check_room(invite)
     try:
         user = create_user(username, invite["email"], hash_password(body.password), role="viewer")
     except psycopg2.errors.UniqueViolation:   # someone was faster, or the button was pressed twice
