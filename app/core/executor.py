@@ -418,7 +418,10 @@ def _exec_node(nid, nodes_map, edges, context, creds, logger, succ, _depth, work
                 last_err = e
                 log.info(f"ERROR attempt {attempt+1} {ntype} [{nid}]: {e}")
 
-        trace['duration_ms'] = int((time.time() - t_start) * 1000)
+        t_end = time.time()
+        trace['duration_ms'] = int((t_end - t_start) * 1000)
+        trace['started_at']  = int(t_start * 1000)   # milliseconds since 1970, for the timeline
+        trace['ended_at']    = int(t_end * 1000)
         trace['attempts']    = attempt + 1
 
         if last_err is not None:
@@ -481,6 +484,7 @@ def _add_item_trace(total: dict | None, trace: dict, number: int) -> dict:
     """Add one item's trace of a step to the step's single trace for the whole loop.
 
     It keeps the input and output of the last item, or of the first that failed.
+    The step started with the first item it ran for, and ended with the last.
     """
     if total is None or total['status'] == 'skipped':
         total = {**trace, 'duration_ms': 0, 'attempts': 0, 'runs': 0, 'failed': 0}
@@ -493,6 +497,7 @@ def _add_item_trace(total: dict | None, trace: dict, number: int) -> dict:
         if trace['status'] == 'error':
             total['item'] = number
     total['duration_ms'] += trace['duration_ms']
+    total['ended_at']     = trace['ended_at']
     total['attempts']     = max(total['attempts'], trace['attempts'])
     total['runs']        += trace.get('runs', 1)
     return total

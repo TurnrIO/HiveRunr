@@ -838,6 +838,26 @@ def test_failed_condition_follows_false(page, make_flow):
     expect(badge("n2")).to_contain_text("skip")
 
 
+def test_timeline(page, make_flow):
+    """The Runs page shows when each step ran, and the canvas how long it took compared with the slowest."""
+    graph_id = make_flow("e2e timeline", ("trigger.manual", {}), ("action.delay", {"seconds": "0.5"}),
+                         ("action.delay", {"seconds": "1"}))
+    page.goto(f"/canvas#graph-{graph_id}")
+    page.get_by_role("button", name="Run", exact=False).filter(has_text="▶ Run").first.click()
+    bars = page.locator(".node-time > div")
+    expect(bars).to_have_count(3, timeout=20000)
+    trigger, half, slowest = [bars.nth(i).bounding_box()["width"] for i in range(3)]
+    assert trigger < half * 0.2 and 0.4 < half / slowest < 0.6
+
+    page.goto("/logs")
+    tracks = page.locator(".time-track")
+    expect(tracks).to_have_count(3)
+    expect(tracks.nth(2)).to_have_attribute("aria-label", re.compile(r"^Started after \d+ms, took 1\.0s$"))
+    _, first, second = [tracks.nth(i).locator(".time-bar").bounding_box() for i in range(3)]
+    assert abs(first["x"] + first["width"] - second["x"]) < 5      # one after the other
+    assert 0.4 < first["width"] / second["width"] < 0.6
+
+
 def test_every_step_has_help(page, make_flow):
     types = json.loads((Path(__file__).parents[2] / "frontend/src/pages/canvas/stepHelp.json").read_text())
     types = [t for t in types if t != "note"]

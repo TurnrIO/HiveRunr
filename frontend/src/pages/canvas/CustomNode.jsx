@@ -3,6 +3,7 @@ import { Handle, Position, useStore, useUpdateNodeInternals } from "reactflow";
 import { NODE_DEFS } from "./nodeDefs.js";
 import { StickyNote } from "./StickyNote.jsx";
 import { ValidationContext } from "./CanvasApp.jsx";
+import { fmtDur } from "../../components/time.js";
 import { switchPaths } from "./canvasHelpers.js";
 
 /** The paths out of a Switch step, one below the other, each with its name. */
@@ -47,6 +48,7 @@ export function CustomNode({ id, data, selected }) {
   const runStatus   = data._runStatus;  // "ok" | "err" | "skip" | "pending" (waiting) | "running" | "unreached"
   const runOutput   = data._runOutput;
   const runDuration = data._runDurationMs;
+  const longest     = data._runLongestMs;     // of the slowest step in the run
 
   const isCron    = data.type === "trigger.cron";
   const cronExpr  = isCron ? ((data.config || {}).cron || "not set") : null;
@@ -112,13 +114,22 @@ export function CustomNode({ id, data, selected }) {
             : runStatus === "pending"  ? "…"
             : runStatus === "unreached"? "?"
             : "—"}
-            {runStatus === "ok" && runDuration != null ? ` ${runDuration}ms` : ""}
+            {runStatus === "ok" && runDuration != null ? ` ${runDuration < 1000 ? `${runDuration}ms` : fmtDur(runDuration)}` : ""}
             {runStatus === "err"       ? " err"       : ""}
             {runStatus === "skip"      ? " skip"      : ""}
             {runStatus === "unreached" ? " not reached" : ""}
           </span>
         )}
       </div>
+      {longest > 0 && (runStatus === "ok" || runStatus === "err") && (
+        <div
+          className="node-time"
+          title={runDuration === longest ? "The slowest step of this run"
+            : `Took ${runDuration ? fmtDur(runDuration) : "0ms"}, the slowest step ${fmtDur(longest)}`}
+        >
+          <div style={{ width: `${100 * (runDuration || 0) / longest}%` }} />
+        </div>
+      )}
 
       {isCondition ? (
         <>
