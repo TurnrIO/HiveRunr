@@ -6,6 +6,12 @@ All notable changes are documented here, newest first.
 
 ## [Unreleased]
 
+---
+
+## [0.6.0] — 2026-12-31 — Room for More People
+
+Others can join your install and see only what is meant for them, workspaces can have limits, and it is easier to see what a flow does and why. **This release fixes security problems with invites, signing in and API tokens; updating is recommended for every install with more than one user.**
+
 ### Workspaces
 - **Plans now limit a workspace**: Free allows 5 flows, 3 members and 100 runs in 24 hours, Pro 50, 20 and 5,000, and there is one without limits. The owner chooses the plan on the Workspaces page, which also shows what is used. A lower plan removes nothing; it only stops new flows, members and runs
 - **Nothing changes until you choose a plan**: limits were never applied before, so workspaces on Free, which all of them got, move to the plan without limits. New workspaces start there too
@@ -47,6 +53,18 @@ All notable changes are documented here, newest first.
 - **Users, scripts, Python workflows, logs, general settings and other workspaces** need a token made in the default workspace
 - **Deleting a token works**; it was always refused. Deleting a workspace deletes its tokens too
 - Runs of a deleted workspace are listed in the default workspace, and no longer in every workspace
+
+### Upgrade notes
+1. Back up the database first; see [Updating](README.md#updating) in the README.
+2. Run `docker compose up -d --build`. Migration 0023 runs by itself, and `.env` needs no changes.
+
+What may behave differently afterwards:
+- **Switch** follows one path. Connections made before keep running for every case until you draw them again from the right one; the canvas shows which they are.
+- **A Condition that fails but may continue** no longer runs its "true" path.
+- **API tokens** only work in the workspace they were made in. Users, scripts, logs and general settings need a token of the default workspace.
+- **Workspaces on the Pro plan**, which could only be set through the API, are now held to its limits. All others have none.
+- **Accounts made on the Users page before this update** must first be added on the Workspaces page before you can change them.
+- **Viewers** see fewer pages, and no addresses of other members.
 
 ---
 
