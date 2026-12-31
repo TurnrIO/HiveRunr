@@ -1,5 +1,6 @@
 import os, json, logging, io, sys, runpy
 from pathlib import Path
+import psycopg2
 from celery import Celery
 from celery.signals import celeryd_init
 
@@ -394,12 +395,12 @@ def enqueue_graph(self, graph_id: int, payload: dict,
         log.exception("Graph %s failed permanently (attempt %d)", graph_id, retry_attempt + 1)
         final_status = "dead" if retry_attempt >= _MAX_RETRIES else "failed"
         flow_name = g.get("name", f"graph#{graph_id}") if g else f"graph#{graph_id}"
-        update_run(
-            task_id, final_status,
-            result={"error": str(exc)},
-            traces=traces,
-            retry_count=retry_attempt,
-        )
+        try:
+            update_run(task_id, final_status, result={"error": str(exc)}, traces=traces, retry_count=retry_attempt)
+        except (ValueError, TypeError, psycopg2.DataError):
+            # A step passed on something the database cannot hold: without this the run would never end
+            update_run(task_id, final_status, retry_count=retry_attempt, result={
+                "error": "The result of a step cannot be saved. It may be a file, such as an image, and not text"})
         if publish:
             publish({"type": "run_done", "status": final_status, "error": str(exc)})
         _send_run_alert(

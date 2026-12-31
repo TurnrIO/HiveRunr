@@ -463,12 +463,12 @@ def update_run(task_id, status, result=None, traces=None, retry_count: int | Non
         if retry_count is not None:
             conn.cursor().execute(
                 "UPDATE runs SET status=%s, result=%s, traces=%s, retry_count=%s, updated_at=NOW() WHERE task_id=%s",
-                (status, json.dumps(result or {}), json.dumps(traces or []), retry_count, task_id),
+                (status, json.dumps(result or {}, default=str), json.dumps(traces or [], default=str), retry_count, task_id),
             )
         else:
             conn.cursor().execute(
                 "UPDATE runs SET status=%s, result=%s, traces=%s, updated_at=NOW() WHERE task_id=%s",
-                (status, json.dumps(result or {}), json.dumps(traces or []), task_id),
+                (status, json.dumps(result or {}, default=str), json.dumps(traces or [], default=str), task_id),
             )
 
 def close_open_run(task_id: str, status: str, result: dict) -> bool:

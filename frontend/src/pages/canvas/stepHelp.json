@@ -31,7 +31,7 @@
     "text": "Sends a request to a web address and passes on the answer.",
     "credential": {"label": "API Key / Bearer Token", "when": "If the service needs a key"},
     "output": ["status", "ok", "body", "headers"],
-    "tip": "An error answer, such as 404, fails the run. With **Ignore HTTP errors** the flow goes on, and `ok` says whether it worked."
+    "tip": "An error answer, such as 404, fails the run. With **Go on when the request fails** the flow goes on, also when the site cannot be reached: `ok` says whether it worked, and `error` why not."
   },
   "action.transform": {
     "text": "Calculates something with a Python expression. The result is what the next steps get.",
