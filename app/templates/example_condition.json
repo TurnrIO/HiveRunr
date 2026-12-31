@@ -77,6 +77,21 @@
             "message": "Service may be down: {{ex4_n2.error}}"
           }
         }
+      },
+      {
+        "id": "ex4_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": -80
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Fetch Status goes on when the request fails, so the Condition can decide.\nTry it: change the address to one that does not exist and run again.",
+            "width": "420"
+          }
+        }
       }
     ],
     "edges": [

@@ -1,17 +1,24 @@
-"""Approvals router — public endpoints for approve/reject links in emails.
+"""Approvals router — approve/reject links in emails, and answers given in HiveRunr.
 
 GET /api/approvals/{token}/approve   — record approval, show confirmation page
 GET /api/approvals/{token}/reject    — record rejection, show confirmation page
 GET /api/approvals/{token}/status    — JSON status check (authenticated)
 GET /api/approvals                   — list recent approvals (authenticated admin)
+GET /api/approvals/waiting           — what the caller can answer in HiveRunr
+POST /api/approvals/{id}/answer      — answer one of those
 """
+import html
 import os
 import logging
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.core.db import get_conn
-from app.deps import _require_writer
+import psycopg2.extras
+import redis
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel
+
+from app.core.db import get_conn, log_audit
+from app.deps import _check_admin, _check_flow_access, _require_run_scope, _require_writer, _resolve_workspace
 
 log    = logging.getLogger(__name__)
 router = APIRouter()
@@ -20,7 +27,7 @@ router = APIRouter()
 
 def _page(icon: str, heading: str, body: str, colour: str) -> HTMLResponse:
     app_url = os.environ.get("APP_URL", "http://localhost").rstrip("/")
-    html = f"""<!doctype html>
+    page = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -52,7 +59,7 @@ def _page(icon: str, heading: str, body: str, colour: str) -> HTMLResponse:
   </div>
 </body>
 </html>"""
-    return HTMLResponse(html)
+    return HTMLResponse(page)
 
 
 # ── Approve ───────────────────────────────────────────────────────────────────
@@ -73,7 +80,6 @@ def do_reject(token: str, request: Request):
 
 def _decide(token: str, decision: str, request: Request | None = None) -> HTMLResponse:
     """Write decision to Redis + DB, return a confirmation page."""
-    from app.deps import _resolve_workspace
     from app.auth import get_current_user
 
     # Validate token
@@ -109,14 +115,10 @@ def _decide(token: str, decision: str, request: Request | None = None) -> HTMLRe
             "#94a3b8",
         )
 
-    # Write to Redis first (node is polling this)
     try:
-        import redis as _redis
-        redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-        r = _redis.from_url(redis_url, socket_connect_timeout=5)
-        r.setex(f"approval:{token}:decision", 86400 * 7, decision)
-    except _redis.RedisError as exc:
-        log.error("approvals: Redis error for token %s — %s", token[:8], exc)
+        _record(token, decision)
+    except (redis.RedisError, psycopg2.Error) as exc:
+        log.error("approvals: could not record the decision for %s — %s", token[:8], exc)
         return _page(
             "⚠️", "Error",
             "<p>Could not record your decision — the workflow server may be unavailable. "
@@ -124,38 +126,75 @@ def _decide(token: str, decision: str, request: Request | None = None) -> HTMLRe
             "#fbbf24",
         )
 
-    # Update DB
-    try:
-        with get_conn() as conn:
-            conn.cursor().execute(
-                "UPDATE approvals SET status=%s, decided_at=NOW() WHERE token=%s AND status='pending'",
-                (decision, token),
-            )
-    except (AttributeError, RuntimeError, OSError) as exc:
-        log.error("approvals: DB update failed for %s — %s", token[:8], exc)
-        return _page(
-            "⚠", "Error",
-            "<p>Could not record your decision — the database may be unavailable. "
-            "Please try again or contact your administrator.</p>",
-            "#fbbf24",
-        )
-
-    log.info("approvals: %s decision=%s graph=%s", token[:8], decision, row.get("graph_name", ""))
-
+    flow = f"<strong>{html.escape(row['graph_name'])}</strong>" if row["graph_name"] else "The flow"
     if decision == "approved":
-        return _page(
-            "✅", "Approved",
-            f"<p>Your approval has been recorded. The workflow "
-            f"<strong>{row.get('graph_name', '')}</strong> will continue.</p>",
-            "#4ade80",
+        return _page("✅", "Approved", f"<p>Your approval has been recorded. {flow} goes on.</p>", "#4ade80")
+    return _page("❌", "Rejected", f"<p>Your rejection has been recorded. {flow} goes on with that answer.</p>", "#f87171")
+
+
+def _record(token: str, decision: str) -> None:
+    """Store the decision. Redis first: the step that waits looks there."""
+    r = redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=5)
+    r.setex(f"approval:{token}:decision", 86400 * 7, decision)
+    with get_conn() as conn:
+        conn.cursor().execute(
+            "UPDATE approvals SET status=%s, decided_at=NOW() WHERE token=%s AND status='pending'",
+            (decision, token),
         )
-    else:
-        return _page(
-            "❌", "Rejected",
-            f"<p>Your rejection has been recorded. The workflow "
-            f"<strong>{row.get('graph_name', '')}</strong> has been stopped.</p>",
-            "#f87171",
+    log.info("approvals: %s decision=%s", token[:8], decision)
+
+
+# ── Answer in HiveRunr ────────────────────────────────────────────────────────
+
+def _open_approvals(workspace_id: int, approval_id: int | None = None) -> list[dict]:
+    """Requests without an approver, of runs that are still going. One with an approver is theirs to answer."""
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            "SELECT a.id, a.token, a.subject, a.message, a.created_at, r.graph_id, a.graph_name"
+            " FROM approvals a JOIN runs r ON r.task_id = a.task_id"
+            " WHERE a.status = 'pending' AND a.approver_email = '' AND r.status = 'running'"
+            " AND r.workspace_id = %(ws)s AND (%(id)s::int IS NULL OR a.id = %(id)s) ORDER BY a.id",
+            {"ws": workspace_id, "id": approval_id},
         )
+        return [dict(r) for r in cur.fetchall()]
+
+
+@router.get("/api/approvals/waiting")
+def waiting_approvals(request: Request):
+    """Flows that wait for an answer the caller may give."""
+    user = _check_admin(request)
+
+    def may_answer(row):
+        try:
+            return bool(_check_flow_access(user, row["graph_id"], "runner"))
+        except HTTPException:
+            return False
+    return [{k: v for k, v in row.items() if k != "token"}
+            for row in _open_approvals(_resolve_workspace(request, user)) if may_answer(row)]
+
+
+class Answer(BaseModel):
+    approved: bool
+
+
+@router.post("/api/approvals/{approval_id}/answer")
+def answer_approval(approval_id: int, body: Answer, request: Request):
+    """Approve or reject. The flow goes on either way, with the answer."""
+    user = _require_run_scope(request)
+    found = _open_approvals(_resolve_workspace(request, user), approval_id)
+    if not found:
+        raise HTTPException(404, "This is no longer waiting for an answer")
+    _check_flow_access(user, found[0]["graph_id"], "runner")
+    decision = "approved" if body.approved else "rejected"
+    try:
+        _record(found[0]["token"], decision)
+    except redis.RedisError as exc:
+        log.error("approvals: Redis error — %s", exc)
+        raise HTTPException(503, "The answer could not be stored. Please try again") from exc
+    log_audit(user["username"], f"approval.{decision}", "graph", found[0]["graph_id"], {"name": found[0]["graph_name"]},
+              request.client.host if request.client else None)
+    return {"decision": decision}
 
 
 # ── Status check (authenticated) ─────────────────────────────────────────────
@@ -178,14 +217,13 @@ def approval_status(token: str, request: Request):
 @router.get("/api/approvals")
 def list_approvals(request: Request, status: str = "", limit: int = 50):
     from app.auth import get_current_user
-    from app.deps import _resolve_workspace
     user = get_current_user(request)
     if not user:
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
     _require_writer(user)   # each row holds the token that approves or rejects it
     workspace_id = _resolve_workspace(request, user)
     with get_conn() as conn:
-        cur = conn.cursor()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         is_global_owner = user.get("role") == "owner"
         # Check if workspace_id column exists before using it
         col_exists = False
@@ -232,7 +270,7 @@ def list_approvals(request: Request, status: str = "", limit: int = 50):
 def _get_approval(token: str):
     try:
         with get_conn() as conn:
-            cur = conn.cursor()
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             cur.execute("SELECT * FROM approvals WHERE token=%s", (token,))
             return cur.fetchone()
     except (AttributeError, TypeError, RuntimeError, OSError) as exc:

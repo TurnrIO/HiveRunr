@@ -75,9 +75,9 @@
   "action.classify": {"text": "Lets a language model choose which category a text belongs to.", "credential": {"label": "Claude API Key", "when": "For claude"}, "output": ["category", "categories", "model", "tokens"], "tip": "For gemini, use a **Gemini API Key** credential; for openai, an **OpenAI / LLM API Key** credential. Put a Switch with `input['category']` behind this step to give every category its own path."},
   "action.extract": {"text": "Lets a language model find fields in a text, such as a name, an amount or a date.", "credential": {"label": "Claude API Key", "when": "For claude"}, "output": ["data", "missing", "model", "tokens"], "tip": "The kind of a field is text, number, date, yes/no or list. A field that is not in the text is empty, and its name is in `missing`. For gemini, use a **Gemini API Key** credential; for openai, an **OpenAI / LLM API Key** credential."},
   "action.wait_for_approval": {
-    "text": "Sends an email with an Approve and a Reject button, and waits for the answer. If nobody answers in time, the run fails.",
+    "text": "Asks someone to approve or reject, and waits for the answer. Without an email address, whoever may run the flow answers on the Dashboard or in the canvas; with one, that person gets an email with two buttons. If nobody answers in time, the run fails.",
     "output": ["approved", "decision", "approve_url", "reject_url"],
-    "tip": "The flow also goes on after a rejection: put a Condition with `input['approved']` behind it. Email must be set up in `.env`, with Resend or AgentMail; without it, the two links are only in the log of the worker."
+    "tip": "The flow also goes on after a rejection: put a Condition with `input['approved']` behind it. To send an email, Resend or AgentMail must be set up in `.env`."
   },
   "action.send_email": {
     "text": "Sends an email through a mail server.",

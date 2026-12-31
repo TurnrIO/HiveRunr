@@ -567,7 +567,7 @@ def _done_event(trace: dict) -> dict:
 
 def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _depth: int = 0,
               node_callback=None, workspace_id: int = None,
-              start_node_id: str = None, prior_context: dict = None) -> dict:
+              start_node_id: str = None, prior_context: dict = None, task_id: str = None) -> dict:
     """Execute a graph and return {context, results, traces}.
 
     node_callback(event: dict) — optional callable fired after each node
@@ -620,6 +620,8 @@ def run_graph(graph_data: dict, initial_payload: dict = None, logger=None, _dept
 
     # Seed initial payload so root nodes receive it as their input
     context['__initial_payload__'] = payload.copy()
+    if task_id:
+        context['__task_id'] = task_id   # for steps that need to know their run
 
     # ── "Run from this node" support ─────────────────────────────────────────
     # When start_node_id is provided, pre-populate context with prior run

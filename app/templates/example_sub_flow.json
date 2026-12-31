@@ -1,0 +1,81 @@
+{
+  "name": "⛓ Call Another Flow",
+  "description": "Runs the flow \"Add Tax\" as one step and uses its answer.",
+  "category": "Learn",
+  "tags": [
+    "sub-flow"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex10_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex10_call",
+        "type": "action.call_graph",
+        "position": {
+          "x": 320,
+          "y": 240
+        },
+        "data": {
+          "label": "Add Tax",
+          "config": {
+            "graph_id": "template:example_sub_flow_tax",
+            "payload": "{\"price\": 80}"
+          }
+        }
+      },
+      {
+        "id": "ex10_log",
+        "type": "action.log",
+        "position": {
+          "x": 600,
+          "y": 240
+        },
+        "data": {
+          "label": "Log Result",
+          "config": {
+            "message": "80 becomes {{ex10_call.total}} with tax"
+          }
+        }
+      },
+      {
+        "id": "ex10_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Keep steps you need more than once in a flow of their own.\nThe payload is what the other flow starts with; the result of its last step comes back.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex10_e1",
+        "source": "ex10_start",
+        "target": "ex10_call"
+      },
+      {
+        "id": "ex10_e2",
+        "source": "ex10_call",
+        "target": "ex10_log"
+      }
+    ]
+  }
+}

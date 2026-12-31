@@ -192,7 +192,7 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 | `action.encode` | Hashes, signatures, base64, URL encoding, unique IDs |
 | `action.webhook_response` | What the caller of the flow's webhook gets back |
 | `action.run_script` | Execute a Python script from the Scripts library |
-| `action.wait_for_approval` | Pause and send an approval email; resume on Approve/Reject |
+| `action.wait_for_approval` | Pause until someone approves or rejects, in HiveRunr or by email |
 
 ### Action nodes — integrations
 

@@ -19,6 +19,7 @@ import { OpenModal }        from "./OpenModal.jsx";
 import { TestPayloadModal } from "./TestPayloadModal.jsx";
 import { ValidationModal }  from "./ValidationModal.jsx";
 import { SetupBanner }      from "./SetupBanner.jsx";
+import { Approvals }        from "../../components/Approvals.jsx";
 import { TemplateDialog }   from "../../components/TemplateDialog.jsx";
 import { HistoryModal }     from "./HistoryModal.jsx";
 import { PermissionsModal } from "./PermissionsModal.jsx";
@@ -963,7 +964,7 @@ function CanvasApp() {
       if (status === "succeeded") {
         showToast("Run succeeded ✓");
       } else if (status === "timeout") {
-        showToast("Run timed out", "error");
+        showToast("This run takes longer than 5 minutes. Follow it on the Runs page", "error");
       } else {
         const err = errMsg || "";
         const m = err.match(/\[([a-zA-Z0-9_-]+)\]/);
@@ -1424,6 +1425,9 @@ function CanvasApp() {
             nodes={nodes}
             onClear={() => loadInspectorRun(null)}
           />
+          {currentGraph && nodes.some(n => ["action.wait_for_approval", "action.call_graph"].includes(n.data.type)) && (
+            <Approvals key={currentGraph.id} graphId={currentGraph.id} every={3} showToast={showToast} />
+          )}
           <SetupBanner
             graph={currentGraph}
             nodes={nodes}

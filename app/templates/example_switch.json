@@ -1,0 +1,141 @@
+{
+  "name": "🔀 Choose a Path",
+  "description": "Sends an order down one of several paths, depending on its status.",
+  "category": "Learn",
+  "tags": [
+    "switch"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex7_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex7_order",
+        "type": "action.transform",
+        "position": {
+          "x": 300,
+          "y": 240
+        },
+        "data": {
+          "label": "An order",
+          "config": {
+            "expression": "{'number': 1042, 'status': 'shipped'}"
+          }
+        }
+      },
+      {
+        "id": "ex7_switch",
+        "type": "action.switch",
+        "position": {
+          "x": 560,
+          "y": 240
+        },
+        "data": {
+          "label": "What is its status?",
+          "config": {
+            "value": "input['status']",
+            "cases": "[{\"match\": \"paid\", \"label\": \"Paid\"}, {\"match\": \"shipped\", \"label\": \"Shipped\"}]"
+          }
+        }
+      },
+      {
+        "id": "ex7_paid",
+        "type": "action.log",
+        "position": {
+          "x": 860,
+          "y": 100
+        },
+        "data": {
+          "label": "Pack it",
+          "config": {
+            "message": "Order {{ex7_order.number}} is paid: pack it"
+          }
+        }
+      },
+      {
+        "id": "ex7_shipped",
+        "type": "action.log",
+        "position": {
+          "x": 860,
+          "y": 240
+        },
+        "data": {
+          "label": "Tell the customer",
+          "config": {
+            "message": "Order {{ex7_order.number}} is on its way"
+          }
+        }
+      },
+      {
+        "id": "ex7_else",
+        "type": "action.log",
+        "position": {
+          "x": 860,
+          "y": 380
+        },
+        "data": {
+          "label": "Look into it",
+          "config": {
+            "message": "Order {{ex7_order.number}} has another status: {{ex7_order.status}}"
+          }
+        }
+      },
+      {
+        "id": "ex7_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Switch follows one path: that of the case that matches, or else.\nTry it: open An order, change 'shipped' to 'paid' or 'lost', and run again.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex7_e1",
+        "source": "ex7_start",
+        "target": "ex7_order"
+      },
+      {
+        "id": "ex7_e2",
+        "source": "ex7_order",
+        "target": "ex7_switch"
+      },
+      {
+        "id": "ex7_e3",
+        "source": "ex7_switch",
+        "target": "ex7_paid",
+        "sourceHandle": "case:Paid"
+      },
+      {
+        "id": "ex7_e4",
+        "source": "ex7_switch",
+        "target": "ex7_shipped",
+        "sourceHandle": "case:Shipped"
+      },
+      {
+        "id": "ex7_e5",
+        "source": "ex7_switch",
+        "target": "ex7_else",
+        "sourceHandle": "else"
+      }
+    ]
+  }
+}

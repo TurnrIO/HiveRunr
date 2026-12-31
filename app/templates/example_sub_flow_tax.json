@@ -1,0 +1,61 @@
+{
+  "name": "🧮 Add Tax",
+  "description": "A small flow for others to use. \"Call Another Flow\" calls it.",
+  "category": "Learn",
+  "tags": [
+    "sub-flow"
+  ],
+  "example": true,
+  "graph_data": {
+    "nodes": [
+      {
+        "id": "ex11_start",
+        "type": "trigger.manual",
+        "position": {
+          "x": 60,
+          "y": 240
+        },
+        "data": {
+          "label": "Start",
+          "config": {}
+        }
+      },
+      {
+        "id": "ex11_tax",
+        "type": "action.transform",
+        "position": {
+          "x": 320,
+          "y": 240
+        },
+        "data": {
+          "label": "Add 20%",
+          "config": {
+            "expression": "{'total': round(input.get('price', 100) * 1.2, 2)}"
+          }
+        }
+      },
+      {
+        "id": "ex11_note",
+        "type": "note",
+        "position": {
+          "x": 60,
+          "y": 20
+        },
+        "data": {
+          "label": "Note",
+          "config": {
+            "text": "Call Sub-flow starts this flow with a price and gets the total back.\nRun by hand it uses 100.",
+            "width": "420"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "ex11_e1",
+        "source": "ex11_start",
+        "target": "ex11_tax"
+      }
+    ]
+  }
+}

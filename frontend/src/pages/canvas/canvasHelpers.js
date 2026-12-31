@@ -204,7 +204,6 @@ export const REQUIRED_FIELDS = {
   "action.graphql":       ["query"],
   "action.redis":         ["operation"],
   "action.pdf":           ["html"],
-  "action.wait_for_approval": ["to"],
 };
 
 /**

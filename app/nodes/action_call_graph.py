@@ -18,6 +18,7 @@ def _output(sub: dict, graph_data: dict) -> dict:
     """The output of every step under its ID, and the fields of the last step on top."""
     output = {k: v for k, v in sub['context'].items() if not k.startswith('__')}
     sources = {e.get('source') for e in graph_data.get('edges', [])}
+    sources |= {n['id'] for n in graph_data.get('nodes', []) if n.get('type') == 'note'}   # not a step
     last = [v for k, v in sub['results'].items()
             if k not in sources and not (isinstance(v, dict) and v.get('__skipped'))]
     if len(last) == 1:
@@ -52,7 +53,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     graph_data = json.loads(g.get('graph_json') or '{}')
     try:
         sub = run_graph(graph_data, initial_payload=payload, logger=logger,
-                        _depth=kwargs.get('_depth', 0) + 1, workspace_id=workspace_id)
+                        _depth=kwargs.get('_depth', 0) + 1, workspace_id=workspace_id,
+                        task_id=context.get('__task_id'))
     except Exception as exc:
         raise StepError(f'The flow "{g["name"]}" failed: {exc}') from exc
     return _output(sub, graph_data)

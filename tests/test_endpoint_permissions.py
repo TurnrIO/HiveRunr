@@ -32,10 +32,12 @@ VIEWER_MAY = {
     ("POST", "/api/graphs/{graph_id}/run"), ("POST", "/api/graphs/{graph_id}/nodes/{node_id}/test"),
     ("POST", "/api/graphs/{graph_id}/versions/{version_id}/restore"),
     ("POST", "/api/runs/{run_id}/cancel"), ("POST", "/api/runs/{run_id}/replay"), ("PUT", "/api/runs/{run_id}/note"),
+    ("POST", "/api/approvals/{approval_id}/answer"),
     ("PATCH", "/api/workspaces/{workspace_id}"), ("PUT", "/api/workspaces/{workspace_id}/members"),
     ("DELETE", "/api/workspaces/{workspace_id}/members/{user_id}"),
 }
 RUN_TOKEN_MAY = {
+    ("POST", "/api/approvals/{approval_id}/answer"),
     ("POST", "/api/graphs/{graph_id}/run"), ("POST", "/api/graphs/{graph_id}/nodes/{node_id}/test"),
     ("POST", "/api/runs/{run_id}/cancel"), ("POST", "/api/runs/{run_id}/replay"),
     ("POST", "/api/scripts/{name}/run"), ("POST", "/api/schedules/{sid}/run-now"), ("POST", "/api/workflows/{name}/run"),

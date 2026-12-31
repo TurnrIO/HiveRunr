@@ -242,6 +242,7 @@ type?, options?}`). Its help goes in
 - **Mistakes must fail** — `_render()` raises `StepError` for a placeholder it cannot fill in. In a node, read JSON settings with `_json_setting()` and list fields with `_input_field()` from `app/nodes/_utils.py`; never fall back to an empty value. `StepError` is shown as it is, so write it for the person who made the flow, without the value of a setting.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
+- **New example flow** — a template with `"example": true`, no `setup`, and a note that explains it. A Call Sub-flow step names the other example as `template:<slug>` (`link_flows()`). Update the number in `test_new_install_lists_the_example_flows`.
 - **Nothing from a CDN** — the Content-Security-Policy blocks scripts, styles and fonts from other sites; add an npm package and bundle it.
 - **Colours** — use the CSS variables in `admin.css` / `canvas.css`, never a fixed hex value: it will be wrong in one of the two themes. Start every admin page with `<PageHeader>`, and show a run's status with `<RunStatus>`.
 - **New admin page** — add it to `PAGES` in `AdminLayout.jsx`, to `STATIC_PAGES` in `CommandPalette.jsx` and to `PAGES` in `tests/integration/test_e2e_playwright.py`; CI opens every page in a browser and fails if the menu has one that isn't listed.
@@ -416,6 +417,7 @@ ALLOW_SIGNUP=false
 | Data steps | Lists come from `_list_from()`, texts from `_text_from()` and JSON settings with placeholders from `_filled_json()` in `app/nodes/_utils.py`; `app/core/webhook_answer.py` waits in the run's Redis stream for the Answer Webhook step; `tests/test_data_steps.py`, `tests/test_webhook_answer.py` |
 | AI steps | `ask()` in `app/nodes/_ai.py` talks to every service and raises `StepError` unless the answer is whole and in the form that was asked; the usual models are in `MODELS`; `tests/test_ai_steps.py` |
 | iCloud | `app/nodes/_icloud.py` signs in and talks CalDAV with `httpx`; the password only goes to `*.icloud.com`. An event is known by its address, because iCloud refuses to search for a UID; repeating events are worked out by `recurring-ical-events`. `_mail.py` has what steps that send email share; `tests/test_icloud.py` |
+| Examples | Seven more example flows; `app/seeds.py` creates them and links the one that calls another. A step gets its run as `context["__task_id"]`. Wait for Approval without an email address is answered through `POST /api/approvals/{id}/answer` (`Approvals.jsx`, on the Dashboard and in the canvas); `tests/test_approvals.py` |
 
 ---
 

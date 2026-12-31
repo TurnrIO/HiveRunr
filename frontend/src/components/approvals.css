@@ -1,0 +1,7 @@
+.approvals{margin-bottom:16px;padding:4px 16px;color:var(--text);background:var(--bg-elev);border:1px solid var(--warn);border-radius:10px}
+.approvals > div{display:flex;align-items:center;gap:8px;padding:10px 0;font-size:13px}
+.approvals > div + div{border-top:1px solid var(--border)}
+.approvals p{flex:1;min-width:0;margin:0}
+.approvals p span{display:block;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-muted)}
+.approvals .btn{flex:none;width:auto}
+.approvals.on-canvas{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:7;width:min(560px,calc(100% - 24px));max-height:50%;overflow:auto;box-shadow:var(--shadow)}
