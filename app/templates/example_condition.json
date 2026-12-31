@@ -74,7 +74,7 @@
         "data": {
           "label": "Alert!",
           "config": {
-            "message": "Service may be down — status {{ex4_n2.status}}"
+            "message": "Service may be down: {{ex4_n2.error}}"
           }
         }
       }

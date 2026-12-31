@@ -48,6 +48,10 @@ def _blocked_ip(ip_str: str) -> bool:
     return False
 
 
+class HostNotFound(ValueError):
+    """The name of the site does not exist, or cannot be looked up now."""
+
+
 def _check_url_ssrf(url: str) -> None:
     """Validate URL scheme and resolve hostname for SSRF check.
     Raises ValueError if the URL is unsafe (non-HTTPS or resolves to blocked IP).
@@ -69,7 +73,7 @@ def _check_url_ssrf(url: str) -> None:
     try:
         infos = socket.getaddrinfo(host, 443 if scheme == "https" else 80, socket.AF_UNSPEC, socket.SOCK_STREAM)
     except socket.gaierror:
-        raise ValueError(f"HTTP Request: could not resolve hostname '{host}' in URL: {url[:100]}")
+        raise HostNotFound(f"HTTP Request: could not resolve hostname '{host}' in URL: {url[:100]}")
 
     for (family, _socktype, _proto, _, sockaddr) in infos:
         if family == socket.AF_INET:
@@ -161,12 +165,22 @@ def run(config, inp, context, logger, creds=None, **kwargs):
     if not url:
         raise ValueError("HTTP Request: no URL configured")
 
-    _check_url_ssrf(url)
+    ignore_errors = str(config.get("ignore_errors", "false")).lower() == "true"
+
+    def unreachable(reason) -> dict:
+        logger.warning("HTTP Request: no answer — %s", reason)
+        if ignore_errors:
+            return {"status": None, "ok": False, "body": "", "headers": {}, "redirects": [], "error": str(reason)}
+        return {"__error": f"HTTP request failed: {reason}"}
+
+    try:
+        _check_url_ssrf(url)
+    except HostNotFound:   # an address that is not allowed stays an error
+        return unreachable(f"the site {urllib.parse.urlparse(url).hostname} cannot be found")
 
     # ── Execute with redirect validation ─────────────────────────────────
     logger.info("HTTP Request: method=%s url=%s", method, url)
 
-    ignore_errors = str(config.get("ignore_errors", "false")).lower() == "true"
     client = httpx.Client(timeout=timeout, follow_redirects=False)
     current_url = url
     response_history = []
@@ -182,10 +196,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
                     data=form_body,
                 )
             except (httpx.HTTPError, OSError) as exc:
-                logger.warning("HTTP %s %s: connection error — %s", method, current_url, exc)
-                if ignore_errors:
-                    return {"status": None, "ok": False, "body": "", "headers": {}, "redirects": [], "error": str(exc)}
-                return {"__error": f"HTTP request failed: {exc}"}
+                return unreachable(str(exc) or type(exc).__name__)
 
             # If not a redirect, we're done
             if not r.is_redirect:
@@ -204,6 +215,8 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             # Check redirect URL for SSRF
             try:
                 _check_url_ssrf(resolved)
+            except HostNotFound:
+                return unreachable(f"the site {urllib.parse.urlparse(resolved).hostname} cannot be found")
             except ValueError as exc:
                 logger.warning("HTTP %s: redirect SSRF check failed — %s", current_url, exc)
                 return {"__error": f"HTTP redirect SSRF check failed: {exc}"}
@@ -238,6 +251,7 @@ def run(config, inp, context, logger, creds=None, **kwargs):
             "body":    rbody,
             "headers": dict(r.headers),
             "redirects": [resp.url for resp in response_history],
+            **({} if ok else {"error": f"HTTP {r.status_code} {r.reason_phrase}".strip()}),
         }
     finally:
         client.close()

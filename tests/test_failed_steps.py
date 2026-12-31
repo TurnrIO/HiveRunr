@@ -108,6 +108,64 @@ def test_unreachable_site_is_a_result_when_errors_are_ignored(ignore, monkeypatc
             run_graph(g)
 
 
+@pytest.fixture
+def web(monkeypatch):
+    """Sites by name: an answer, or None for a name that does not exist."""
+    import socket
+    from app.nodes import action_http_request as http
+    sites = {}
+
+    def look_up(host, *a):
+        if sites.get(host, "") is None:
+            raise socket.gaierror(-2, "Name or service not known")
+        return [(socket.AF_INET, 1, 6, "", ("127.0.0.1" if host == "inside.test" else "93.184.215.14", 443))]
+
+    monkeypatch.setattr(http.socket, "getaddrinfo", look_up)
+    monkeypatch.setattr(httpx.Client, "request", lambda self, method, url, **kw: httpx.Response(
+        **sites[httpx.URL(url).host], request=httpx.Request(method, url)))
+    monkeypatch.setattr("app.core.db.load_all_credentials", lambda *a, **k: {})
+    return sites
+
+
+def check(url):
+    """The example flow, for this address. Returns what was logged, or None if a step was not reached."""
+    import json
+    from pathlib import Path
+    g = json.loads((Path(__file__).parent.parent / "app/templates/example_condition.json").read_text())["graph_data"]
+    g["nodes"][1]["data"]["config"]["url"] = url
+    results = run_graph(g)["results"]
+    return [(results.get(n) or {}).get("logged") for n in ("ex4_n4", "ex4_n5")]
+
+
+@pytest.mark.parametrize("answer, reason", [
+    (None, "the site down.test cannot be found"),
+    ({"status_code": 503}, "HTTP 503 Service Unavailable"),
+    ({"status_code": 302, "headers": {"location": "https://gone.test/"}}, "the site gone.test cannot be found"),
+])
+def test_example_alerts_when_the_site_is_down(web, answer, reason):
+    web.update({"down.test": answer, "gone.test": None})
+    good, alert = check("https://down.test/")
+    assert good is None and alert == f"Service may be down: {reason}"
+
+
+def test_example_when_the_site_is_up(web):
+    web["up.test"] = {"status_code": 200, "json": 1}
+    good, alert = check("https://up.test/")
+    assert "healthy" in good and alert is None
+
+
+@pytest.mark.parametrize("url", ["https://inside.test/", "http://down.test/"])
+def test_address_that_is_not_allowed_is_never_ignored(web, url):
+    with pytest.raises(RuntimeError, match="not allowed|only https"):
+        check(url)
+
+
+def test_unknown_site_fails_the_run_when_errors_count(web):
+    web["down.test"] = None
+    with pytest.raises(RuntimeError, match="down.test cannot be found"):
+        run_graph(graph(node("get", "action.http_request", {"url": "https://down.test"})))
+
+
 def test_ssh_and_s3_report_failures(monkeypatch):
     from app.nodes import action_s3, action_ssh
     from app.nodes._utils import StepError
