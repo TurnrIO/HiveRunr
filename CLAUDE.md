@@ -383,6 +383,7 @@ ALLOW_SIGNUP=false
 | Timeline | Traces have `started_at` and `ended_at` (milliseconds since 1970), shown by `TimeBar` in `TraceRow.jsx`; the canvas compares a step with the slowest (`_runLongestMs`); older runs have no times; `tests/test_timeline.py` |
 | Sign-up | `POST /api/auth/signup` emails a link (an `invite_tokens` row without a flow); `invite.jsx` makes the account, for invites too. `signup_open()` in `settings.py` says whether it is allowed. New accounts are viewers and members of the workspace (`add_workspace_viewer()`); roles count for the whole install, so never make someone who signs up an admin; `tests/test_signup.py` |
 | Plans | `PLAN_LIMITS` in `db.py`, applied by `_one_more()` in the transaction that adds something; `workspace_runs` counts runs per hour, so deleting history makes no room. `enterprise` is "No limits" and the default; only the owner changes a plan (`PATCH /api/workspaces/{id}`); `GET /api/workspaces/{id}/usage`; migration 0023; `tests/test_plan_limits.py` |
+| V5 | Release v0.6.0 — covers PRs 43 to 50; upgrade notes are in the changelog |
 
 ---
 
