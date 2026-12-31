@@ -27,6 +27,7 @@ in single-instance mode (no HA, same behaviour as before this change).
 """
 import os
 import time
+import uuid
 import logging
 import psycopg2
 import secrets as _secrets
@@ -41,7 +42,10 @@ load_secrets()
 from app.telemetry import setup_tracing
 setup_tracing()
 
-from app.core.db import init_db, list_schedules, delete_schedule, purge_expired_sessions, update_run
+from app.core.db import (
+    PlanLimitReached, init_db, list_schedules, delete_schedule, purge_expired_sessions, update_run,
+    record_run, record_refused_run, forget_old_run_counts,
+)
 from app.core.cron import cron_trigger
 from app.core.settings import env_int, exit_on_errors, log_warnings
 from app.core.dispatch import INLINE_SCHEDULER, fail_interrupted_inline_runs
@@ -106,6 +110,22 @@ def _make_job(sched, scheduler_ref=None):
     is_one_shot = bool(sched.get("run_at"))
 
     def job():
+        try:
+            start()
+        except PlanLimitReached as exc:
+            log.warning("Schedule %s skipped: %s", sid, exc)
+            script = (sched.get("workflow") or "").removeprefix("script:") or None
+            record_refused_run(sched["workspace_id"], f"Not started by its schedule. {exc}",
+                               graph_id=sched.get("graph_id"), workflow=None if sched.get("graph_id") else script)
+        # Auto-delete one-shot schedules after they fire
+        if is_one_shot:
+            try:
+                delete_schedule(sid)
+                log.info("One-shot schedule %s fired and removed", sid)
+            except (AttributeError, KeyError, RuntimeError) as exc:
+                log.warning("Could not auto-delete one-shot schedule %s: %s", sid, exc)
+
+    def start():
         from app.worker import enqueue_workflow, enqueue_script
         import json as _json
         payload = (
@@ -132,16 +152,11 @@ def _make_job(sched, scheduler_ref=None):
                 log.info("Schedule %s skipped: its flow is switched off", sid)
         elif sched.get("workflow", "").startswith("script:"):
             script_name = sched["workflow"][len("script:"):]
-            enqueue_script.delay(script_name, payload)
+            task_id = str(uuid.uuid4())
+            record_run(task_id, sched.get("workspace_id"), workflow=script_name)
+            enqueue_script.apply_async(args=[script_name, payload], task_id=task_id)
         elif sched.get("workflow"):
             enqueue_workflow.delay(sched["workflow"], payload)
-        # Auto-delete one-shot schedules after they fire
-        if is_one_shot:
-            try:
-                delete_schedule(sid)
-                log.info("One-shot schedule %s fired and removed", sid)
-            except (AttributeError, KeyError, RuntimeError) as exc:
-                log.warning("Could not auto-delete one-shot schedule %s: %s", sid, exc)
     return job
 
 
@@ -207,6 +222,7 @@ def _purge_sessions():
 def _auto_trim_runs():
     """Nightly job — apply the configured run retention policy."""
     try:
+        forget_old_run_counts()
         from app.core.db import get_retention_policy, trim_runs_by_count, trim_runs_by_age
         policy = get_retention_policy()
         if not policy["enabled"]:

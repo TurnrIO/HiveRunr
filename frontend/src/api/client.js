@@ -16,14 +16,15 @@
  * Returns null on 204 No Content.
  */
 
-function _getWorkspaceId() {
+/** The workspace chosen in this browser, or null. */
+export function getWorkspaceId() {
   const m = document.cookie.match(/(?:^|;\s*)hr_workspace=([^;]+)/)
   return m ? m[1] : null
 }
 
 export async function api(method, path, body) {
   const headers = { 'Content-Type': 'application/json' }
-  const wid = _getWorkspaceId()
+  const wid = getWorkspaceId()
   if (wid) headers['X-Workspace-Id'] = wid
 
   const r = await fetch(path, {

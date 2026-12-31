@@ -21,12 +21,13 @@ from app.core.db import (
     list_workspace_members, get_workspace_member,
     set_workspace_member, remove_workspace_member,
     list_user_workspaces, get_user_by_id, log_audit, WORKSPACE_ROLE_LEVELS, _slugify,
+    PLAN_LIMITS, get_workspace_usage,
 )
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-VALID_PLANS = ("free", "pro", "enterprise")
+VALID_PLANS = tuple(PLAN_LIMITS)
 
 
 def _require_workspace_admin(request: Request, workspace_id: int) -> dict:
@@ -46,7 +47,7 @@ def _require_workspace_admin(request: Request, workspace_id: int) -> dict:
 class WorkspaceCreate(BaseModel):
     name: str
     slug: Optional[str] = None
-    plan: str = "free"
+    plan: str = "enterprise"   # no limits
 
 
 class WorkspaceUpdate(BaseModel):
@@ -120,6 +121,16 @@ def api_get_workspace(workspace_id: int, request: Request):
     return ws
 
 
+@router.get("/api/workspaces/{workspace_id}/usage")
+def api_workspace_usage(workspace_id: int, request: Request):
+    """How many flows, members and runs (in 24 hours) a workspace has, and what its plan allows."""
+    ws = api_get_workspace(workspace_id, request)
+    user = _check_admin(request)
+    if user.get("role") == "viewer":
+        _require_workspace_admin(request, workspace_id)
+    return {"plan": ws["plan"], **get_workspace_usage(workspace_id)}
+
+
 @router.patch("/api/workspaces/{workspace_id}")
 def api_update_workspace(workspace_id: int, body: WorkspaceUpdate, request: Request):
     user = _require_workspace_admin(request, workspace_id)
@@ -128,6 +139,8 @@ def api_update_workspace(workspace_id: int, body: WorkspaceUpdate, request: Requ
         raise HTTPException(404, "Workspace not found")
     if body.plan is not None and body.plan not in VALID_PLANS:
         raise HTTPException(422, f"plan must be one of {list(VALID_PLANS)}")
+    if body.plan is not None and body.plan != ws["plan"] and (user["role"] != "owner" or "token_scope" in user):
+        raise HTTPException(403, "Only the owner can change the plan of a workspace, and not with an API token")
     if body.slug is not None:
         new_slug = body.slug.strip()
         if not re.match(r"^[a-z0-9][a-z0-9\-]{0,61}[a-z0-9]$", new_slug):

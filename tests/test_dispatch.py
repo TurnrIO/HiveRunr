@@ -43,9 +43,10 @@ def task(monkeypatch):
 def test_queued_run_is_recorded_before_it_is_published(events, monkeypatch):
     monkeypatch.setattr(dispatch, "broker_available", lambda: True)
     task_id = dispatch.dispatch_graph(7, {"a": 1}, workspace_id=2)
-    assert [e[0] for e in events] == ["INSERT", "PUBLISH"]
-    assert events[0][1] == (task_id, 7, '{"a": 1}', 2)
-    assert events[1][1] == task_id
+    # The plan of the workspace, the run, the number of runs in this hour
+    assert [e[0] for e in events] == ["SELECT", "INSERT", "INSERT", "PUBLISH"]
+    assert events[1][1] == (task_id, 7, None, '{"a": 1}', 2)
+    assert events[3][1] == task_id
     assert not dispatch.is_inline(task_id)
 
 

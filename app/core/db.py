@@ -14,6 +14,7 @@ import os
 import json
 import logging
 import threading
+import uuid
 from contextlib import contextmanager
 from json import JSONDecodeError
 import psycopg2
@@ -705,8 +706,7 @@ def count_graphs(workspace_id: int | None = None) -> int:
 def create_graph(name, description, graph_json, workspace_id: int | None = None, tags: list | None = None,
                  enabled: bool = True, is_example: bool = False):
     import secrets as _sec
-    with get_conn() as conn:
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    with _one_more(workspace_id, "flows") as cur:
         # Generate a unique 8-char hex slug
         while True:
             slug = _sec.token_hex(4)
@@ -1745,7 +1745,7 @@ def _slugify(name: str) -> str:
     return slug or "workspace"
 
 
-def create_workspace(name: str, slug: str | None = None, plan: str = "free") -> dict:
+def create_workspace(name: str, slug: str | None = None, plan: str = "enterprise") -> dict:
     """Create a new workspace.  Raises if the slug already exists."""
     final_slug = slug or _slugify(name)
     with get_conn() as conn:
@@ -1779,7 +1779,7 @@ def get_workspace_by_slug(slug: str) -> dict | None:
 
 
 def list_workspaces() -> list:
-    """Return all workspaces ordered by name (super-admin view)."""
+    """Return all workspaces, the default one first (super-admin view)."""
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(
@@ -1789,7 +1789,7 @@ def list_workspaces() -> list:
             FROM workspaces w
             LEFT JOIN workspace_members wm ON w.id = wm.workspace_id
             GROUP BY w.id
-            ORDER BY w.name
+            ORDER BY w.id
             """
         )
         return [dict(r) for r in cur.fetchall()]
@@ -1860,27 +1860,29 @@ def get_workspace_member(workspace_id: int, user_id: int) -> dict | None:
 
 
 def set_workspace_member(workspace_id: int, user_id: int, role: str) -> None:
-    """Upsert a member's workspace role."""
+    """Add a member, or change the role of one."""
     with get_conn() as conn:
-        conn.cursor().execute(
-            """
-            INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
-            VALUES (%s, %s, %s, NOW())
-            ON CONFLICT (workspace_id, user_id)
-            DO UPDATE SET role=EXCLUDED.role
-            """,
+        cur = conn.cursor()
+        cur.execute("UPDATE workspace_members SET role=%s WHERE workspace_id=%s AND user_id=%s",
+                    (role, workspace_id, user_id))
+        if cur.rowcount:
+            return
+    _add_member(workspace_id, user_id, role)
+
+
+def _add_member(workspace_id: int, user_id: int, role: str) -> None:
+    with _one_more(workspace_id, "members") as cur:
+        cur.execute(
+            "INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)"
+            " VALUES (%s, %s, %s, NOW()) ON CONFLICT (workspace_id, user_id) DO NOTHING",
             (workspace_id, user_id, role),
         )
 
 
 def add_workspace_viewer(workspace_id: int, user_id: int) -> None:
     """Make someone a member. Who is one already keeps their role."""
-    with get_conn() as conn:
-        conn.cursor().execute(
-            "INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)"
-            " VALUES (%s, %s, 'viewer', NOW()) ON CONFLICT (workspace_id, user_id) DO NOTHING",
-            (workspace_id, user_id),
-        )
+    if not get_workspace_member(workspace_id, user_id):
+        _add_member(workspace_id, user_id, "viewer")
 
 
 def remove_workspace_member(workspace_id: int, user_id: int) -> None:
@@ -1892,7 +1894,11 @@ def remove_workspace_member(workspace_id: int, user_id: int) -> None:
 
 
 def list_user_workspaces(user_id: int) -> list:
-    """Return all workspaces the user belongs to, with their role in each."""
+    """Return all workspaces the user belongs to, with their role in each.
+
+    The one they joined first comes first: it is used until they switch, so a
+    new workspace must not take its place.
+    """
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(
@@ -1901,7 +1907,7 @@ def list_user_workspaces(user_id: int) -> list:
             FROM workspaces w
             JOIN workspace_members wm ON w.id = wm.workspace_id
             WHERE wm.user_id = %s
-            ORDER BY wm.role DESC, w.name
+            ORDER BY wm.joined_at, w.id
             """,
             (user_id,),
         )
@@ -1913,54 +1919,123 @@ def get_default_workspace() -> dict | None:
     return get_workspace_by_slug("default")
 
 
-# ── Plan limits + workspace usage ─────────────────────────────────────────────
+# ── Plans ─────────────────────────────────────────────────────────────────────
+# How much a workspace may have; None = no limit. The owner chooses the plan.
 PLAN_LIMITS: dict = {
-    "free": {
-        "flows":       5,
-        "members":     3,
-        "runs_per_day": 100,
-    },
-    "pro": {
-        "flows":       50,
-        "members":     20,
-        "runs_per_day": 5_000,
-    },
-    "enterprise": {
-        "flows":       None,   # None = unlimited
-        "members":     None,
-        "runs_per_day": None,
-    },
+    "free":       {"flows": 5,    "members": 3,    "runs": 100},
+    "pro":        {"flows": 50,   "members": 20,   "runs": 5_000},
+    "enterprise": {"flows": None, "members": None, "runs": None},
+}
+_USED = {
+    "flows":   "SELECT COUNT(*) AS n FROM graph_workflows WHERE workspace_id=%s",
+    "members": "SELECT COUNT(*) AS n FROM workspace_members WHERE workspace_id=%s",
+    # Counted on their own, so that deleting runs from the history does not allow new ones
+    "runs":    "SELECT COALESCE(SUM(runs), 0) AS n FROM workspace_runs"
+               " WHERE workspace_id=%s AND hour > NOW() - INTERVAL '24 hours'",
 }
 
 
+class PlanLimitReached(Exception):
+    """The plan of a workspace does not allow one more flow, member or run. The text is shown to people."""
+
+    def __init__(self, what: str, limit: int):
+        self.what = what
+        super().__init__({
+            "flows":   f"The plan of this workspace allows {limit} flows. Delete one first, or ask the owner for another plan.",
+            "members": f"The plan of this workspace allows {limit} members. Remove one first, or ask the owner for another plan.",
+            "runs":    f"The plan of this workspace allows {limit} runs in 24 hours, and they are used up. "
+                       "Try again later, or ask the owner for another plan.",
+        }[what])
+
+
+def _check_plan(cur, workspace_id: int | None, what: str) -> None:
+    """Raise PlanLimitReached if there is no room for one more.
+
+    Inside a transaction, the lock on the workspace makes others that add
+    something wait, so two at once cannot both take the last place.
+    """
+    cur.execute("SELECT plan FROM workspaces WHERE id=%s", (workspace_id,))
+    limit = PLAN_LIMITS.get((cur.fetchone() or {}).get("plan"), {}).get(what)
+    if limit is None:
+        return
+    cur.execute("SELECT 1 FROM workspaces WHERE id=%s FOR NO KEY UPDATE", (workspace_id,))
+    cur.execute(_USED[what], (workspace_id,))
+    if cur.fetchone()["n"] >= limit:
+        raise PlanLimitReached(what, limit)
+
+
+@contextmanager
+def _one_more(workspace_id: int | None, what: str):
+    """A cursor for adding a flow, member or run, in a transaction, if the plan allows it."""
+    with get_conn() as conn:
+        conn.autocommit = False
+        try:
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            if workspace_id is not None:
+                _check_plan(cur, workspace_id, what)
+            yield cur
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+
+
+def check_room_for_member(workspace_id: int, user_id: int | None = None) -> None:
+    """Raise PlanLimitReached if nobody can be added. Someone who is a member already always fits."""
+    if user_id is not None and get_workspace_member(workspace_id, user_id):
+        return
+    with get_conn() as conn:
+        _check_plan(conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor), workspace_id, "members")
+
+
 def get_workspace_usage(workspace_id: int) -> dict:
-    """Return current usage counts for a workspace (flows, members, runs today)."""
+    """What a workspace has and may have: {"flows": {"used": 3, "limit": 5}, …}. A limit of None is no limit."""
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM graph_workflows WHERE workspace_id=%s",
-            (workspace_id,),
-        )
-        flows = (cur.fetchone() or {}).get("n", 0)
+        cur.execute("SELECT plan FROM workspaces WHERE id=%s", (workspace_id,))
+        limits = PLAN_LIMITS.get((cur.fetchone() or {}).get("plan"), {})
+        usage = {}
+        for what, sql in _USED.items():
+            cur.execute(sql, (workspace_id,))
+            usage[what] = {"used": int(cur.fetchone()["n"]), "limit": limits.get(what)}
+        return usage
 
-        cur.execute(
-            "SELECT COUNT(*) AS n FROM workspace_members WHERE workspace_id=%s",
-            (workspace_id,),
-        )
-        members = (cur.fetchone() or {}).get("n", 0)
 
+# ── Recording runs ────────────────────────────────────────────────────────────
+def record_run(task_id: str, workspace_id: int | None, *, graph_id: int | None = None,
+               workflow: str | None = None, payload: dict | None = None) -> None:
+    """Record a run that is about to start. Raises PlanLimitReached if the plan does not allow it."""
+    with _one_more(workspace_id, "runs") as cur:
         cur.execute(
-            """
-            SELECT COUNT(*) AS n FROM runs
-            WHERE workspace_id=%s
-              AND created_at >= NOW() - INTERVAL '1 day'
-            """,
-            (workspace_id,),
+            "INSERT INTO runs(task_id, graph_id, workflow, status, initial_payload, workspace_id) "
+            "VALUES(%s,%s,%s,'queued',%s,%s)",
+            (task_id, graph_id, workflow, None if payload is None else json.dumps(payload), workspace_id),
         )
-        runs_today = (cur.fetchone() or {}).get("n", 0)
+        if workspace_id is not None:
+            cur.execute(
+                "INSERT INTO workspace_runs(workspace_id, hour, runs) VALUES(%s, date_trunc('hour', NOW()), 1) "
+                "ON CONFLICT (workspace_id, hour) DO UPDATE SET runs = workspace_runs.runs + 1",
+                (workspace_id,),
+            )
 
-    return {
-        "flows":      int(flows),
-        "members":    int(members),
-        "runs_today": int(runs_today),
-    }
+
+REFUSED_PREFIX = "refused-"
+
+
+def record_refused_run(workspace_id: int, reason: str, *, graph_id: int | None = None,
+                       workflow: str | None = None) -> None:
+    """Show in the run history that a schedule could not start something: one failed run a day for each."""
+    with get_conn() as conn:
+        conn.cursor().execute(
+            "INSERT INTO runs(task_id, graph_id, workflow, status, result, workspace_id) "
+            "SELECT %s, %s, %s, 'failed', %s, %s WHERE NOT EXISTS ("
+            " SELECT 1 FROM runs WHERE task_id LIKE %s AND graph_id IS NOT DISTINCT FROM %s"
+            " AND workflow IS NOT DISTINCT FROM %s AND created_at > NOW() - INTERVAL '24 hours')",
+            (REFUSED_PREFIX + uuid.uuid4().hex, graph_id, workflow, json.dumps({"error": reason}), workspace_id,
+             REFUSED_PREFIX + "%", graph_id, workflow),
+        )
+
+
+def forget_old_run_counts() -> None:
+    with get_conn() as conn:
+        conn.cursor().execute("DELETE FROM workspace_runs WHERE hour < NOW() - INTERVAL '2 days'")

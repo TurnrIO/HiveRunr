@@ -19,7 +19,7 @@ load_secrets()  # populate os.environ from provider BEFORE any other imports use
 from app.core.settings import exit_on_errors, log_warnings
 exit_on_errors(api=True)  # before the imports below use the settings
 
-from app.core.db import init_db, list_workflows, upsert_workflow
+from app.core.db import PlanLimitReached, init_db, list_workflows, upsert_workflow
 from app.core.dispatch import INLINE_API, fail_interrupted_inline_runs
 from app.worker import enqueue_workflow
 from app.deps import _auth_redirect
@@ -164,6 +164,11 @@ async def _unhandled_exception_handler(_req: _Request, exc: Exception) -> _JSONR
         status_code=500,
         content={"detail": f"Internal server error: {type(exc).__name__}: {exc}"},
     )
+
+
+@app.exception_handler(PlanLimitReached)
+async def _plan_limit_handler(_req: _Request, exc: PlanLimitReached) -> _JSONResponse:
+    return _JSONResponse(status_code=429 if exc.what == "runs" else 403, content={"detail": str(exc)})
 
 # ── Middleware ────────────────────────────────────────────────────────────────
 app.add_middleware(PrometheusMiddleware)
@@ -561,7 +566,7 @@ def api_toggle_workflow(name: str, request: Request):
 async def api_run_workflow(name: str, request: Request):
     import uuid as _uuid
     from app.deps import _require_writer, _resolve_workspace
-    from app.core.db import get_conn, list_workflows
+    from app.core.db import list_workflows, record_run
     from app.worker import enqueue_script
     user = _require_writer(request, "run")
     # Check the workflow exists and is enabled
@@ -576,11 +581,7 @@ async def api_run_workflow(name: str, request: Request):
         payload = {}
     task_id      = str(_uuid.uuid4())
     workspace_id = _resolve_workspace(request, user)
-    with get_conn() as conn:
-        conn.cursor().execute(
-            "INSERT INTO runs(task_id, workflow, status, workspace_id) VALUES(%s, %s, 'queued', %s)",
-            (task_id, name, workspace_id)
-        )
+    record_run(task_id, workspace_id, workflow=name)
     enqueue_script.apply_async(args=[name, payload], task_id=task_id)
     return {"queued": True, "task_id": task_id, "workflow": name}
 

@@ -59,10 +59,12 @@ def dispatch_graph(graph_id: int, payload: dict, *, workspace_id: int | None = N
                    prior_context: dict | None = None, background: bool = True) -> str:
     """Record a run, start it and return its task_id.
 
+    Raises PlanLimitReached if the plan of the workspace allows no more runs today.
+
     background=False makes an inline run block until it finishes.  The scheduler
     uses that because its jobs already have their own threads.
     """
-    from app.core.db import get_conn
+    from app.core.db import get_conn, record_run
     from app.worker import enqueue_graph
 
     args = [graph_id, payload]
@@ -77,12 +79,7 @@ def dispatch_graph(graph_id: int, payload: dict, *, workspace_id: int | None = N
 
     # Record the run before starting it: a fast run could otherwise finish first
     # and its final status would be lost.
-    with get_conn() as conn:
-        conn.cursor().execute(
-            "INSERT INTO runs(task_id, graph_id, status, initial_payload, workspace_id) "
-            "VALUES(%s,%s,'queued',%s,%s)",
-            (task_id, graph_id, json.dumps(payload), workspace_id),
-        )
+    record_run(task_id, workspace_id, graph_id=graph_id, payload=payload)
 
     if queue:
         try:

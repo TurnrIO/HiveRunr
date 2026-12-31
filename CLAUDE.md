@@ -33,7 +33,7 @@ app/
   main.py             — FastAPI app + middleware
   nodes/              — built-in node modules (one file per node type)
   nodes/custom/       — hot-reloadable custom nodes (no restart needed)
-migrations/versions/  — Alembic migration files (0001 … 0022)
+migrations/versions/  — Alembic migration files (0001 … 0023)
 frontend/             — Vite + React source (see Frontend architecture below)
 install.sh            — curl | bash one-liner installer
 setup.sh              — interactive first-run configurator
@@ -199,6 +199,7 @@ type?, options?}`). Its help goes in
 - **AgentMail.to** — `inbox_id` = full `AGENTMAIL_FROM` address (e.g. `alerts@agentmail.to`). Endpoint: `POST /v0/inboxes/{inbox_id}/messages/send`. Auth: `Authorization: Bearer <AGENTMAIL_API_KEY>`.
 - **app_settings KV table** — generic key/value store for system config (added in 0005). Use `get_setting(key, default)` / `set_setting(key, value)` rather than adding new columns for simple scalar config.
 - **Starting a flow run** — always call `dispatch_graph()` in `app/core/dispatch.py`; never call `enqueue_graph.apply_async()` directly. It records the run first, then queues it, or runs it in-process when Redis is down (task IDs start with `inline-`). Webhooks and logins still fail closed without Redis, because their rate limits need it.
+- **Adding a run, flow or member** — the plan of the workspace may refuse it: insert runs with `record_run()`, flows with `create_graph()` and members with `set_workspace_member()` or `add_workspace_viewer()`, never with SQL of your own. They raise `PlanLimitReached`, which the API answers with its text and status 403, or 429 for runs.
 - **Python packages are locked** — the Docker image installs `requirements.lock`. After editing `requirements.txt`, run `make lock` and commit both files; `make lock-upgrade` updates everything.
 - **Containers run as `APP_UID`** — a build argument read from `.env` (default 1001). It must own `app/workflows` on the host, or the Scripts page can't save.
 - **Celery `PENDING` does not mean lost** — it is also the state of waiting and running tasks. `app/core/reconcile.py` asks the queue and workers before failing a run, and never re-queues one.
@@ -381,6 +382,7 @@ ALLOW_SIGNUP=false
 | Failed Condition | `_paths_not_taken()` in `executor.py` decides for Condition and Switch which steps are skipped; one that fails but may continue follows `false` or `else`; `tests/test_condition.py` |
 | Timeline | Traces have `started_at` and `ended_at` (milliseconds since 1970), shown by `TimeBar` in `TraceRow.jsx`; the canvas compares a step with the slowest (`_runLongestMs`); older runs have no times; `tests/test_timeline.py` |
 | Sign-up | `POST /api/auth/signup` emails a link (an `invite_tokens` row without a flow); `invite.jsx` makes the account, for invites too. `signup_open()` in `settings.py` says whether it is allowed. New accounts are viewers and members of the workspace (`add_workspace_viewer()`); roles count for the whole install, so never make someone who signs up an admin; `tests/test_signup.py` |
+| Plans | `PLAN_LIMITS` in `db.py`, applied by `_one_more()` in the transaction that adds something; `workspace_runs` counts runs per hour, so deleting history makes no room. `enterprise` is "No limits" and the default; only the owner changes a plan (`PATCH /api/workspaces/{id}`); `GET /api/workspaces/{id}/usage`; migration 0023; `tests/test_plan_limits.py` |
 
 ---
 

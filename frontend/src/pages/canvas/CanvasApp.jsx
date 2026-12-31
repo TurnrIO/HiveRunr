@@ -6,7 +6,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 
-import { api, listGraphs } from "../../api/client.js";
+import { api, getWorkspaceId, listGraphs } from "../../api/client.js";
 import { Toast }            from "../../components/Toast.jsx";
 import { ConfirmModal }     from "../../components/ConfirmModal.jsx";
 import { ReplayEditModal }  from "../../components/ReplayEditModal.jsx";
@@ -378,7 +378,7 @@ function CanvasApp() {
     api("GET", "/api/auth/me").then(setCurrentUser).catch(() => {});
     api("GET", "/api/workspaces/my/list").then(list => {
       setWorkspaces(list || []);
-      const wid = _getWorkspaceId();
+      const wid = getWorkspaceId();
       const active = wid ? (list || []).find(w => String(w.id) === String(wid)) : null;
       setActiveWorkspace(active || (list && list[0]) || null);
     }).catch(() => {});
