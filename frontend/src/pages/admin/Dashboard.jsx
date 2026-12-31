@@ -243,7 +243,9 @@ export function Dashboard({ showToast }) {
                   )}
                 </div>
               ))}
-              {graphs.length === 0 && <div className="empty-state" style={{ padding: "12px 0" }}>No flows yet.</div>}
+              {graphs.length === 0 && <div className="empty-state" style={{ padding: "12px 0" }}>
+                {ro ? "You do not have access to a flow yet. An admin can give it to you." : "No flows yet."}
+              </div>}
             </div>
           )}
           {workflows.length > 0 && (

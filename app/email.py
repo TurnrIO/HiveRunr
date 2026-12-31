@@ -263,3 +263,27 @@ def send_flow_invite(
     </div>"""
 
     return send_email(to, f"[HiveRunr] You've been invited to '{flow_name}'", html)
+
+
+def send_signup_link(to: str, link: str) -> bool:
+    """Send the link with which someone makes their own account."""
+    html = f"""
+    <div style="background:#0d0f1a;padding:40px 20px;
+                font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+      <div style="max-width:480px;margin:0 auto;background:#13151f;padding:32px;
+                  border:1px solid #1e2130;border-radius:16px;">
+        <h2 style="color:#e2e8f0;font-size:18px;margin:0 0 8px;">Create your HiveRunr account</h2>
+        <p style="color:#94a3b8;font-size:14px;margin:0 0 24px;">
+          Choose a username and password to finish. This link works once, for 24 hours.
+        </p>
+        <a href="{link}"
+           style="display:inline-block;padding:12px 28px;background:#7c3aed;color:#fff;
+                  text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Create account</a>
+        <p style="color:#94a3b8;font-size:12px;margin:24px 0 0;">
+          If you did not ask for this, ignore this email: no account is made without the link.
+        </p>
+      </div>
+    </div>"""
+    text = (f"Create your HiveRunr account: {link}\n\nThis link works once, for 24 hours. "
+            "If you did not ask for this, ignore this email.")
+    return send_email(to, "Create your HiveRunr account", html, text)

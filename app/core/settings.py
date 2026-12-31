@@ -26,7 +26,7 @@ NUMBERS = {
     "SCHEDULER_STANDBY_POLL_S": (10, 1),
 }
 # Only the word "true" turns these on
-FLAGS = ("ENABLE_RUN_SCRIPT", "EXECUTOR_PARALLEL")
+FLAGS = ("ENABLE_RUN_SCRIPT", "EXECUTOR_PARALLEL", "ALLOW_SIGNUP")
 # Settings that only work together
 PAIRS = (
     ("AGENTMAIL_API_KEY", "AGENTMAIL_FROM"),
@@ -54,6 +54,11 @@ def env_int(name: str) -> int:
     """A setting from NUMBERS, or its default when it is missing or not usable."""
     value = _number(name)
     return NUMBERS[name][0] if value is None else value
+
+
+def signup_open() -> bool:
+    """Whether people may make their own account. It starts with a link by email, so email must be set up."""
+    return _get("ALLOW_SIGNUP").lower() == "true" and bool(_get("AGENTMAIL_API_KEY") and _get("AGENTMAIL_FROM"))
 
 
 def _is_url(value: str, schemes: tuple) -> bool:
@@ -103,6 +108,9 @@ def find_warnings() -> list[str]:
         if len(missing) == 1:
             present = pair[0] if missing[0] == pair[1] else pair[1]
             warnings.append(f"{present} is set, but {missing[0]} is not; both are needed")
+    if _get("ALLOW_SIGNUP").lower() == "true" and not signup_open():
+        warnings.append("ALLOW_SIGNUP is on, but nobody can sign up until email is set up "
+                        "(AGENTMAIL_API_KEY and AGENTMAIL_FROM): the address of a new user is checked with a link")
     for name in ("AGENTMAIL_FROM", "OWNER_EMAIL"):
         if _get(name) and "@" not in _get(name):
             warnings.append(f"{name} is not an email address")

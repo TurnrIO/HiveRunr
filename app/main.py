@@ -417,6 +417,15 @@ def login_page(request: Request):
     return _serve_page("login.html")
 
 
+@app.get("/signup", include_in_schema=False)
+def signup_page():
+    from app.core.db import users_exist
+    from app.core.settings import signup_open
+    if not signup_open() or not users_exist():
+        return RedirectResponse("/login", status_code=302)
+    return _serve_page("signup.html")
+
+
 @app.get("/setup", include_in_schema=False)
 def setup_page(request: Request):
     from app.core.db import users_exist

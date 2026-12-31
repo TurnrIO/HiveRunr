@@ -265,7 +265,7 @@ See `.env.example` for the full annotated list. Critical ones:
 | `OWNER_EMAIL` | Optional | Receives flow failure alerts |
 | `APP_UID` | Optional | User ID the containers run as; must own `app/workflows` (default 1001; needs a rebuild) |
 | `APP_TIMEZONE` | Optional | Display timezone for scheduler UI (default UTC) |
-| `ALLOW_SIGNUP` | Optional | Enable self-serve signup (default false) |
+| `ALLOW_SIGNUP` | Optional | Let people make their own account, with a link by email (default false; needs AgentMail). New accounts see nothing until an admin gives them access to a flow |
 | `DB_POOL_MIN` | Optional | Min DB connections in pool (default 2) |
 | `DB_POOL_MAX` | Optional | Max DB connections in pool (default 10) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional | Enable distributed tracing (OTLP/HTTP URL) |

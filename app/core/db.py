@@ -1189,6 +1189,13 @@ def get_user_by_username(username: str):
         row = cur.fetchone()
         return dict(row) if row else None
 
+def username_taken(username: str) -> bool:
+    """Whether someone has this name, in capitals or not."""
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(username)=LOWER(%s)", (username,))
+        return cur.fetchone()["n"] > 0
+
 def get_user_by_id(user_id: int):
     with get_conn() as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -1698,12 +1705,31 @@ def get_invite_by_hash(token_hash: str) -> dict | None:
         return dict(row) if row else None
 
 
-def consume_invite_token(token_hash: str) -> None:
+def consume_invite_token(token_hash: str) -> bool:
+    """Mark an invite as used. False if it was used already or has expired."""
     with get_conn() as conn:
-        conn.cursor().execute(
-            "UPDATE invite_tokens SET used_at=NOW() WHERE token_hash=%s",
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE invite_tokens SET used_at=NOW()"
+            " WHERE token_hash=%s AND used_at IS NULL AND expires_at > NOW()",
             (token_hash,),
         )
+        return cur.rowcount == 1
+
+
+def signup_link_expiry(email: str):
+    """When the newest unused sign-up link for this address expires, or None.
+
+    A sign-up link is an invite that belongs to no flow.
+    """
+    with get_conn() as conn:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            "SELECT MAX(expires_at) AS expires_at FROM invite_tokens"
+            " WHERE email=%s AND graph_id IS NULL AND used_at IS NULL",
+            (email,),
+        )
+        return cur.fetchone()["expires_at"]
 
 
 # ── Workspaces ─────────────────────────────────────────────────────────────────
@@ -1844,6 +1870,16 @@ def set_workspace_member(workspace_id: int, user_id: int, role: str) -> None:
             DO UPDATE SET role=EXCLUDED.role
             """,
             (workspace_id, user_id, role),
+        )
+
+
+def add_workspace_viewer(workspace_id: int, user_id: int) -> None:
+    """Make someone a member. Who is one already keeps their role."""
+    with get_conn() as conn:
+        conn.cursor().execute(
+            "INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)"
+            " VALUES (%s, %s, 'viewer', NOW()) ON CONFLICT (workspace_id, user_id) DO NOTHING",
+            (workspace_id, user_id),
         )
 
 

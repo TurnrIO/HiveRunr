@@ -23,11 +23,11 @@ const STATIC_PAGES = [
   { type: "page", label: "Schedules",      icon: "schedules", path: "/schedules" },
   { type: "page", label: "Scripts",        icon: "scripts", path: "/scripts", staff: true },
   { type: "page", label: "Templates",      icon: "templates", path: "/templates" },
-  { type: "page", label: "Users",          icon: "users", path: "/users" },
-  { type: "page", label: "Audit Log",      icon: "audit", path: "/audit" },
-  { type: "page", label: "Settings",       icon: "settings",  path: "/settings" },
-  { type: "page", label: "Workspaces",     icon: "workspaces", path: "/workspaces" },
-  { type: "page", label: "System",         icon: "system",  path: "/system" },
+  { type: "page", label: "Users",          icon: "users", path: "/users", staff: true },
+  { type: "page", label: "Audit Log",      icon: "audit", path: "/audit", staff: true },
+  { type: "page", label: "Settings",       icon: "settings",  path: "/settings", staff: true },
+  { type: "page", label: "Workspaces",     icon: "workspaces", path: "/workspaces", staff: true },
+  { type: "page", label: "System",         icon: "system",  path: "/system", staff: true },
 ];
 
 const TYPE_COLOR = {

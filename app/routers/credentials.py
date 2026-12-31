@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.deps import _check_admin, _require_writer, _resolve_workspace
+from app.deps import _check_admin, _require_writer, _resolve_workspace, _visible_graph_ids
 from app.core.credential_test import check_credential
 from app.core.db import get_credential, list_credentials, upsert_credential, update_credential, delete_credential
 
@@ -24,6 +24,8 @@ class CredUpdate(BaseModel):
 def api_creds(request: Request):
     user = _check_admin(request)
     workspace_id = _resolve_workspace(request, user)
+    if _visible_graph_ids(user) == []:   # someone who was not given access to any flow
+        return []
     return list_credentials(workspace_id=workspace_id)
 
 

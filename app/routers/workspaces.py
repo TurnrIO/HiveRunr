@@ -170,6 +170,9 @@ def api_list_members(workspace_id: int, request: Request):
         member = get_workspace_member(workspace_id, user.get("id", -1))
         if not member:
             raise HTTPException(403, "You are not a member of this workspace")
+        if user.get("role") != "admin" and WORKSPACE_ROLE_LEVELS.get(member["role"], 0) < 1:
+            # Names and addresses are for who manages members
+            return [m for m in list_workspace_members(workspace_id) if m["user_id"] == user["id"]]
     return list_workspace_members(workspace_id)
 
 
