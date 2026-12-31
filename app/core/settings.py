@@ -126,6 +126,8 @@ def find_warnings() -> list[str]:
             warnings.append(f"{name} is not an email address")
     if _get("APP_URL") and not _is_url(_get("APP_URL"), ("http", "https")):
         warnings.append("APP_URL must start with http:// or https://; links in emails will not work")
+    if _get("OLLAMA_URL") and not _is_url(_get("OLLAMA_URL"), ("http", "https")):
+        warnings.append("OLLAMA_URL must start with http:// or https://; Ollama steps will not work")
     if _get("APP_TIMEZONE"):
         try:
             ZoneInfo(_get("APP_TIMEZONE"))

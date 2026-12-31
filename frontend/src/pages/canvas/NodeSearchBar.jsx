@@ -6,6 +6,7 @@ const SEARCH_GROUPS = [
   { key: "trigger",     label: "Triggers" },
   { key: "action",      label: "Actions" },
   { key: "data",        label: "Data" },
+  { key: "ai",          label: "AI" },
   { key: "integration", label: "Integrations" },
   { key: "utility",     label: "Utility" },
 ];

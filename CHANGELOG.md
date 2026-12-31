@@ -18,6 +18,15 @@ All notable changes are documented here, newest first.
 - **Answer Webhook**: a flow can decide what the service that called its webhook gets back, as JSON or text. The caller waits up to 30 seconds; a flow without this step answers at once, as before
 - Two packages are added: Beautiful Soup and markdown-it-py. Build the image again after updating
 
+### AI steps
+- **Claude, Gemini and Ollama** each have a step that sends a prompt to a language model. With Ollama the model runs on your own computer; set its address as `OLLAMA_URL` in `.env`
+- **Classify Text** chooses which of your categories a text belongs to, and **Extract Fields** finds fields in a text, such as a name, an amount or a date. Both work with Claude, Gemini, OpenAI and Ollama, and fail when the model does not answer as asked
+- Credential types for Claude and Gemini, which the Test button can check
+- One package is added: `anthropic`. Build the image again after updating
+
+### Fixed
+- **Resend was missing from the list of types when you add a credential**
+
 ## [0.6.0] — 2026-12-31 — Room for More People
 
 Others can join your install and see only what is meant for them, workspaces can have limits, and it is easier to see what a flow does and why. **This release fixes security problems with invites, signing in and API tokens; updating is recommended for every install with more than one user.**

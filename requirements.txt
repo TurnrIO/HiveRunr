@@ -31,6 +31,8 @@ boto3>=1.34.0,<2.0.0
 pymysql>=1.1.1,<2.0.0
 # MongoDB step
 pymongo>=4.8.0,<5.0.0
+# Claude, Classify Text and Extract Fields steps
+anthropic>=2.25.0,<3.0.0
 # HTML and Markdown steps
 beautifulsoup4>=4.12.3,<5.0.0
 markdown-it-py>=3.0.0,<5.0.0

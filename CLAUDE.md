@@ -185,6 +185,11 @@ type?, options?}`). Its help goes in
 |-----------|-------------|------------|
 | `action.http_request` | Generic HTTP call | `url`, `method`, `headers_json`, `body_json`, `credential`, `timeout`, `ignore_errors` |
 | `action.llm_call` | OpenAI-compatible LLM API | `model`, `prompt`, `system`, `api_key`, `api_base` |
+| `action.claude` | Prompt to Claude (Anthropic) | `credential`/`api_key`, `model`, `prompt`, `system`, `effort`, `max_tokens` |
+| `action.gemini` | Prompt to Gemini (Google) | `credential`/`api_key`, `model`, `prompt`, `system`, `max_tokens` |
+| `action.ollama` | Prompt to a model on your own computer | `model`, `prompt`, `system`, `num_ctx`; address in `OLLAMA_URL` |
+| `action.classify` | A language model chooses a category for a text | `service`, `credential`/`api_key`, `text`, `categories`, `choose` |
+| `action.extract` | A language model finds fields in a text | `service`, `credential`/`api_key`, `text`, `fields`, `when_missing` |
 | `action.run_script` | Arbitrary Python (opt-in, `ENABLE_RUN_SCRIPT=true`) | `script` |
 | `action.call_graph` | Run another flow of the same workspace; output: the last step's fields, plus every step under its ID | `graph_id`, `payload` |
 | `action.send_email` | SMTP email | `to`, `subject`, `body`, `credential` |
@@ -229,6 +234,8 @@ type?, options?}`). Its help goes in
 - **Loops** — `_LoopPlan` in `app/core/executor.py` decides which steps run per item: everything behind `body`, up to an Aggregate step or a step that also waits for `done`. They run through `_run_sequential` like any other step, and get one trace with `runs`. Never rely on a step in a loop running outside it.
 - **Placeholders in a JSON setting** — read it with `_filled_json()`, which fills them in after reading: a value with quotes cannot break the JSON, and a number stays a number.
 - **Webhook answers are never HTML** — the address shares its site with the admin pages, so a script in it could use someone's session.
+- **Address of Ollama** — only from `OLLAMA_URL` in `.env`, never from a step: it is on the private network, which steps may not reach.
+- **New credential type** — add it to `CRED_SCHEMAS` and `TYPE_GROUPS` in `Credentials.jsx`, and to `TESTS` in `credential_test.py`.
 - **Mistakes must fail** — `_render()` raises `StepError` for a placeholder it cannot fill in. In a node, read JSON settings with `_json_setting()` and list fields with `_input_field()` from `app/nodes/_utils.py`; never fall back to an empty value. `StepError` is shown as it is, so write it for the person who made the flow, without the value of a setting.
 - **New setting** — add whole numbers to `NUMBERS` in `app/core/settings.py` and read them with `env_int()`; never `int(os.environ…)`. Add other rules to `find_errors` / `find_warnings`, without showing the value of a secret.
 - **New template** — add a JSON file to `app/templates/`; list every credential name and `YOUR_…` placeholder in `setup`, and add an answer to `ANSWERS` in `tests/test_templates.py` if it calls a new service.
@@ -257,6 +264,7 @@ RESEND_FROM=
 AGENTMAIL_API_KEY=
 AGENTMAIL_FROM=
 OWNER_EMAIL=
+OLLAMA_URL=
 ALLOW_SIGNUP=false
 ```
 
@@ -403,6 +411,7 @@ ALLOW_SIGNUP=false
 | V5 | Release v0.6.0 — covers PRs 43 to 50; upgrade notes are in the changelog |
 | Resend | HiveRunr's own emails and the step `action.resend` share `app/core/resend.py`, which waits when Resend says it goes too fast; `tests/test_resend.py` |
 | Data steps | Lists come from `_list_from()`, texts from `_text_from()` and JSON settings with placeholders from `_filled_json()` in `app/nodes/_utils.py`; `app/core/webhook_answer.py` waits in the run's Redis stream for the Answer Webhook step; `tests/test_data_steps.py`, `tests/test_webhook_answer.py` |
+| AI steps | `ask()` in `app/nodes/_ai.py` talks to every service and raises `StepError` unless the answer is whole and in the form that was asked; the usual models are in `MODELS`; `tests/test_ai_steps.py` |
 
 ---
 

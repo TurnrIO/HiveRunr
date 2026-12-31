@@ -41,6 +41,7 @@ services:
       - ./alembic.ini:/app/alembic.ini
       - ./runlogs:/app/runlogs
     env_file: .env
+    extra_hosts: ["host.docker.internal:host-gateway"]   # for Ollama on this computer
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -54,6 +55,7 @@ services:
       - ./alembic.ini:/app/alembic.ini
       - ./runlogs:/app/runlogs
     env_file: .env
+    extra_hosts: ["host.docker.internal:host-gateway"]   # for Ollama on this computer
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -66,6 +68,7 @@ services:
       - ./migrations:/app/migrations
       - ./alembic.ini:/app/alembic.ini
     env_file: .env
+    extra_hosts: ["host.docker.internal:host-gateway"]   # for Ollama on this computer
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
