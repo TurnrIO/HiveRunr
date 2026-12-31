@@ -5,6 +5,7 @@ import string
 import json
 import urllib.request
 from urllib.parse import urljoin, urlsplit
+from decimal import Decimal
 from json import JSONDecodeError
 
 SAFE_BUILTINS = {'len': len, 'str': str, 'int': int, 'float': float,
@@ -397,6 +398,75 @@ def _input_field(inp, field: str):
     if value is _MISSING:
         raise StepError(f'The input has no field "{field}"{_fields_of(inp)}')
     return value
+
+
+def _value(text, ctx: dict, creds: dict = None):
+    """Like _render(), but text that is one placeholder and nothing else gives the value itself, such as a list."""
+    whole = _TMPL.fullmatch(text.strip()) if isinstance(text, str) else None
+    if whole and not whole.group(1) and _REFERENCE.fullmatch(whole.group(2).strip()):
+        try:
+            return _find(whole.group(2).strip(), ctx, creds or {})
+        except LookupError:
+            pass   # it has a default, or _render says what is wrong
+    return _render(text, ctx, creds)
+
+
+def _filled_json(text, name: str, empty, ctx: dict, creds: dict = None):
+    """Read a JSON setting and fill in the placeholders in it.
+
+    They are filled in after reading, so a value with quotes cannot break the
+    JSON, and "{{step.count}}" stays a number.
+    """
+    def fill(part):
+        if isinstance(part, dict):
+            return {_render(k, ctx, creds): fill(v) for k, v in part.items()}
+        if isinstance(part, list):
+            return [fill(v) for v in part]
+        return _value(part, ctx, creds)
+
+    try:
+        read = json.loads(text)
+    except (TypeError, ValueError):
+        return _json_setting(_value(text, ctx, creds), name, empty)
+    return fill(_json_setting(read, name, empty) if isinstance(read, type(empty)) else _json_setting(text, name, empty))
+
+
+def _list_from(setting, inp, ctx: dict, creds: dict = None) -> list:
+    """The list a step works on: a field of its input, a placeholder, or the input itself when the setting is blank."""
+    setting = (setting or "").strip()
+    value = _value(setting, ctx, creds) if "{{" in setting else _input_field(inp, setting)
+    if isinstance(value, str) and value.lstrip().startswith("["):
+        value = _json_setting(value, "The list", [])
+    if isinstance(value, list):
+        return value
+    lists = [k for k, v in value.items() if isinstance(v, list)] if isinstance(value, dict) else []
+    hint = f". Set List to: {' or '.join(lists)}" if lists else ""
+    raise StepError(f'{f"{chr(34)}{setting}{chr(34)}" if setting else "The input"} is not a list{hint}')
+
+
+def _text_from(setting, inp, ctx: dict, creds: dict = None):
+    """What a step reads: its setting, or else the input, or the body or content in that."""
+    if (setting or "").strip():
+        return _value(setting, ctx, creds)
+    if isinstance(inp, dict):
+        inp = next((inp[k] for k in ("body", "content") if inp.get(k)), None)
+    if not inp:
+        raise StepError("There is nothing to read: fill in Content")
+    return inp
+
+
+def _names(text) -> list[str]:
+    """Field names separated by commas."""
+    return [n.strip() for n in (text or "").split(",") if n.strip()]
+
+
+def _number(value) -> Decimal | None:
+    """A number, also when it is written as text, as in a CSV file. None for anything else."""
+    if isinstance(value, bool):
+        return Decimal(int(value))
+    if re.fullmatch(r"-?\d{1,50}(\.\d{1,50})?([eE][+-]?\d{1,3})?", str(value).strip(), re.A):
+        return Decimal(str(value).strip())
+    return None
 
 
 def hide_address(text) -> str:

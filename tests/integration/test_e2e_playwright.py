@@ -816,6 +816,25 @@ def test_webhook_secret_and_disabled_step(page, make_flow):
     expect(page.get_by_text("calls to this address are refused")).to_be_visible()
 
 
+def test_webhook_gets_an_answer_made_with_the_data_steps(page, make_flow):
+    def call(graph_id, data):
+        token = page.request.get(f"/api/graphs/{graph_id}").json()["webhook_token"]
+        r = page.request.post(f"/webhook/{token}", data=data)
+        return r.status, r.json()
+
+    graph_id = make_flow(
+        "e2e webhook answer", ("trigger.webhook", {}),
+        ("action.xml", {"content": "{{input.xml}}"}),
+        ("action.group", {"field": "{{n1.data.orders.order}}", "by": "city", "totals": "price"}),
+        ("action.sort", {"field": "items", "by": "totals.price", "order": "descending"}),
+        ("action.webhook_response", {"status": "201", "body": '{"best": "{{n3.items[0].key}}", "sum": "{{n3.items[0].totals.price}}"}'}),
+        ("action.delay", {"seconds": "2"}))
+    orders = "".join(f"<order><city>{c}</city><price>{p}</price></order>" for c, p in (("Oslo", 9), ("Rome", 10), ("Oslo", 2.5)))
+    assert call(graph_id, {"xml": f"<orders>{orders}</orders>"}) == (201, {"best": "Oslo", "sum": 11.5})
+    status, answer = call(graph_id, {"xml": "<orders>"})
+    assert status == 500 and answer["error"] == "The flow failed"
+
+
 def test_copied_flow_starts_switched_off(page, make_flow):
     graph_id = make_flow("e2e original", ("trigger.cron", {"cron": "0 0 1 1 *"}), ("action.log", {"message": "x"}))
 

@@ -14,10 +14,11 @@ log = logging.getLogger(__name__)
 
 from fastapi import APIRouter, HTTPException, Request
 from app.routers._rate_limit import limiter
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
 from app.core.db import get_graph_by_token, get_ratelimit_policy
-from app.core.dispatch import dispatch_graph
+from app.core.dispatch import dispatch_graph, is_inline
+from app.core.webhook_answer import has_answer_step, wait_for_answer
 
 router = APIRouter()
 
@@ -167,10 +168,28 @@ async def webhook_trigger(token: str, request: Request):
     elif not allowed_origins_raw:
         headers["Access-Control-Allow-Origin"] = "*"
 
+    # The step reports through Redis, which is not there for an inline run
+    nodes = json.loads(g.get("graph_json") or "{}").get("nodes") or []
+    if has_answer_step(nodes) and not is_inline(task_id):
+        answer = await wait_for_answer(task_id)
+        if answer:
+            return _answer(answer, task_id, headers)
+
     return JSONResponse(
         {"queued": True, "task_id": task_id, "graph": g["name"]},
         headers=headers,
     )
+
+
+def _answer(answer: dict, task_id: str, headers: dict) -> Response:
+    """What the Answer Webhook step says. Never HTML: this address shares its site with the admin pages."""
+    if "status" not in answer:   # the run failed, or the answer was too large to keep
+        return JSONResponse({"error": "The flow failed", "task_id": task_id}, 500, headers)
+    headers = {**headers, "X-Content-Type-Options": "nosniff"}
+    if answer["status"] in (204, 205):   # may not have a body
+        return Response(status_code=answer["status"], headers=headers)
+    kind = PlainTextResponse if answer["type"] == "text" else JSONResponse
+    return kind(answer["body"], answer["status"], headers)
 
 
 @router.options("/webhook/{token}")

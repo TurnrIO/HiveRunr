@@ -180,6 +180,17 @@ The visual canvas editor lets you build flows by connecting nodes on a graph. Ea
 | `action.log` | Write a message to the run trace |
 | `action.date` | Date/time operations (format, add, diff, parse) |
 | `action.csv` | Parse or generate CSV strings |
+| `action.edit_fields` | Choose, rename and add fields of an object or of every item in a list |
+| `action.sort` | Sort a list, and keep the first N |
+| `action.unique` | Remove duplicates from a list |
+| `action.split` | A list into batches, or a text into a list |
+| `action.group` | Group a list by a field and add up numbers |
+| `action.json` | Read or write JSON |
+| `action.xml` | Read or write XML |
+| `action.html` | Text, elements or a table from a web page |
+| `action.markdown` | Markdown to HTML |
+| `action.encode` | Hashes, signatures, base64, URL encoding, unique IDs |
+| `action.webhook_response` | What the caller of the flow's webhook gets back |
 | `action.run_script` | Execute a Python script from the Scripts library |
 | `action.wait_for_approval` | Pause and send an approval email; resume on Approve/Reject |
 
